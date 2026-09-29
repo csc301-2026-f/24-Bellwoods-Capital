@@ -1,1 +1,28 @@
+STAKEHOLDERS
+============
 
+Partner Organization: Bellwoods Strategic Capital
+Project: Thrive: Happy Habits
+
+PRIMARY PARTNER CONTACT
+------------------------
+Name:  Robert Lowenstein
+Title: VP of Investment and Operations, Bellwoods Strategic Capital
+Email: robbielowenstein@bellwoodscapital.com
+Role:  Primary contact - manages the business side of the project;
+       meets with the team weekly (Fridays, 4 PM)
+
+SECONDARY PARTNER CONTACT
+--------------------------
+None identified at this time.
+
+TA CONTACT
+----------
+Name:  Rui Song
+Email: ruii.song@mail.utoronto.ca
+
+NOTES
+-----
+Robbie has no development background and handles the business/product
+side of Thrive. Team communicates with him via Slack; internal team
+communication is via Discord.
