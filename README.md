@@ -1,11 +1,10 @@
 # Thrive: Happy Habits — 24 Bellwoods Capital
 
 ## Project Overview
-- (One-line summary of what the app does and who it's for)
-- (Link to the partner's project brief (optional))
+- A mobile app that gives users one short daily “quest” or multiple “quests” through journeys. It connects these positive psychology exercises to personal goals and includes a peer accountability system to help users build happier, healthier habits and keep coming back.
 
 ## Task Management
-- (Where tasks are tracked (e.g. GitHub Projects, Jira, Trello))
+- (Where tasks are tracked (e.g. GitHub Projects, Jira, Trello)) 
 - Link to the board
 
 ## Getting Started
