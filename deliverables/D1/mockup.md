@@ -8,5 +8,5 @@
 | 4 | As a user, I want to see subgoals for quests that are longer, so I can properly split up my work. Additionally, I also want to be able to create subgoals for quests that I create. | Fred He | [Quest Flow Mockup](https://www.figma.com/make/94uLqWyRGvIqBpeuo3Hkrb/Subgoals-Demo?code-node-id=0-6&p=f&t=lLlBLRrPEWj8lRkm-0&fullscreen=1)|
 | 5 | As a user, I want to set a reminder to do today's quest later, so that I can still complete it on busy days instead of skipping it. | Ivan Xie | [Quest Flow Mockup](https://www.figma.com/make/w5IKFjv2nVkdPA3FSXuNlu/Thrive---Remind-Me-Later-Prototype?fullscreen=1) |
 | 6 | As a user of the app, I want to easily revisit individual quests or quests from completed journeys in order to quickly replay quests that I enjoyed. | William Lai | [Quest Flow Mockup](https://www.figma.com/make/lo2eqG5UgZ47jnutbgEQqB/Thrive-History-Prototype?t=kwbJhWAXZRu5HWQz-1)|
-| 7 | | | |
+| 7 | As a user, I want to optionally add a timer with a default duration to a quest in order to give users flexibility in how long they spend completing it, while allowing users to remove it on quests where it does not make sense. | Hayato Kukihara | [Quest Flow Mockup](https://www.figma.com/make/6hGPEmXQ5phJ15M8gxTpoZ/Quest-Timer-User-Flow?t=uhldS6fU2DVxp2R8-20&fullscreen=1)|
 | 8 | | | |
