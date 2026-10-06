@@ -124,6 +124,7 @@ Our team has agreed that we may reference the project and describe the work we c
 - **Ivan Xie (Full-Stack Developer):** Implements quest reminders and notification logic across the frontend and backend stack.
 - **Fred He (Full-Stack Developer):** Focuses on user story implementation, app performance, UI polish, and maintaining code quality.
 - **William Lai (Full-Stack Developer):** Works across frontend and backend features, supports code maintenance, and ensures consistency across integrated features.
+- **Hayato Kukihara (Full-Stack Developer):** Develops and maintains frontend/backend features, implements the quest timer feature, fixes bugs, and supports testing and app store releases.
 
 ---
 
