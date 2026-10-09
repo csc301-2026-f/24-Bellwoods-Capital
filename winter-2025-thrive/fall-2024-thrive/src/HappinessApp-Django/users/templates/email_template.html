@@ -1,0 +1,12 @@
+{% autoescape off %}
+Hello,
+
+You are receiving this email because there is an attempt to register for a Thrive account with this email. 
+If you registered for an account, please click on the link below to confirm your registration. Otherwise, you may safely ignore this. 
+http://{{ domain }}/api/auth/emailVerification/{{ uid }}/{{ token }}  
+
+Thanks for using our app! 
+
+The Bellwoods team
+
+{% endautoescape %}

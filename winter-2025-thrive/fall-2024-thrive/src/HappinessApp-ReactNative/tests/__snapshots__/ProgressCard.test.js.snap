@@ -1,0 +1,483 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`<JourneyProgressCard /> renders correctly 1`] = `
+<View
+  collapsable={false}
+  pointerEvents="box-none"
+  style={
+    {
+      "flex": 1,
+    }
+  }
+>
+  <View
+    style={
+      {
+        "alignItems": "center",
+        "backgroundColor": "white",
+        "borderRadius": 10,
+        "display": "flex",
+        "flexDirection": "column",
+        "marginHorizontal": 10,
+        "marginVertical": 10,
+        "minWidth": "95%",
+        "padding": 17,
+      }
+    }
+  >
+    <View
+      style={
+        {
+          "alignSelf": "stretch",
+          "flexDirection": "row",
+          "justifyContent": "space-between",
+        }
+      }
+    >
+      <View
+        style={
+          {
+            "flex": 1,
+            "flexDirection": "column",
+            "gap": 3,
+          }
+        }
+      >
+        <Text
+          style={
+            {
+              "color": "#590de4",
+              "fontSize": 19,
+              "fontWeight": "600",
+            }
+          }
+        >
+          test
+        </Text>
+      </View>
+      <View
+        style={
+          {
+            "alignItems": "flex-end",
+            "flexDirection": "column",
+            "gap": 3,
+            "width": "auto",
+          }
+        }
+      >
+        <Text
+          style={
+            {
+              "color": "#590de4",
+              "fontSize": 19,
+              "fontWeight": "600",
+            }
+          }
+        >
+          0
+           of 
+          0
+        </Text>
+        <Text
+          style={
+            {
+              "color": "#787878",
+              "fontSize": 14,
+            }
+          }
+        >
+          completed
+        </Text>
+      </View>
+    </View>
+    <View
+      style={
+        {
+          "alignSelf": "stretch",
+          "height": 40,
+          "marginTop": 15,
+          "position": "relative",
+        }
+      }
+    >
+      <View
+        style={
+          {
+            "backgroundColor": "#EEE",
+            "borderRadius": 100,
+            "height": "100%",
+            "left": 0,
+            "position": "absolute",
+            "top": 0,
+            "width": "100%",
+            "zIndex": 1,
+          }
+        }
+      >
+        <Text
+          allowFontScaling={false}
+          selectable={false}
+          style={
+            [
+              {
+                "color": "#747474",
+                "fontSize": 22,
+              },
+              {
+                "position": "absolute",
+                "right": 10,
+                "top": 8,
+              },
+              {
+                "fontFamily": "FontAwesome5Free-Solid",
+                "fontStyle": "normal",
+                "fontWeight": "normal",
+              },
+              {
+                "fontWeight": "700",
+              },
+            ]
+          }
+        >
+          
+        </Text>
+      </View>
+      <ViewManagerAdapter_ExpoLinearGradient
+        colors={
+          [
+            4291079664,
+            4287653598,
+          ]
+        }
+        endPoint={
+          [
+            1,
+            0,
+          ]
+        }
+        startPoint={
+          [
+            0,
+            1,
+          ]
+        }
+        style={
+          {
+            "backgroundColor": "red",
+            "borderRadius": 100,
+            "height": "100%",
+            "left": 0,
+            "minWidth": 45,
+            "position": "absolute",
+            "top": 0,
+            "width": "NaN%",
+            "zIndex": 10,
+          }
+        }
+        testID="progress-bar"
+      >
+        <Text
+          allowFontScaling={false}
+          selectable={false}
+          style={
+            [
+              {
+                "color": "white",
+                "fontSize": 22,
+              },
+              {
+                "position": "absolute",
+                "right": 15,
+                "top": 7,
+              },
+              {
+                "fontFamily": "FontAwesome5Free-Solid",
+                "fontStyle": "normal",
+                "fontWeight": "normal",
+              },
+              {
+                "fontWeight": "700",
+              },
+            ]
+          }
+        >
+          
+        </Text>
+      </ViewManagerAdapter_ExpoLinearGradient>
+    </View>
+    <View
+      style={
+        {
+          "alignSelf": "stretch",
+          "flexDirection": "row",
+          "justifyContent": "space-between",
+          "marginTop": 8,
+        }
+      }
+    >
+      <Text
+        style={
+          {
+            "color": "#787878",
+            "fontSize": 14,
+          }
+        }
+      >
+        0m
+         spent
+      </Text>
+      <Text
+        style={
+          {
+            "color": "#787878",
+            "fontSize": 14,
+          }
+        }
+      >
+        0m
+         remaining
+      </Text>
+    </View>
+    <View
+      style={
+        {
+          "alignSelf": "stretch",
+          "flexDirection": "row",
+          "justifyContent": "space-between",
+          "marginTop": 15,
+        }
+      }
+    >
+      <View
+        collapsable={false}
+        style={
+          {
+            "backgroundColor": "transparent",
+            "borderColor": "transparent",
+            "borderRadius": 4,
+            "borderStyle": "solid",
+            "borderWidth": 0,
+            "elevation": 0,
+            "minWidth": 64,
+            "shadowColor": "#000000",
+            "shadowOffset": {
+              "height": 0,
+              "width": 0,
+            },
+            "shadowOpacity": 0,
+            "shadowRadius": 0,
+            "width": "55%",
+          }
+        }
+      >
+        <View
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "disabled": false,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          focusable={true}
+          onClick={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              {
+                "overflow": "hidden",
+              },
+              {
+                "borderRadius": 4,
+              },
+            ]
+          }
+          testID="expand-details"
+        >
+          <View
+            style={
+              [
+                {
+                  "alignItems": "center",
+                  "flexDirection": "row",
+                  "justifyContent": "center",
+                },
+                undefined,
+              ]
+            }
+          >
+            <Text
+              numberOfLines={1}
+              selectable={false}
+              style={
+                [
+                  {
+                    "color": "#000000",
+                    "fontFamily": "System",
+                    "fontWeight": "400",
+                  },
+                  {
+                    "textAlign": "left",
+                  },
+                  [
+                    {
+                      "letterSpacing": 1,
+                      "marginHorizontal": 16,
+                      "marginVertical": 9,
+                      "textAlign": "center",
+                    },
+                    undefined,
+                    {
+                      "textTransform": "uppercase",
+                    },
+                    {
+                      "color": "#6200ee",
+                      "fontFamily": "System",
+                      "fontWeight": "500",
+                    },
+                    {
+                      "fontFamily": "System",
+                      "fontWeight": "500",
+                    },
+                    {
+                      "fontSize": 16,
+                    },
+                  ],
+                ]
+              }
+            >
+              Expand Details
+            </Text>
+          </View>
+        </View>
+      </View>
+      <View
+        collapsable={false}
+        style={
+          {
+            "backgroundColor": "#6200ee",
+            "borderColor": "transparent",
+            "borderRadius": 4,
+            "borderStyle": "solid",
+            "borderWidth": 0,
+            "elevation": 2,
+            "minWidth": 64,
+            "shadowColor": "#000000",
+            "shadowOffset": {
+              "height": 0.75,
+              "width": 0,
+            },
+            "shadowOpacity": 0.24,
+            "shadowRadius": 1.5,
+            "width": "45%",
+          }
+        }
+      >
+        <View
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "disabled": false,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          focusable={true}
+          onClick={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              {
+                "overflow": "hidden",
+              },
+              {
+                "borderRadius": 4,
+              },
+            ]
+          }
+        >
+          <View
+            style={
+              [
+                {
+                  "alignItems": "center",
+                  "flexDirection": "row",
+                  "justifyContent": "center",
+                },
+                undefined,
+              ]
+            }
+          >
+            <Text
+              numberOfLines={1}
+              selectable={false}
+              style={
+                [
+                  {
+                    "color": "#000000",
+                    "fontFamily": "System",
+                    "fontWeight": "400",
+                  },
+                  {
+                    "textAlign": "left",
+                  },
+                  [
+                    {
+                      "letterSpacing": 1,
+                      "marginHorizontal": 16,
+                      "marginVertical": 9,
+                      "textAlign": "center",
+                    },
+                    undefined,
+                    {
+                      "textTransform": "uppercase",
+                    },
+                    {
+                      "color": "#ffffff",
+                      "fontFamily": "System",
+                      "fontWeight": "500",
+                    },
+                    {
+                      "fontFamily": "System",
+                      "fontWeight": "500",
+                    },
+                    {
+                      "fontSize": 16,
+                    },
+                  ],
+                ]
+              }
+            >
+              START QUEST
+            </Text>
+          </View>
+        </View>
+      </View>
+    </View>
+  </View>
+</View>
+`;

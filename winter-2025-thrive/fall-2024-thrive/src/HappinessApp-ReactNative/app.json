@@ -1,0 +1,52 @@
+{
+  "expo": {
+    "name": "Thrive",
+    "slug": "thrive",
+    "owner": "thriveapp",
+    "version": "3.0.1",
+    "orientation": "portrait",
+    "icon": "./assets/logo.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff",
+      "plugins": [
+        [
+          "expo-image-picker",
+          {
+            "photosPermission": "The app accesses your photos to let you share them with your friends."
+          }
+        ]
+      ]
+    },
+    "updates": {
+      "fallbackToCacheTimeout": 0
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.bellwoods.HappinessApp",
+      "infoPlist": {
+        "UIUserInterfaceStyle": "Light"
+      },
+      "userInterfaceStyle": "light"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "description": "Thrive",
+    "android": {
+      "googleServicesFile": "./google-services.json",
+      "package": "com.bellwoods.HappinessApp",
+      "versionCode": 3
+    },
+    "extra": {
+      "eas": {
+        "projectId": "d961525d-9aac-469d-81df-dfec0ab9a153"
+      }
+    }
+  }
+}

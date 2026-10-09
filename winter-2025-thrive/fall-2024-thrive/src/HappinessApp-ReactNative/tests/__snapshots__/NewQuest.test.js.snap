@@ -1,0 +1,834 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`<NewQuest /> renders correctly 1`] = `
+<RCTScrollView>
+  <View>
+    <ViewManagerAdapter_ExpoLinearGradient
+      colors={
+        [
+          4290891253,
+          4294436077,
+          4290891253,
+          4294567400,
+        ]
+      }
+      style={
+        {
+          "alignItems": "center",
+          "flex": 1,
+          "justifyContent": "center",
+        }
+      }
+    >
+      <RCTScrollView
+        contentContainerStyle={
+          {
+            "alignItems": "center",
+            "flexDirection": "rpw",
+            "justifyContent": "center",
+          }
+        }
+      >
+        <View>
+          <View>
+            <Text
+              style={
+                [
+                  {
+                    "color": "#000000",
+                    "fontFamily": "System",
+                    "fontWeight": "400",
+                  },
+                  {
+                    "textAlign": "left",
+                  },
+                  {
+                    "color": "#000",
+                    "fontSize": 16,
+                    "fontWeight": 700,
+                    "marginTop": 15,
+                  },
+                ]
+              }
+            >
+              Quest Title
+            </Text>
+            <TextInput
+              autoCapitalize="none"
+              autoCorrect={false}
+              onChangeText={[Function]}
+              placeholder="Quest Title"
+              style={
+                {
+                  "backgroundColor": "#FFF",
+                  "borderRadius": 10,
+                  "fontSize": 16,
+                  "height": 40,
+                  "marginTop": 8,
+                  "paddingHorizontal": 15,
+                  "paddingVertical": 10,
+                  "width": 300,
+                }
+              }
+              testID="nameInput"
+              textAlign="left"
+              value=""
+            />
+            <Text
+              style={
+                [
+                  {
+                    "color": "#000000",
+                    "fontFamily": "System",
+                    "fontWeight": "400",
+                  },
+                  {
+                    "textAlign": "left",
+                  },
+                  {
+                    "color": "#000",
+                    "fontSize": 16,
+                    "fontWeight": 700,
+                    "marginTop": 15,
+                  },
+                ]
+              }
+            >
+              Survey Question (Optional)
+            </Text>
+            <TextInput
+              autoCapitalize="none"
+              autoCorrect={false}
+              onChangeText={[Function]}
+              placeholder="Question for quest feedback"
+              style={
+                {
+                  "backgroundColor": "#FFF",
+                  "borderRadius": 10,
+                  "fontSize": 16,
+                  "height": 40,
+                  "marginTop": 8,
+                  "paddingHorizontal": 15,
+                  "paddingVertical": 10,
+                  "width": 300,
+                }
+              }
+              textAlign="left"
+              value=""
+            />
+            <Text
+              style={
+                [
+                  {
+                    "color": "#000000",
+                    "fontFamily": "System",
+                    "fontWeight": "400",
+                  },
+                  {
+                    "textAlign": "left",
+                  },
+                  {
+                    "color": "#000",
+                    "fontSize": 16,
+                    "fontWeight": 700,
+                    "marginTop": 15,
+                  },
+                ]
+              }
+            >
+              Instructions
+            </Text>
+            <TextInput
+              autoCapitalize="none"
+              autoCorrect={false}
+              multiline={true}
+              numberOfLines={5}
+              onChangeText={[Function]}
+              placeholder="Short summary of how the quest should be completed"
+              style={
+                {
+                  "backgroundColor": "#FFF",
+                  "borderRadius": 10,
+                  "fontSize": 16,
+                  "height": 100,
+                  "marginTop": 8,
+                  "paddingHorizontal": 15,
+                  "paddingVertical": 10,
+                  "width": 300,
+                }
+              }
+              textAlign="left"
+              value=""
+            />
+            <Text
+              style={
+                [
+                  {
+                    "color": "#000000",
+                    "fontFamily": "System",
+                    "fontWeight": "400",
+                  },
+                  {
+                    "textAlign": "left",
+                  },
+                  {
+                    "color": "#000",
+                    "fontSize": 16,
+                    "fontWeight": 700,
+                    "marginTop": 15,
+                  },
+                ]
+              }
+            >
+              Why do this quest?
+            </Text>
+            <TextInput
+              autoCapitalize="none"
+              autoCorrect={false}
+              multiline={true}
+              numberOfLines={5}
+              onChangeText={[Function]}
+              placeholder="Purpose of this quest and why it is beneficial"
+              style={
+                {
+                  "backgroundColor": "#FFF",
+                  "borderRadius": 10,
+                  "fontSize": 16,
+                  "height": 100,
+                  "marginTop": 8,
+                  "paddingHorizontal": 15,
+                  "paddingVertical": 10,
+                  "width": 300,
+                }
+              }
+              textAlign="left"
+              value=""
+            />
+            <Text
+              style={
+                [
+                  {
+                    "color": "#000000",
+                    "fontFamily": "System",
+                    "fontWeight": "400",
+                  },
+                  {
+                    "textAlign": "left",
+                  },
+                  {
+                    "color": "#000",
+                    "fontSize": 16,
+                    "fontWeight": 700,
+                    "marginTop": 15,
+                  },
+                ]
+              }
+            >
+              Estimated Time
+            </Text>
+            <TextInput
+              autoCapitalize="none"
+              autoCorrect={false}
+              onChangeText={[Function]}
+              placeholder="Estimated time in minutes"
+              style={
+                {
+                  "backgroundColor": "#FFF",
+                  "borderRadius": 10,
+                  "fontSize": 16,
+                  "height": 40,
+                  "marginTop": 8,
+                  "paddingHorizontal": 15,
+                  "paddingVertical": 10,
+                  "width": 300,
+                }
+              }
+              textAlign="left"
+              value=""
+            />
+            <Text
+              style={
+                [
+                  {
+                    "color": "#000000",
+                    "fontFamily": "System",
+                    "fontWeight": "400",
+                  },
+                  {
+                    "textAlign": "left",
+                  },
+                  {
+                    "color": "#000",
+                    "fontSize": 16,
+                    "fontWeight": 700,
+                    "marginTop": 15,
+                  },
+                ]
+              }
+            >
+              Numerical Fields (Optional)
+            </Text>
+            <TextInput
+              maxLength={100}
+              onChangeText={[Function]}
+              placeholder="Numeric Description"
+              style={
+                {
+                  "backgroundColor": "#FFF",
+                  "borderRadius": 10,
+                  "fontSize": 16,
+                  "height": 40,
+                  "marginTop": 8,
+                  "paddingHorizontal": 15,
+                  "paddingVertical": 10,
+                  "width": 300,
+                }
+              }
+              value=""
+            />
+            <TextInput
+              onChangeText={[Function]}
+              placeholder="Unit (e.g., round, minutes)"
+              style={
+                {
+                  "backgroundColor": "#FFF",
+                  "borderRadius": 10,
+                  "fontSize": 16,
+                  "height": 40,
+                  "marginTop": 8,
+                  "paddingHorizontal": 15,
+                  "paddingVertical": 10,
+                  "width": 300,
+                }
+              }
+              value=""
+            />
+            <Text
+              style={
+                [
+                  {
+                    "color": "#000000",
+                    "fontFamily": "System",
+                    "fontWeight": "400",
+                  },
+                  {
+                    "textAlign": "left",
+                  },
+                  {
+                    "fontSize": 16,
+                    "height": 40,
+                    "marginTop": 8,
+                    "width": 300,
+                  },
+                ]
+              }
+            >
+              E.g. No. of Completed
+              <Text
+                style={
+                  [
+                    {
+                      "color": "#000000",
+                      "fontFamily": "System",
+                      "fontWeight": "400",
+                    },
+                    {
+                      "textAlign": "left",
+                    },
+                    {
+                      "fontWeight": "bold",
+                    },
+                  ]
+                }
+              >
+                 
+                Push Ups
+              </Text>
+              : 7
+              <Text
+                style={
+                  [
+                    {
+                      "color": "#000000",
+                      "fontFamily": "System",
+                      "fontWeight": "400",
+                    },
+                    {
+                      "textAlign": "left",
+                    },
+                    {
+                      "fontWeight": "bold",
+                    },
+                  ]
+                }
+              >
+                 
+                times
+              </Text>
+            </Text>
+            <View
+              style={
+                {
+                  "alignItems": "center",
+                  "marginLeft": 20,
+                  "marginRight": 20,
+                  "marginTop": 35,
+                }
+              }
+            >
+              <Text
+                style={
+                  [
+                    {
+                      "color": "#000000",
+                      "fontFamily": "System",
+                      "fontWeight": "400",
+                    },
+                    {
+                      "textAlign": "left",
+                    },
+                    {
+                      "fontSize": 16,
+                      "fontWeight": "bold",
+                      "textAlign": "center",
+                    },
+                  ]
+                }
+              >
+                Quest Difficulty: 
+                0
+              </Text>
+              <View
+                onLayout={[Function]}
+                style={
+                  [
+                    [
+                      {
+                        "height": 40,
+                        "width": "90%",
+                      },
+                      {
+                        "height": 40,
+                      },
+                    ],
+                    {
+                      "justifyContent": "center",
+                    },
+                  ]
+                }
+              >
+                <RNCSlider
+                  disabled={false}
+                  inverted={false}
+                  lowerLimit={-9007199254740991}
+                  maximumTrackTintColor="#FFFFFF"
+                  maximumValue={10}
+                  minimumTrackTintColor="#C9DBC5"
+                  minimumValue={1}
+                  onChange={[Function]}
+                  onRNCSliderAccessibilityAction={null}
+                  onRNCSliderSlidingComplete={null}
+                  onRNCSliderSlidingStart={null}
+                  onRNCSliderValueChange={[Function]}
+                  onResponderTerminationRequest={[Function]}
+                  onStartShouldSetResponder={[Function]}
+                  step={1}
+                  style={
+                    [
+                      {
+                        "width": 0,
+                        "zIndex": 1,
+                      },
+                      {
+                        "height": 40,
+                      },
+                      {
+                        "alignContent": "center",
+                        "alignItems": "center",
+                      },
+                    ]
+                  }
+                  tapToSeek={false}
+                  upperLimit={9007199254740991}
+                />
+              </View>
+            </View>
+            <View
+              accessibilityRole="checkbox"
+              accessibilityState={
+                {
+                  "busy": undefined,
+                  "checked": false,
+                  "disabled": undefined,
+                  "expanded": undefined,
+                  "selected": undefined,
+                }
+              }
+              accessibilityValue={
+                {
+                  "max": undefined,
+                  "min": undefined,
+                  "now": undefined,
+                  "text": undefined,
+                }
+              }
+              accessible={true}
+              collapsable={false}
+              focusable={true}
+              onClick={[Function]}
+              onResponderGrant={[Function]}
+              onResponderMove={[Function]}
+              onResponderRelease={[Function]}
+              onResponderTerminate={[Function]}
+              onResponderTerminationRequest={[Function]}
+              onStartShouldSetResponder={[Function]}
+              style={
+                {
+                  "backgroundColor": "rgba(0,0,0,0)",
+                  "borderColor": "rgba(0,0,0,0)",
+                  "borderRadius": 3,
+                  "borderWidth": 1,
+                  "margin": 5,
+                  "marginLeft": 10,
+                  "marginRight": 10,
+                  "marginTop": 20,
+                  "opacity": 1,
+                  "padding": 10,
+                }
+              }
+              testID="checkbox"
+            >
+              <View
+                style={
+                  {
+                    "alignItems": "center",
+                    "backgroundColor": "transparent",
+                    "flexDirection": "row",
+                  }
+                }
+              >
+                <Text
+                  allowFontScaling={false}
+                  selectable={false}
+                  style={
+                    [
+                      {
+                        "color": "#bfbfbf",
+                        "fontSize": 24,
+                      },
+                      {
+                        "minWidth": 24,
+                      },
+                      {
+                        "fontFamily": "material-community",
+                        "fontStyle": "normal",
+                        "fontWeight": "normal",
+                      },
+                      {},
+                    ]
+                  }
+                >
+                  󰄱
+                </Text>
+                <Text
+                  style={
+                    {
+                      "color": "#43484d",
+                      "fontWeight": "bold",
+                      "marginLeft": 10,
+                      "marginRight": 10,
+                    }
+                  }
+                  testID="checkboxTitle"
+                >
+                  Submit Quest For Public Use
+                </Text>
+              </View>
+            </View>
+          </View>
+          <View
+            style={
+              {
+                "flexDirection": "column",
+                "justifyContent": "flex-end",
+                "marginTop": -30,
+              }
+            }
+          >
+            <View
+              autoCapitalize="none"
+              collapsable={false}
+              style={
+                {
+                  "backgroundColor": "#6200ee",
+                  "borderColor": "transparent",
+                  "borderRadius": 4,
+                  "borderStyle": "solid",
+                  "borderWidth": 0,
+                  "elevation": 2,
+                  "marginTop": 30,
+                  "minWidth": 64,
+                  "shadowColor": "#000000",
+                  "shadowOffset": {
+                    "height": 0.75,
+                    "width": 0,
+                  },
+                  "shadowOpacity": 0.24,
+                  "shadowRadius": 1.5,
+                  "width": 185,
+                }
+              }
+              title="continue"
+            >
+              <View
+                accessibilityRole="button"
+                accessibilityState={
+                  {
+                    "disabled": false,
+                  }
+                }
+                accessibilityValue={
+                  {
+                    "max": undefined,
+                    "min": undefined,
+                    "now": undefined,
+                    "text": undefined,
+                  }
+                }
+                accessible={true}
+                focusable={true}
+                onClick={[Function]}
+                onResponderGrant={[Function]}
+                onResponderMove={[Function]}
+                onResponderRelease={[Function]}
+                onResponderTerminate={[Function]}
+                onResponderTerminationRequest={[Function]}
+                onStartShouldSetResponder={[Function]}
+                style={
+                  [
+                    {
+                      "overflow": "hidden",
+                    },
+                    {
+                      "borderRadius": 4,
+                    },
+                  ]
+                }
+              >
+                <View
+                  style={
+                    [
+                      {
+                        "alignItems": "center",
+                        "flexDirection": "row",
+                        "justifyContent": "center",
+                      },
+                      undefined,
+                    ]
+                  }
+                >
+                  <Text
+                    numberOfLines={1}
+                    selectable={false}
+                    style={
+                      [
+                        {
+                          "color": "#000000",
+                          "fontFamily": "System",
+                          "fontWeight": "400",
+                        },
+                        {
+                          "textAlign": "left",
+                        },
+                        [
+                          {
+                            "letterSpacing": 1,
+                            "marginHorizontal": 16,
+                            "marginVertical": 9,
+                            "textAlign": "center",
+                          },
+                          undefined,
+                          {
+                            "textTransform": "uppercase",
+                          },
+                          {
+                            "color": "#ffffff",
+                            "fontFamily": "System",
+                            "fontWeight": "500",
+                          },
+                          {
+                            "fontFamily": "System",
+                            "fontWeight": "500",
+                          },
+                          undefined,
+                        ],
+                      ]
+                    }
+                  >
+                    <Text
+                      style={
+                        [
+                          {
+                            "color": "#000000",
+                            "fontFamily": "System",
+                            "fontWeight": "400",
+                          },
+                          {
+                            "textAlign": "left",
+                          },
+                          {
+                            "alignItems": "center",
+                            "color": "white",
+                            "justifyContent": "center",
+                          },
+                        ]
+                      }
+                    >
+                      Pick Image
+                    </Text>
+                  </Text>
+                </View>
+              </View>
+            </View>
+            <View
+              autoCapitalize="none"
+              collapsable={false}
+              style={
+                {
+                  "backgroundColor": "#6200ee",
+                  "borderColor": "transparent",
+                  "borderRadius": 4,
+                  "borderStyle": "solid",
+                  "borderWidth": 0,
+                  "elevation": 2,
+                  "marginTop": 30,
+                  "minWidth": 64,
+                  "shadowColor": "#000000",
+                  "shadowOffset": {
+                    "height": 0.75,
+                    "width": 0,
+                  },
+                  "shadowOpacity": 0.24,
+                  "shadowRadius": 1.5,
+                  "width": 185,
+                }
+              }
+              title="continue"
+            >
+              <View
+                accessibilityRole="button"
+                accessibilityState={
+                  {
+                    "disabled": false,
+                  }
+                }
+                accessibilityValue={
+                  {
+                    "max": undefined,
+                    "min": undefined,
+                    "now": undefined,
+                    "text": undefined,
+                  }
+                }
+                accessible={true}
+                focusable={true}
+                onClick={[Function]}
+                onResponderGrant={[Function]}
+                onResponderMove={[Function]}
+                onResponderRelease={[Function]}
+                onResponderTerminate={[Function]}
+                onResponderTerminationRequest={[Function]}
+                onStartShouldSetResponder={[Function]}
+                style={
+                  [
+                    {
+                      "overflow": "hidden",
+                    },
+                    {
+                      "borderRadius": 4,
+                    },
+                  ]
+                }
+              >
+                <View
+                  style={
+                    [
+                      {
+                        "alignItems": "center",
+                        "flexDirection": "row",
+                        "justifyContent": "center",
+                      },
+                      undefined,
+                    ]
+                  }
+                >
+                  <Text
+                    numberOfLines={1}
+                    selectable={false}
+                    style={
+                      [
+                        {
+                          "color": "#000000",
+                          "fontFamily": "System",
+                          "fontWeight": "400",
+                        },
+                        {
+                          "textAlign": "left",
+                        },
+                        [
+                          {
+                            "letterSpacing": 1,
+                            "marginHorizontal": 16,
+                            "marginVertical": 9,
+                            "textAlign": "center",
+                          },
+                          undefined,
+                          {
+                            "textTransform": "uppercase",
+                          },
+                          {
+                            "color": "#ffffff",
+                            "fontFamily": "System",
+                            "fontWeight": "500",
+                          },
+                          {
+                            "fontFamily": "System",
+                            "fontWeight": "500",
+                          },
+                          undefined,
+                        ],
+                      ]
+                    }
+                  >
+                    <Text
+                      style={
+                        [
+                          {
+                            "color": "#000000",
+                            "fontFamily": "System",
+                            "fontWeight": "400",
+                          },
+                          {
+                            "textAlign": "left",
+                          },
+                          {
+                            "alignItems": "center",
+                            "color": "white",
+                            "justifyContent": "center",
+                          },
+                        ]
+                      }
+                    >
+                      Submit Quest
+                    </Text>
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </View>
+        </View>
+      </RCTScrollView>
+    </ViewManagerAdapter_ExpoLinearGradient>
+  </View>
+</RCTScrollView>
+`;

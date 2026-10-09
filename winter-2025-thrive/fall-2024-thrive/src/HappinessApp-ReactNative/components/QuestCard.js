@@ -1,0 +1,204 @@
+import React, { useState, useContext } from "react";
+import { StyleSheet, View, Text, Dimensions, ImageBackground } from "react-native";
+import { NetworkContext } from "../contexts/Networking";
+import { Card, Title, Paragraph, Button, Menu } from "react-native-paper";
+import { MaterialIcons } from "@expo/vector-icons";
+import { ChatSelectModal } from "./ChatSelectModal";
+
+const QuestCard = ({
+  item,
+  index,
+  handleJourneyTap,
+  setSnackbarText,
+  setSnackbarVisible,
+  isPlaylist = false,
+  getPlaylistQuests = () => {},
+  isUserQuest,
+}) => {
+    const netContext = useContext(NetworkContext);
+
+    const [visible, setVisible] = useState(false);
+    const [menuAnchor, setMenuAnchor] = useState({ x: 0, y: 0 });
+    const [chatSelectModalVisible, setChatSelectModalVisible] = useState(false);
+
+    const openMenu = () => {setVisible(true); console.log(visible);};
+    const closeMenu = () => setVisible(false);
+
+  let isntDoable = index > 1;
+
+  const onMenuPress = (event) => {
+    const { nativeEvent } = event;
+    const anchor = {
+      x: nativeEvent.pageX,
+      y: nativeEvent.pageY,
+    };
+
+    setMenuAnchor(anchor);
+    openMenu();
+  };
+
+  const onAddToPlaylistPress = async (quest_id) => {
+    const response = await netContext.addToPlaylist(quest_id);
+    if (response?.error) {
+      setSnackbarText(response.error);
+      setSnackbarVisible(true);
+    }
+    if (response?.Sucess) {
+      setSnackbarText("Added to your playlist");
+      setSnackbarVisible(true);
+      setTimeout(() => setSnackbarVisible(false), 10000);
+    }
+    closeMenu();
+  };
+
+  const onRemoveFromPlaylistPress = async (quest_id) => {
+    const response = await netContext.removeFromPlaylist(quest_id, isUserQuest);
+    if (response?.length > 0) {
+      console.log("Removed from your playlist");
+
+      setSnackbarText("Removed from your playlist");
+      setSnackbarVisible(true);
+      setTimeout(() => setSnackbarVisible(false), 10000);
+    }
+    console.log("Removed from your playlist");
+    closeMenu();
+    getPlaylistQuests();
+  };
+
+    const shareQuestToChat = async (chat_id, quest_id) => {
+        setChatSelectModalVisible(false);
+
+        const response = await netContext.sendSharedQuestMessage(chat_id, quest_id);
+        if (response != null) {
+            setSnackbarText("Shared with friend");
+            setSnackbarVisible(true);
+            setTimeout(() => setSnackbarVisible(false), 10000);
+        }
+        closeMenu();
+    }
+
+    return (
+        <>
+            <ChatSelectModal
+                onPressChatRoom={chat => shareQuestToChat(chat.chat_id, item.id)}
+                title={"Who would you like to share this Quest with?"}
+                visible={chatSelectModalVisible}
+                setVisible={setChatSelectModalVisible}>
+            </ChatSelectModal>
+
+            <Card style={[cardStyles.cardContainer]}>
+              {item.media && (
+              <ImageBackground source={{uri: item.media}} style={styles.image}>
+              </ImageBackground>)}
+                <Card.Content>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                        <Text style={styles.title}>{item.name}</Text>
+                        <Title style={{ fontSize: 15, flex: 1, color: "black" }}>
+                            {item.difficulty} ★{" "}
+                        </Title>
+                        <MaterialIcons
+                            style={styles.icon}
+                            name="keyboard-control"
+                            color="#590de4"
+                            size={20}
+                            onPress={onMenuPress}
+                            testID="menuButton"
+                        />
+                        <Menu visible={visible} onDismiss={closeMenu} anchor={menuAnchor}>
+                            {isPlaylist ? (
+                                <Menu.Item
+                                    onPress={() => onRemoveFromPlaylistPress(item.id)}
+                                    title="Remove from Playlist"
+                                    testID="removeButton"
+                                />
+                            ) : (
+                                <Menu.Item
+                                    onPress={() => onAddToPlaylistPress(item.id)}
+                                    title="Add to Playlist"
+                                    testID="addButton"
+                                />
+                            )}
+                            <Menu.Item
+                                onPress={() => {
+                                    closeMenu();
+                                    setChatSelectModalVisible(true);
+                                }}
+                                title="Share with Friend"
+                            />
+                        </Menu>
+                    </View>
+                    <View style={{ flexDirection: "row" }}>
+                        <Paragraph style={{ fontWeight: "bold", color: "black" }}>
+                            Estimated Time:{" "}
+                        </Paragraph>
+                        <Paragraph style={{ color: "black" }}>
+                            {item.estimated_time} Minutes{" "}
+                        </Paragraph>
+                    </View>
+
+                    <Paragraph style={{ fontWeight: "bold", color: "black" }}>
+                        Instructions
+                    </Paragraph>
+                    <Paragraph style={styles.paragraph} numberOfLines={item.media ? 2 : 4}>
+                        {item.instructions}
+                    </Paragraph>
+                </Card.Content>
+                <Card.Actions
+                    style={{ margin: 0, padding: 0, justifyContent: "flex-end" }}
+                >
+                    <Button
+                        icon={isntDoable ? "lock" : undefined}
+                        labelStyle={{
+                            fontSize: 14,
+                            color: isntDoable ? "#D0D3D3" : "#561d70",
+                        }}
+                        onPress={() => handleJourneyTap(item, isntDoable)}
+                    >
+                        Start Quest
+                    </Button>
+                </Card.Actions>
+            </Card>
+        </>
+    );
+};
+
+export default QuestCard;
+
+const styles = StyleSheet.create({
+  title: {
+    marginRight: 20,
+    marginTop: 5,
+    fontSize: 18,
+    color: "#561d70",
+    fontWeight: "bold",
+    maxWidth: "70%",
+  },
+  paragraph: {
+    color: "black",
+    fontSize: 12,
+  },
+  icon: {
+    marginTop: 5,
+  },
+  image: {
+    height: Dimensions.get('window').width / 2.5,
+    flex: 1,
+    margin: -10,
+    marginBottom: 5,
+    borderTopLeftRadius: 10,
+    borderTopRightRadius: 10,
+    overflow: 'hidden'
+  },
+});
+
+const cardStyles = StyleSheet.create({
+  cardContainer: {
+    margin: 10,
+    borderRadius: 10, 
+    marginHorizontal: 10,
+    padding: 10,
+    backgroundColor: "#edf7f5",
+    elevation: 4,
+    minWidth: "90%",
+  },
+});

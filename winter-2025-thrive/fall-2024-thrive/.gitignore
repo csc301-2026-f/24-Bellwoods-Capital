@@ -1,0 +1,12 @@
+/.expo
+/.venv/
+/src/HappinessApp-ReactNative/.expo
+/package-lock.json
+/src/HappinessApp-ReactNative/node_modules
+.expo
+/env/
+.vs/
+*.pyc
+*.cfg
+node_modules/
+**/.DS_Store
