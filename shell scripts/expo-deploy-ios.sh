@@ -12,7 +12,7 @@ echo "Activating virtual environment"
 source .venv/bin/activate
 
 echo "Changing directory"
-cd src/HappinessApp-ReactNative
+cd frontend
 
 echo "Installing necessary packages"
 npm install package.json

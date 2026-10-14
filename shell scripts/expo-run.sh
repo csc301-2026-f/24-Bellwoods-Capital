@@ -28,7 +28,7 @@ else
 fi
   
 echo "Installing Packages"
-cd src/HappinessApp-ReactNative
+cd frontend
 npm install package.json
 
 echo "Running Locally"

@@ -1,0 +1,23 @@
+name: Monthly XP Reset
+
+on:
+  schedule:
+    # Runs at 00:00 UTC on the 1st of every month
+    - cron: '0 0 1 * *'
+  workflow_dispatch: # Allows manual trigger for testing
+
+jobs:
+  reset-xp:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Run reset command on Heroku
+      env:
+        HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+        HEROKU_APP_NAME: ${{ secrets.HEROKU_APP_NAME }}
+      run: |
+        curl -X POST https://api.heroku.com/apps/$HEROKU_APP_NAME/dynos \
+          -H "Authorization: Bearer $HEROKU_API_KEY" \
+          -H "Accept: application/vnd.heroku+json; version=3" \
+          -H "Content-Type: application/json" \
+          -d '{"command": "python manage.py reset_monthly_xp", "attach": false}'

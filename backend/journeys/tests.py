@@ -1,0 +1,310 @@
+from django.test import TestCase, RequestFactory
+from .views import *
+from .models import *
+from rest_framework.test import APIClient, force_authenticate
+from django.urls import reverse
+
+# Create your tests here.
+class JourneyAndQuestTest(TestCase):
+    """This is a test class for functions of the Journeys model and the Quests model.
+
+    Additonally, the tutorial I am following to create the tests is this:
+    https://docs.djangoproject.com/en/4.1/topics/testing/advanced/#django.test.RequestFactory
+    """
+    client: APIClient
+    factory: RequestFactory
+    quest_1: Quest
+    quest_2: Quest
+    journey: Journey
+
+    def setUp(self) -> None:
+        self.client = APIClient()  # This is a client object, used to create and send requests.
+        self.factory = RequestFactory()     # Used to send requests without dealing with headers and routing.
+
+        # Create test quest 1
+        self.quest_1 = Quest.objects.create(name="Test Quest 1", description="Test Quest 1 Description")
+        self.quest_1.save()
+
+        # Create test quest 2
+        self.quest_2 = Quest.objects.create(name="Test Quest 1", description="Test Quest 1 Description")
+        self.quest_2.save()
+
+        # Create a test journey with the two quests
+        self.journey = Journey.objects.create(name="Test Journey", description="Test Journey Description")
+        self.journey.save()
+
+        # Add quest 1 to journey
+        journeyQuests = JourneyQuests.objects.create(journey_id=self.journey.pk, quest_id=self.quest_1.pk, order=1)
+        journeyQuests.save()
+
+        # Add quest 2 to journey
+        journeyQuests = JourneyQuests.objects.create(journey_id=self.journey.pk, quest_id=self.quest_2.pk, order=2)
+        journeyQuests.save()
+
+    # Test instructions field of quest model
+    def test_instruction_default(self) -> None:
+        """Tests the instructions field's default value is 'placeholder'."""
+        self.assertEquals(self.quest_1.instructions, "placeholder")
+
+    # Test quests get method
+    def test_get_quest(self) -> None:
+        """This function tests whether we can return a specific quest.
+
+        In this case, we test if we can successfully return Test Quest 1.
+        """
+        # This is adding the arguments necessary to test the view.
+        # I followed this tutorial:
+        # https://stackoverflow.com/questions/58387545/django-reverse-dynamic-urls-with-multiple-arguments-using-django-views
+        url = reverse(viewname="api-quest", kwargs={'qid':self.quest_1.pk})
+
+        response = self.client.get(path=url)
+
+        # Test the request went through properly
+        self.assertEquals(response.status_code, 200)
+
+    # Test quests post method
+    def test_create_quest(self) -> None:
+        """Tests whether we can create a new quest to a journey."""
+        url = reverse(viewname="api-quests", kwargs={'jid': self.journey.pk})
+
+        response = self.client.post(path=url, data={'name': "Test Quest 3", "description": "Test Quest 3 Description"})
+
+        # Test the request went through properly
+        self.assertEquals(response.status_code, 200)
+
+        self.test_update_quest()
+
+    # Test quests put method
+    def test_update_quest(self) -> None:
+        """Tests whether we can update quest information. """
+        url = reverse(viewname="api-quest", kwargs={'qid':self.quest_1.pk})
+
+        response = self.client.put(path=url, data={'name': 'Updated Quest 1', "description": "New Stuff"})
+
+        # Test the request went through properly
+        self.assertEquals(response.status_code, 200)
+
+        self.test_delete_quest()
+
+    # Test quests delete method
+    def test_delete_quest(self) -> None:
+        """Tests whether we can delete a quest."""
+        url = reverse(viewname="api-quest", kwargs={'qid':self.quest_1.pk})
+
+        response = self.client.delete(path=url)
+
+        # Test the request went through properly
+        self.assertEquals(response.status_code, 200)
+
+    # Test all_quests get method
+    def test_get_all_quests(self) -> None:
+        """This function test whether we can return the whole list of quests.
+        """
+        url = reverse(viewname="api-all-quests")
+
+        # Create test tag for user
+        self.tag = Tag.objects.create(name="Test Tag")
+        self.user_tag_score = UserTagScore.objects.create(
+            tag=self.tag,
+            score=10.0,
+            count=1
+        )
+
+        # Create user and force authenticate
+        self.user = User.objects.create_user(username="user", password="password")
+        self.user.tag_scores.add(self.user_tag_score)
+
+        request = RequestFactory().get(path=url)
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.get(path=url)
+
+        # Test the request went through properly
+        self.assertEquals(response.status_code, 200)
+
+    # Test journey get method
+    def test_get_journey(self) -> None:
+        """Tests whether we can get a specific journey.
+
+        In this case, test if we can successfully return Test Journey.
+        """
+        url = reverse(viewname="api-journey", kwargs={'jid':self.journey.pk})
+
+        response = self.client.get(path=url)
+
+        # Test the request went through properly
+        self.assertEquals(response.status_code, 200)
+
+    # Test journey put method
+    def test_update_journey(self) -> None:
+        """Tests whether we can update journey information."""
+        url = reverse(viewname="api-journey", kwargs={'jid':self.journey.pk})
+
+        response = self.client.put(path=url, data={'name': 'Updated Journey', "description": 'Updated Description'})
+
+        # Test the request went through properly
+        self.assertEquals(response.status_code, 200)
+
+        self.test_delete_journey()
+
+    # Test journey delete method
+    def test_delete_journey(self) -> None:
+        """Tests whether we can delete a journey."""
+        url = reverse(viewname="api-journey", kwargs={'jid':self.journey.pk})
+
+        response = self.client.delete(path=url)
+
+        # Test the request went through properly
+        self.assertEquals(response.status_code, 200)
+
+    # Test journeys get method
+    def test_get_journeys(self) -> None:
+        """Tests whether we can get all journeys."""
+        url = reverse(viewname="api-journeys")
+
+        self.tag = Tag.objects.create(name="Test Tag")
+        self.user_tag_score = UserTagScore.objects.create(
+            tag=self.tag,
+            score=10.0,
+            count=1
+        )
+
+        self.user = User.objects.create_user(username="user", password="password")
+        self.user.tag_scores.add(self.user_tag_score)
+
+        request = RequestFactory().get(path=url)
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.get(path=url)
+
+        # Test the request went through properly
+        self.assertEquals(response.status_code, 200)
+
+
+
+class SubmittedJourneyTest(TestCase):
+    """This is a test class for functions of the Journeys model and the Quests model.
+
+    Additonally, the tutorial I am following to create the tests is this:
+    https://docs.djangoproject.com/en/4.1/topics/testing/advanced/#django.test.RequestFactory
+    """
+    user: User
+    client: APIClient
+    factory: RequestFactory
+    quest_1: Quest
+    quest_2: Quest
+    journey: SubmittedJourney
+
+    def setUp(self) -> None:
+        self.client = APIClient()  # This is a client object, used to create and send requests.
+        self.factory = RequestFactory()     # Used to send requests without dealing with headers and routing.
+
+        self.user = User.objects.create_user(
+            username="username",
+            email="test@test.com",
+            password="password"
+        )
+
+        # Create test quest 1
+        self.quest_1 = Quest.objects.create(name="Test Quest 1", description="Test Quest 1 Description")
+        self.quest_1.save()
+
+        # Create test quest 2
+        self.quest_2 = Quest.objects.create(name="Test Quest 2", description="Test Quest 2 Description")
+        self.quest_2.save()
+
+        # Create a test journey with the two quests
+        self.journey = SubmittedJourney.objects.create(name="Test Journey", description="Test Journey Description")
+        self.journey.save()
+
+        # Add quest 1 to journey
+        journeyQuests = SubmittedJourneyQuests.objects.create(journey_id=self.journey.pk, quest_id=self.quest_1.pk, order=1)
+        journeyQuests.save()
+
+        # Add quest 2 to journey
+        journeyQuests = SubmittedJourneyQuests.objects.create(journey_id=self.journey.pk, quest_id=self.quest_2.pk, order=2)
+        journeyQuests.save()
+
+        def test_creating_journey():
+
+            url = reverse(viewname="api-submit-journeys", kwargs={})
+            form_data = {
+                'name': 'CreatedJourney',
+                'description': 'a journey being tested',
+                'quests': [self.quest_1, self.quest_2],
+                'email': self.user.email,
+                'user_name': self.user.get_username(),
+                'accessibleBy': AccessibleBy.PRIVATE,
+            }
+            self.client.post(path=url, data=form_data)
+
+            sub_journey = SubmittedJourney.objets.filter(name='CreatedJourney', description='a journey being tested').first()
+            self.assertNotEquals(sub_journey, None)
+
+
+    # Test journeys post method
+    def test_create_journey(self) -> None:
+        """Tests whether we can create a new journey."""
+        url = reverse(viewname="api-journeys")
+
+        response = self.client.post(path=url, data={"name": "Test Journey 2", "description": "Test Journey 2 Description"})
+
+        # Test the request went through properly
+        self.assertEquals(response.status_code, 200)
+
+class HistoricalJourneyAndQuestTest(TestCase):
+    client: APIClient
+    quest_1:Quest
+    quest_2:Quest
+    journey:Journey
+
+    def setUp(self):
+        self.client = APIClient
+
+        self.quest_1 = Quest.objects.create(name="Quest 1", description="blahblah")
+        self.quest_1.save()
+        self.quest_2 = Quest.objects.create(name="Quest 2", description="yadayada")
+        self.quest_2.save()
+
+        self.journey = Journey.objects.create(name=" THE Journey", description = "Humble beginnings")
+        self.journey.save()
+
+        # Add quest 1 to journey
+        journeyQuests = JourneyQuests.objects.create(journey_id=self.journey.pk, quest_id=self.quest_1.pk, order=1)
+        journeyQuests.save()
+
+        # Add quest 2 to journey
+        journeyQuests = JourneyQuests.objects.create(journey_id=self.journey.pk, quest_id=self.quest_2.pk, order=2)
+        journeyQuests.save()
+
+    def test_completion(self):
+        """ Test completing a quest and filtering it out."""
+
+        # === Test completing a quest & historical field updating ===
+        qid = self.quest_1.pk
+        url = reverse(viewname='api-progress-completeQuest', kwargs={'qid': qid})
+        response = self.client.post(path=url)
+
+        self.assertEquals(response["success"], "Success")
+
+        modtype = ContentType.objects.get_for_model(self.quest_1)
+        hquest1 = HistoricalQuest.objects.get(quest_id=qid, content_type=modtype)
+        # If the get fails then this means there was an issue with creating the
+        # HistoricalQuest.
+        self.assertEquals(hquest1.completed, True)
+        self.assertEquals(hquest1.quest.name, "Quest 1")
+
+        modtype = ContentType.objects.get_for_model(self.journey)
+        hjourney = HistoricalJourney.objects.get(journey_id=self.journey.pk, content_type=modtype)
+        self.assertEquals(hjourney.completed, False)
+
+        # === Test completion of Journey ===
+        qid = self.quest_2.pk
+        url = reverse(viewname='api-progress-completeQuest', kwargs={'qid': qid})
+        response = self.client.post(path=url)
+        self.assertEquals(response["success"], "Success")
+
+        modtype = ContentType.objects.get_for_model(self.journey)
+        hjourney = HistoricalJourney.objects.get(journey_id=self.journey.pk, content_type=modtype)
+        self.assertEquals(hjourney.completed, True)
+

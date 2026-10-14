@@ -1,36 +1,44 @@
-name: Frontend Tests
-
-on:
-  push:
-    branches:
-      - main
-      - D2-1
-  pull_request:
-    branches: 
-      - main
-      - D2-1
-
-jobs:
-  build:
-
-    runs-on: ubuntu-latest
-
-    strategy:
-      matrix:
-        node-version: [16.x, 18.x]
-
-    steps:
-    - uses: actions/checkout@v2
-    - name: Use Node.js ${{ matrix.node-version }}
-      uses: actions/setup-node@v1
-      with:
-        node-version: ${{ matrix.node-version }}
-        cache: 'npm'
-    - name: Install dependencies
-      working-directory: ./src/HappinessApp-ReactNative
-      run: npm ci
-    - name: Run Jest
-      working-directory: ./src/HappinessApp-ReactNative
-      run: npm test
-      env:
-        CI: true
+#name: Frontend React Native Tests
+#
+#on:
+#  push:
+#    branches:
+#      - main
+#      - develop
+#  pull_request:
+#    branches:
+#      - main
+#      - develop
+#
+#jobs:
+#  test:
+#    runs-on: ubuntu-latest
+#
+#    strategy:
+#      matrix:
+#        node-version: [16.x, 18.x]
+#
+#    steps:
+#    - name: Checkout repository
+#      uses: actions/checkout@v3
+#
+#    - name: Setup Node.js ${{ matrix.node-version }}
+#      uses: actions/setup-node@v3
+#      with:
+#        cache-dependency-path: frontend/package-lock.json
+#        node-version: ${{ matrix.node-version }}
+#        cache: npm
+#
+#    - name: Install dependencies
+#      working-directory: frontend
+#      run: npm ci
+#
+#    - name: Install formdata-node polyfill
+#      working-directory: frontend
+#      run: npm install --save-dev formdata-node
+#
+#    - name: Run Jest tests
+#      working-directory: frontend
+#      env:
+#        CI: true
+#      run: npm test

@@ -1,0 +1,283 @@
+import React, { useEffect, useState, useContext } from 'react';
+import {
+    FlatList,
+    SafeAreaView,
+    StyleSheet,
+    Text,
+    View,
+    ActivityIndicator,
+    TouchableOpacity,
+    RefreshControl
+} from 'react-native';
+import { Avatar } from 'react-native-paper';
+import { NetworkContext } from '../contexts/Networking';
+import { ThemeContext } from '../contexts/ThemeContext';
+import { useNavigation } from "@react-navigation/native";
+
+
+// === Monthly Reset Timer Helpers ===
+function getTimeUntilNextMonth() {
+    const now = new Date();
+    const year = now.getUTCFullYear();
+    const month = now.getUTCMonth();
+
+    // First second of next month in UTC
+    const nextMonth = new Date(Date.UTC(year, month + 1, 1, 0, 0, 0));
+    const diff = nextMonth - now;
+    return {
+        totalMs: diff,
+        days: Math.floor(diff / (1000 * 60 * 60 * 24)),
+        hours: Math.floor((diff / (1000 * 60 * 60)) % 24),
+        minutes: Math.floor((diff / (1000 * 60)) % 60),
+        seconds: Math.floor((diff / 1000) % 60),
+    };
+}
+
+
+const MiniProfile = ({ displayName, imageUri, currentTheme }) => {
+    let name = displayName.split(' ').filter(word => word.trim() !== '');
+    const initials = name.length >= 2 ? (name[0][0] + name[1][0]).toUpperCase() : name[0][0].toUpperCase();
+
+    if (imageUri) {
+        return <Avatar.Image size={42} source={{ uri: imageUri }} />;
+    }
+
+    return (
+        <Avatar.Text
+            size={42}
+            label={initials}
+            labelStyle={{
+                fontSize: 22,
+                color: currentTheme.headerTitle,
+                lineHeight: 36,
+                fontWeight: '400'
+            }}
+            style={{
+                backgroundColor: currentTheme.cardBackground,
+                borderWidth: 2,
+                borderColor: currentTheme.text + "99",
+            }}
+        />
+    );
+};
+
+export default function GlobalLeaderboard() {
+    const netContext = useContext(NetworkContext);
+    const { currentTheme } = useContext(ThemeContext);
+    const navigation = useNavigation();
+
+    const [leaderboardData, setLeaderboardData] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+
+    // Monthly reset countdown state
+    const [resetTime, setResetTime] = useState(getTimeUntilNextMonth());
+    const [selectedPeriod, setSelectedPeriod] = useState('current'); // 'current month' or 'last month'
+
+    useEffect(() => {
+        const interval = setInterval(() => {
+            setResetTime(getTimeUntilNextMonth());
+        }, 1000);
+
+        return () => clearInterval(interval);
+    }, []);
+
+
+    const fetchLeaderboard = async () => {
+        try {
+            const allUsers = await netContext.fetchAllUsers();
+            const xpField = selectedPeriod === 'current' ? 'monthly_xp' : 'last_month_xp';
+            const sorted = allUsers
+                .sort((a, b) => (b[xpField] || 0) - (a[xpField] || 0))
+                .slice(0, 50);
+            setLeaderboardData(sorted);
+        } catch (error) {
+            console.error('Error fetching leaderboard:', error);
+        }
+    };
+
+    const handleRefresh = async () => {
+        setRefreshing(true);
+        await fetchLeaderboard();
+        setRefreshing(false);
+    };
+
+    useEffect(() => {
+        const loadLeaderboard = async () => {
+            await fetchLeaderboard();
+            setLoading(false);
+        };
+        loadLeaderboard();
+    }, []);
+
+    useEffect(() => {
+        if (!loading) {
+            fetchLeaderboard();
+        }
+    }, [selectedPeriod]);
+
+    const renderItem = ({ item, index }) => {
+        let rowStyle = styles(currentTheme).row;
+        if (index === 0) rowStyle = styles(currentTheme).rowGold;
+        else if (index === 1) rowStyle = styles(currentTheme).rowSilver;
+        else if (index === 2) rowStyle = styles(currentTheme).rowBronze;
+
+        return (
+            <TouchableOpacity
+                onPress={() => navigation.navigate("Profile", { username: item.username })}
+                activeOpacity={0.7}
+            >
+                <View style={rowStyle}>
+                    <Text style={styles(currentTheme).rank}>{index + 1}</Text>
+                    <MiniProfile
+                        displayName={`${item.firstname || ''} ${item.lastname || ''}`}
+                        imageUri={item.profile_picture}
+                        currentTheme={currentTheme}
+                    />
+                    <View style={styles(currentTheme).infoContainer}>
+                        <Text style={styles(currentTheme).displayName}>
+                            {`${item.firstname || ''} ${item.lastname || ''}`}
+                        </Text>
+                        <Text style={styles(currentTheme).username}>@{item.username}</Text>
+                    </View>
+                    <View style={styles(currentTheme).scoreContainer}>
+                    <Text style={styles(currentTheme).displayName}>
+                        {selectedPeriod === 'current' ? (item.monthly_xp || 0) : (item.last_month_xp || 0)} XP
+                    </Text>
+                    </View>
+                </View>
+            </TouchableOpacity>
+        );
+    };
+
+    return (
+        <SafeAreaView style={styles(currentTheme).container}>
+            <View style={styles(currentTheme).headerContainer}>
+                <TouchableOpacity onPress={() => setSelectedPeriod(selectedPeriod === 'current' ? 'last' : 'current')}>
+                    <Text style={styles(currentTheme).title}>
+                        {selectedPeriod === 'current' ? 'This Month' : 'Last Month'}
+                    </Text>
+                </TouchableOpacity>
+                {selectedPeriod === 'current' && (
+                    <Text style={styles(currentTheme).title2}>
+                        Resets in: {resetTime.days}d {resetTime.hours}h {resetTime.minutes}m {resetTime.seconds}s
+                    </Text>
+                )}
+            </View>
+            {loading ? (
+                <ActivityIndicator
+                    size="large"
+                    color={currentTheme.headerTitle}
+                    style={{ marginTop: 40 }}
+                />
+            ) : (
+                <FlatList
+                    data={leaderboardData}
+                    renderItem={renderItem}
+                    keyExtractor={(item) => item.id?.toString() || item.username}
+                    contentContainerStyle={styles(currentTheme).listContent}
+                    refreshControl={
+                        <RefreshControl
+                            refreshing={refreshing}
+                            onRefresh={handleRefresh}
+                            tintColor={currentTheme.headerTitle}
+                            colors={[currentTheme.headerTitle]}
+                            progressBackgroundColor={currentTheme.background}
+                        />
+                    }
+                />
+            )}
+        </SafeAreaView>
+    );
+}
+
+const styles = (currentTheme) => StyleSheet.create({
+    container: {
+        flex: 1,
+        backgroundColor: currentTheme.background,
+        paddingTop: 10,
+    },
+    headerContainer: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingHorizontal: 17,
+        marginBottom: 12,
+    },
+    title: {
+        fontSize: 17,
+        fontWeight: '600',
+        color: currentTheme.headerTitle,
+    },
+    title2: {
+        fontSize: 17,
+        fontWeight: '500',
+        color: currentTheme.text,
+    },
+    listContent: {
+        paddingHorizontal: 16,
+        paddingBottom: 50,
+    },
+    row: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: currentTheme.cardBackground,
+        padding: 12,
+        borderRadius: 12,
+        marginBottom: 10,
+    },
+    rowGold: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: 'rgba(212, 175, 55, 0.7)',
+        padding: 12,
+        borderRadius: 12,
+        marginBottom: 10,
+    },
+    rowSilver: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: 'rgba(176, 176, 176, 0.6)',
+        padding: 12,
+        borderRadius: 12,
+        marginBottom: 10,
+    },
+    rowBronze: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: 'rgba(205, 127, 50, 0.4)',
+        padding: 12,
+        borderRadius: 12,
+        marginBottom: 10,
+    },
+    rank: {
+        fontSize: 18,
+        fontWeight: '700',
+        color: currentTheme.text2,
+        width: 30,
+        textAlign: 'center',
+    },
+    infoContainer: {
+        flex: 1,
+        marginLeft: 10,
+    },
+    scoreContainer: {
+        marginRight: 10,
+        alignItems: 'flex-end',
+    },
+    username: {
+        fontSize: 14,
+        fontWeight: '500',
+        color: currentTheme.text,
+    },
+    displayName: {
+        fontSize: 16,
+        fontWeight: '600',
+        color: currentTheme.text2,
+    },
+    resetTime: {
+        fontSize: 11,
+        fontWeight: '500',
+        color: currentTheme.text2,
+    },
+});
