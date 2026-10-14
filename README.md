@@ -74,11 +74,6 @@ The known files are gitignored, but check `git status` before committing.
 ## Task Management
 - Tasks will be managed on Jira, which has different stages like "to-do", "in progress", "in review", and "done"
 
-## Getting Started
-- How to clone/set up the repo locally
-- Key dependencies/requirements (e.g. Node version, Python version, package managers)
-- How to run the app locally (frontend + backend, if separate)
-
 ## Tech Stack
 - Frontend: React Native
 - Backend: Django
