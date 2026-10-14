@@ -1,0 +1,39 @@
+# OS / editor
+.DS_Store
+**/.DS_Store
+*.swp
+*.vscode
+.vs/
+.idea/
+
+# Python
+__pycache__/
+*.pyc
+*.cfg
+.venv/
+/env/
+
+# Node / Expo
+node_modules/
+.expo
+/package-lock.json
+
+# Env / secrets
+*.env
+**/.env
+frontend/contexts/networkingHelpers/constants.js
+
+# Misc
+*.out
+.dockerignore
+
+# Build artifacts (never committed)
+*.apk
+
+# Local data / secrets (kept on disk, not committed)
+backend/latest.dump
+backend/data/dumps/july4th2025latest.dump
+backend/data/db.sqlite3
+backend/data/happiness_db.sql
+frontend/happinessapp.jks
+frontend/debug.log
