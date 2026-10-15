@@ -38,7 +38,8 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.bellwoods.HappinessApp",
       "infoPlist": {
-        "UIUserInterfaceStyle": "Light"
+        "UIUserInterfaceStyle": "Light",
+        "ITSAppUsesNonExemptEncryption": false
       },
       "userInterfaceStyle": "light"
     },
