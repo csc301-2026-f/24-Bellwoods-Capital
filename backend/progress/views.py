@@ -24,7 +24,7 @@ from django.test import RequestFactory
 from django.http import JsonResponse
 from django.utils import timezone as dj_timezone
 
-from pytz import timezone as pytz_timezone
+from .reminders import get_user_timezone
 
 from journeys.views import *
 
@@ -88,7 +88,7 @@ def update_streaks(user):
         streak_res = Streaks.objects.filter(user=user)
 
         # Get the user's timezone
-        user_timezone = pytz_timezone('America/Toronto')  # Replace this with the actual user's timezone when infrastructure is ready
+        user_timezone = get_user_timezone(UserMeta.objects.filter(user=user).first())
 
         # Get the current date in the user's timezone
         today = dj_timezone.now().astimezone(user_timezone).date()
@@ -772,10 +772,8 @@ def get_streaks(request):
         streak_res = Streaks.objects.get(user=user)
         response_data['Success'] = True
 
-        # Currently hardcoding the timezone to Toronto to correctly calculate the streak
-        # TODO - Ask user for/or fetch their timezone, store it in the database and use it
-        # here instead of 'America/Toronto', preferably something like user.timezone, to calculate the streak
-        user_timezone = pytz_timezone('America/Toronto')
+        # Use the user's timezone to correctly calculate the streak
+        user_timezone = get_user_timezone(UserMeta.objects.filter(user=user).first())
 
         today = dj_timezone.now().astimezone(user_timezone).date()
 
