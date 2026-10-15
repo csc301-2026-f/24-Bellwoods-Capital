@@ -15,6 +15,7 @@ import {useIsFocused} from "@react-navigation/native";
 import FeaturedQuests from "./FeaturedQuests";
 import FeaturedJourneys from "./FeaturedJourneys";
 import DailyQuests from "./DailyQuests";
+import HiddenQuests from "./HiddenQuests";
 import {ActiveJourneys} from "./ActiveJourneys";
 import {Text} from "react-native";
 import {NetworkContext} from "../contexts/Networking";
@@ -210,6 +211,10 @@ const HomeScreen = () => {
                         )}
                     />
                 )}
+                <Tab.Screen
+                    name="Hidden Quests"
+                    children={(props) => <HiddenQuests {...props} />}
+                />
             </Tab.Navigator>
         </BottomAreaContextProvider>
     );
