@@ -12,6 +12,9 @@ import {Snackbar} from "react-native-paper";
 import {NetworkContext} from "../contexts/Networking";
 import {ThemeContext} from "../contexts/ThemeContext";
 import QuestCard from "../components/QuestCard";
+import FilterSection from "../components/FilterSection";
+import {TIME_BUCKETS, matchesTime} from "./filters/timeFilter";
+import {DIFFICULTY_BUCKETS, matchesDifficulty} from "./filters/difficultyFilter";
 import {Text, Modal, ScrollView} from "react-native";
 
 export default class FeaturedQuests extends React.Component {
@@ -22,6 +25,8 @@ export default class FeaturedQuests extends React.Component {
         filterModalVisible: false,
         allJourneys: this.props.allJourneys,
         selectedJourneys: new Set(),
+        selectedTimes: new Set(),
+        selectedDifficulties: new Set(),
     };
 
     componentDidMount = async () => {
@@ -43,6 +48,19 @@ export default class FeaturedQuests extends React.Component {
                 selected.add(journeyId);
             }
             return {selectedJourneys: selected};
+        });
+    };
+
+    // Toggles one option id in a Set held in state (used by the Time and Difficulty sections)
+    toggleSelection = (stateKey, id) => {
+        this.setState((prevState) => {
+            const selected = new Set(prevState[stateKey]);
+            if (selected.has(id)) {
+                selected.delete(id);
+            } else {
+                selected.add(id);
+            }
+            return {[stateKey]: selected};
         });
     };
 
@@ -119,7 +137,13 @@ export default class FeaturedQuests extends React.Component {
 
     //used during seraching/filtering, function used to filter the quest as what is searched/filtered.
     searchFilterQuests = () => {
-        const {searchQuery, allJourneys, selectedJourneys} = this.state;
+        const {
+            searchQuery,
+            allJourneys,
+            selectedJourneys,
+            selectedTimes,
+            selectedDifficulties,
+        } = this.state;
         let filteredQuests = this.props.allQuests;
 
         // Filter quests by search query if there is one
@@ -142,6 +166,13 @@ export default class FeaturedQuests extends React.Component {
                 selectedQuestIds.has(quest.id)
             );
         }
+
+        // Time and Difficulty: OR within a section, AND with the other sections
+        filteredQuests = filteredQuests.filter(
+            (quest) =>
+                matchesTime(quest, selectedTimes) &&
+                matchesDifficulty(quest, selectedDifficulties)
+        );
 
         return filteredQuests;
     };
@@ -167,6 +198,10 @@ export default class FeaturedQuests extends React.Component {
     render() {
         const filteredQuests = this.searchFilterQuests();
         const {filterModalVisible, allJourneys} = this.state;
+        const hasFilters =
+            this.state.selectedJourneys.size > 0 ||
+            this.state.selectedTimes.size > 0 ||
+            this.state.selectedDifficulties.size > 0;
 
         return (
             <ThemeContext.Consumer>
@@ -210,6 +245,7 @@ export default class FeaturedQuests extends React.Component {
                             shadowRadius: 4,
                             elevation: 5,
                             width: "80%",
+                            maxHeight: "90%",
                         },
                         modalHeading: {
                             fontSize: 24,
@@ -407,11 +443,30 @@ export default class FeaturedQuests extends React.Component {
 
                                         {this.renderJourneys(theme)}
 
+                                        <View style={{width: "100%", flexShrink: 0}}>
+                                            <FilterSection
+                                                title="Time"
+                                                options={TIME_BUCKETS}
+                                                selected={this.state.selectedTimes}
+                                                onToggle={(id) => this.toggleSelection("selectedTimes", id)}
+                                                theme={theme}
+                                                testID="filter-time"
+                                            />
+                                            <FilterSection
+                                                title="Difficulty"
+                                                options={DIFFICULTY_BUCKETS}
+                                                selected={this.state.selectedDifficulties}
+                                                onToggle={(id) => this.toggleSelection("selectedDifficulties", id)}
+                                                theme={theme}
+                                                testID="filter-difficulty"
+                                            />
+                                        </View>
+
                                         {/* Filter/Close button */}
                                         <TouchableOpacity
                                             style={styles.modalButton}
                                             onPress={() => {
-                                                if (this.state.selectedJourneys.size > 0) {
+                                                if (hasFilters) {
                                                     this.applyFilter();
                                                 } else {
                                                     this.setFilterModalVisible(!filterModalVisible);
@@ -419,7 +474,7 @@ export default class FeaturedQuests extends React.Component {
                                             }}
                                         >
                                             <Text style={styles.modalButtonText}>
-                                                {this.state.selectedJourneys.size > 0 ? "Filter" : "Close"}
+                                                {hasFilters ? "Filter" : "Close"}
                                             </Text>
                                         </TouchableOpacity>
                                     </View>
