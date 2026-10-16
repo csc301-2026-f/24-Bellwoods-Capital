@@ -1,4 +1,4 @@
-
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -15,15 +15,14 @@ def register_push_token(request):
     serializer.is_valid(raise_exception=True)
 
     token = serializer.validated_data["expo_token"]
+    defaults = {"user": request.user, "active": True}
+    if "platform" in serializer.validated_data:
+        defaults["platform"] = serializer.validated_data["platform"]
 
-    # creates a new DB record if token doesnt exist
-    # if token exists, update the record to associate it with the current registered user and mark it as active
-    push_token, created = PushToken.objects.update_or_create(
+    # A device may switch accounts or re-register after being deactivated.
+    _, created = PushToken.objects.update_or_create(
         token=token,
-        defaults={
-            "user": request.user,
-            "active": True
-        }
+        defaults=defaults,
     )
 
     return Response(
@@ -32,22 +31,22 @@ def register_push_token(request):
             status.HTTP_201_CREATED
             if created
             else status.HTTP_200_OK
-        )
+        ),
     )
 
 
-@api_view(["DELETE"])
-@permission_classes([IsAuthenticated]) # requires user to be authenticated
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
 def unregister_push_token(request):
     serializer = PushTokenSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
 
     token = serializer.validated_data["expo_token"]
 
-    # only remove the specified push token if it belongs to the authenticated user
+    # Only deactivate a token owned by the authenticated user.
     PushToken.objects.filter(
         user=request.user,
-        token=token
-    ).delete()
+        token=token,
+    ).update(active=False, updated_at=timezone.now())
 
     return Response(status=status.HTTP_204_NO_CONTENT)

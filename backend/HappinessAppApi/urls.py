@@ -32,7 +32,7 @@ urlpatterns = [
     path('api/surveydata/', include('surveydata.urls')),
     path('api/achievements/', include('achievements.urls')),
     path('api/chatbot/', include('chatbot.urls')),
-    path('api/push-tokens/',include('notifications.urls'))
+    path('api/push-tokens/', include('notifications.urls')),
 ]  
 
 urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

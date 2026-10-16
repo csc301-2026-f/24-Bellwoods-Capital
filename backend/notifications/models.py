@@ -1,4 +1,3 @@
-
 from django.conf import settings
 from django.db import models
 
@@ -12,7 +11,7 @@ class PushToken(models.Model):
         related_name="expo_push_tokens",
     )
 
-    #stores the expo push token
+    # Stores the Expo push token.
     token = models.CharField(
         max_length=255,
         unique=True,

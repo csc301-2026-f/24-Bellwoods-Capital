@@ -44,6 +44,13 @@ docker compose up -d
 - Set `DEBUG_DJANGO=TRUE` in `.env` for local development. Otherwise Django only accepts `*.herokuapp.com` hosts.
 - Loading real data into the local database, `.env` notes, and troubleshooting: see [DEVELOPER.md › Running the Backend](./DEVELOPER.md#running-the-backend) and [Database Maintenance](./DEVELOPER.md#database-maintenance).
 
+### Push token API
+
+Both endpoints require `Authorization: Token <user-token>` and a JSON body:
+
+- `POST /api/push-tokens/register/`: send `{"expo_token": "ExponentPushToken[...]"}` with optional `"platform": "ios"` or `"android"`. Returns 201 for a new token or 200 for an existing token. Registration assigns the token to the current user and activates it. Omitting platform preserves its stored value.
+- `POST /api/push-tokens/unregister/`: send `{"expo_token": "ExponentPushToken[...]"}`. Returns 204 and marks the current user's token inactive. Repeated requests and tokens belonging to other users also return 204 without changing other users' tokens. Use POST to avoid relying on a DELETE request body.
+
 ### Running tests locally
 ```bash
 # backend: from backend/, with the containers running (same tests CI runs)
