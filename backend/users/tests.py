@@ -281,7 +281,8 @@ class UserTestCase(TestCase):
 
     def test_set_streak_reminder_settings_rejects_invalid_values(self):
         url = reverse('api-user-set-streak-reminder-settings')
-        for data in ({'timezone': 'Not/AZone'}, {'enabled': 'false'}, {'time': '8pm'}):
+        for data in ({'timezone': 'Not/AZone'}, {'timezone': []}, {'timezone': {}}, {'timezone': None},
+                     {'enabled': 'false'}, {'time': '8pm'}, {'time': []}, {'time': None}):
             response = self.client.post(url, data=data, format='json')
             self.assertEqual(response.status_code, 400)
         self.user_meta.refresh_from_db()

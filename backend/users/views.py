@@ -565,7 +565,7 @@ def set_streak_reminder_settings(request):
             return Response({"response": "enabled must be true or false."}, status=400)
         meta.streak_reminders_enabled = data["enabled"]
     if "timezone" in data:
-        if data["timezone"] not in pytz.all_timezones_set:
+        if not isinstance(data["timezone"], str) or data["timezone"] not in pytz.all_timezones_set:
             return Response({"response": "Unknown timezone."}, status=400)
         meta.timezone = data["timezone"]
     if "time" in data:
