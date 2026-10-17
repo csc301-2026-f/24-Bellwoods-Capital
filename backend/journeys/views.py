@@ -453,6 +453,14 @@ def unhide_quest(request, qid):
     request.user.hidden_quests.remove(quest)
     return Response({"quest_id": quest.id, "hidden": False}, 200)
 
+# Endpoint for getting list of hidden quests
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def get_hidden_quests(request):
+    hidden_quests = request.user.hidden_quests.all()
+    serialized = QuestSerializer(hidden_quests, many=True).data
+    return Response(serialized, 200)
+
 
 # Endpoint for returning all quests that a user created which HAVE NOT been shared
 @api_view(['GET'])
