@@ -15,6 +15,7 @@ import QuestCard from "../components/QuestCard";
 import FilterSection from "../components/FilterSection";
 import {TIME_BUCKETS, matchesTime} from "./filters/timeFilter";
 import {DIFFICULTY_BUCKETS, matchesDifficulty} from "./filters/difficultyFilter";
+import {RECENT_OPTIONS, buildLastCompleted, matchesRecent} from "./filters/recentFilter";
 import {Text, Modal, ScrollView} from "react-native";
 
 export default class FeaturedQuests extends React.Component {
@@ -27,12 +28,31 @@ export default class FeaturedQuests extends React.Component {
         selectedJourneys: new Set(),
         selectedTimes: new Set(),
         selectedDifficulties: new Set(),
+        selectedRecent: new Set(),
+        lastCompleted: new Map(),
     };
 
     componentDidMount = async () => {
+        this.loadLastCompleted();
         this._unsubscribe = this.props.navigation.addListener("focus", () => {
            this.setState({ allJourneys: this.context.journeys });
+           this.loadLastCompleted();
         });
+    };
+
+    // Loads when each quest was last completed, for the "Recently completed" filter
+    loadLastCompleted = async () => {
+        if (!this.context || typeof this.context.fetchQuestHistory !== "function") return;
+        const history = await this.context.fetchQuestHistory();
+        if (history === null || history === undefined) return; // fetch failed: keep what we had
+        this.setState({lastCompleted: buildLastCompleted(history)});
+    };
+
+    // Single-select: tapping a chip selects only it, tapping it again turns it off
+    selectRecent = (id) => {
+        this.setState((prevState) => ({
+            selectedRecent: prevState.selectedRecent.has(id) ? new Set() : new Set([id]),
+        }));
     };
 
     componentWillUnmount() {
@@ -143,6 +163,8 @@ export default class FeaturedQuests extends React.Component {
             selectedJourneys,
             selectedTimes,
             selectedDifficulties,
+            selectedRecent,
+            lastCompleted,
         } = this.state;
         let filteredQuests = this.props.allQuests;
 
@@ -171,7 +193,8 @@ export default class FeaturedQuests extends React.Component {
         filteredQuests = filteredQuests.filter(
             (quest) =>
                 matchesTime(quest, selectedTimes) &&
-                matchesDifficulty(quest, selectedDifficulties)
+                matchesDifficulty(quest, selectedDifficulties) &&
+                matchesRecent(quest, selectedRecent, lastCompleted)
         );
 
         return filteredQuests;
@@ -201,7 +224,8 @@ export default class FeaturedQuests extends React.Component {
         const hasFilters =
             this.state.selectedJourneys.size > 0 ||
             this.state.selectedTimes.size > 0 ||
-            this.state.selectedDifficulties.size > 0;
+            this.state.selectedDifficulties.size > 0 ||
+            this.state.selectedRecent.size > 0;
 
         return (
             <ThemeContext.Consumer>
@@ -459,6 +483,15 @@ export default class FeaturedQuests extends React.Component {
                                                 onToggle={(id) => this.toggleSelection("selectedDifficulties", id)}
                                                 theme={theme}
                                                 testID="filter-difficulty"
+                                            />
+                                            <FilterSection
+                                                title="Recently completed"
+                                                options={RECENT_OPTIONS}
+                                                selected={this.state.selectedRecent}
+                                                onToggle={this.selectRecent}
+                                                theme={theme}
+                                                testID="filter-recent"
+                                                singleSelect
                                             />
                                         </View>
 
