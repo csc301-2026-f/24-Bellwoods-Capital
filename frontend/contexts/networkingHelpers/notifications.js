@@ -1,5 +1,5 @@
 import { Platform } from 'react-native'
-import React from 'react';
+import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import url from "./BackendURL";
@@ -16,7 +16,7 @@ async function sendPushNotification(expoPushToken) {
         data: {data: 'goes here'},
     };
 
-    await fetch('https://exp.host/--/api/v2/push/send', {       // This is why the notification went to Expo Go instead of the apk.
+    await fetch('https://exp.host/--/api/v2/push/send', {
         method: 'POST',
         headers: {
             Accept: 'application/json',
@@ -45,26 +45,14 @@ async function registerNotificationToken(expoPushToken, userToken) {
     
     }
 
-export async function registerForPushNotificationsAsync(userToken) {
-    console.log("Registering for push notification")
-    let token;
-    if (Device.isDevice) {
-        const {status: existingStatus} = await Notifications.getPermissionsAsync();
-        let finalStatus = existingStatus;
-        if (existingStatus !== 'granted') {
-            const {status} = await Notifications.requestPermissionsAsync();
-            finalStatus = status;
-        }
-        if (finalStatus !== 'granted') {
-            alert('Failed to get push token for push notification!');
-            return;
-        }
-        const res = await Notifications.getExpoPushTokenAsync({ projectId: 'd961525d-9aac-469d-81df-dfec0ab9a153'});
-        token = res.data;
-        console.log("Expo Push Token: ", token);
-        await registerNotificationToken(token, userToken)
-    } else {
-        // alert('Must use physical device for Push Notifications');
+// Device setup is independent of Django registration and authentication.
+export async function getExpoPushTokenAsync() {
+    if (Platform.OS !== 'android' && Platform.OS !== 'ios') {
+        return;
+    }
+    if (!Device.isDevice) {
+        console.info('Push notifications must be tested on a physical device.');
+        return;
     }
 
     if (Platform.OS === 'android') {
@@ -76,5 +64,32 @@ export async function registerForPushNotificationsAsync(userToken) {
         });
     }
 
+    const existingPermissions = await Notifications.getPermissionsAsync();
+    let permissions = existingPermissions;
+    if (permissions.status !== 'granted' && permissions.canAskAgain) {
+        permissions = await Notifications.requestPermissionsAsync();
+    }
+    const isAuthorized = permissions.status === 'granted' ||
+        permissions.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
+    if (!isAuthorized) {
+        console.info('Notifications are not authorized. Enable them in device settings to receive alerts.');
+        return;
+    }
+
+    const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
+    if (!projectId) {
+        throw new Error('Expo push notifications require an EAS project ID in app configuration.');
+    }
+
+    const {data} = await Notifications.getExpoPushTokenAsync({projectId});
+    return data;
+}
+
+// Preserve the existing login registration entry point for Issue 2.
+export async function registerForPushNotificationsAsync(userToken) {
+    const token = await getExpoPushTokenAsync();
+    if (token) {
+        await registerNotificationToken(token, userToken);
+    }
     return token;
 }
