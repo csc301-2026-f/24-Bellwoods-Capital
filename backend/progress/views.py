@@ -119,7 +119,7 @@ def update_streaks(user):
 
         else:
             print("No streaks found")
-            Streaks(user=user, streak=1, last_logged=dj_timezone.now().date(), longest_streak=1).save()
+            Streaks(user=user, streak=1, last_logged=dj_timezone.now(), longest_streak=1).save()
 
     except Exception as e:
         print("Updating Streak Failed.")

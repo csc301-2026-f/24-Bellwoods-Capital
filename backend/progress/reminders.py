@@ -59,8 +59,9 @@ def is_eligible_for_streak_reminder(user_meta, streak, now=None):
 def get_users_eligible_for_streak_reminder(now=None):
     '''Returns the users who should be sent a streak reminder right now.'''
     now = now or dj_timezone.now()
-    # "Yesterday" in any timezone started less than 3 days ago in UTC, so this
-    # narrows down the candidates before the per-user timezone checks
+    # Narrows down the candidates before the per-user timezone checks. In any timezone,
+    # the start of local yesterday is at most ~49 hours before now (48h, plus 1h on a DST
+    # change), so a 3-day cutoff can't exclude an eligible user whatever their UTC offset
     candidates = UserMeta.objects.filter(
         streak_reminders_enabled=True,
         user__is_active=True,

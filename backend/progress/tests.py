@@ -189,3 +189,22 @@ class StreakReminderEligibilityTestCase(TestCase):
                    return_value=datetime.datetime(2026, 10, 14, 1, 0, tzinfo=pytz.utc)):
             update_streaks(tokyo.user)
         self.assertEqual(Streaks.objects.get(user=tokyo.user).streak, 4)
+
+    def test_prefilter_keeps_earliest_local_yesterday_completions(self) -> None:
+        # The earliest possible local-yesterday completion is ~48h before now, at 23:59
+        # local time, whatever the UTC offset. Check the extreme offsets
+        for tz_name in ('Pacific/Kiritimati', 'Etc/GMT+12', 'America/Toronto', 'Asia/Kathmandu'):
+            tz = pytz.timezone(tz_name)
+            now = tz.localize(datetime.datetime(2026, 10, 14, 23, 59)).astimezone(pytz.utc)
+            last_logged = tz.localize(datetime.datetime(2026, 10, 13, 0, 0)).astimezone(pytz.utc)
+            meta = self.make_user(tz_name.replace('/', '_'), timezone=tz_name, last_logged=last_logged)
+            users = get_users_eligible_for_streak_reminder(now=now)
+            self.assertIn(meta.user, users, tz_name)
+
+    def test_first_completion_is_not_treated_as_yesterday(self) -> None:
+        # First ever quest at 10:00 in Toronto, then check for a reminder an hour later
+        meta = self.make_user("firsttime", last_logged=None)
+        with patch('progress.views.dj_timezone.now',
+                   return_value=datetime.datetime(2026, 10, 14, 14, 0, tzinfo=pytz.utc)):
+            update_streaks(meta.user)
+        self.assertFalse(self.is_eligible(meta))
