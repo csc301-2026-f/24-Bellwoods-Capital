@@ -28,4 +28,6 @@ urlpatterns = [
     path('unlock-quest', views.unlock_quest, name="api-unlock-quest"),
     path('get-ai-generated-quests/', views.get_ai_generated_quests, name="api-get-ai-generated-quests"),
     path('generate-new-ai-quests/', views.generate_new_ai_quests, name="api-generate-new-ai-quests"),
+    path('hide-quest/<int:qid>/', views.hide_quest, name="api-hide-quest"),
+    path('unhide-quest/<int:qid>/', views.unhide_quest, name="api-unhide-quest"),
 ]
