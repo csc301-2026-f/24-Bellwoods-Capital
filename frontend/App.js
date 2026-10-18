@@ -22,7 +22,6 @@ import {Platform} from "react-native";
 import {TutorialOverlay} from "./components/TutorialOverlay";
 import {useTutorial} from "./hooks/useTutorial";
 import * as NavigationBar from 'expo-navigation-bar';
-import Color from "react-native-gifted-chat/src/Color";
 
 // Create a component that wraps the main content with tutorial
 const MainContentWithTutorial = () => {
