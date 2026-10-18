@@ -133,7 +133,6 @@ export default class FeaturedQuests extends React.Component {
         this.setState(
             {
                 filterModalVisible: false,
-                searchQuery: '',
             },
             () => {
             }
@@ -143,8 +142,6 @@ export default class FeaturedQuests extends React.Component {
     handleSearch = (query) => {
         this.setState({
             searchQuery: query,
-            selectedJourneys: new Set(), // Clear the selected journeys upon initiating a new search
-            selectedOthers: false, // Clear the Others selection when searching
         });
     };
 
