@@ -1,11 +1,7 @@
-import re
-
 from rest_framework import serializers
 
 from .models import PushToken
-
-
-EXPO_TOKEN_PATTERN = re.compile(r"(?:ExpoPushToken|ExponentPushToken)\[[^\[\]]+\]")
+from .tokens import EXPO_TOKEN_PATTERN
 
 
 class PushTokenSerializer(serializers.Serializer):
