@@ -2,7 +2,11 @@ import React from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {Alert,} from "react-native";
 import {
-    registerForPushNotificationsAsync
+    getExpoPushTokenAsync,
+    registerNotificationToken,
+    unregisterNotificationToken,
+    unregisterNotificationTokenWithRetry,
+    isTransientPushError,
 } from "./networkingHelpers/notifications";
 import * as Notifications from "expo-notifications";
 import url from "./networkingHelpers/BackendURL";
@@ -58,6 +62,105 @@ export class NetworkContextProvider extends React.Component {
         messageThread: [],
         chats: [],
         curr_chat_id: -1,
+    };
+
+    expoPushToken = null;
+    pushRegistration = null;
+    pushSession = null;
+    pushTokenListener = null;
+    pushRetryTimer = null;
+    pendingPushTokens = new Set();
+    authVersion = 0;
+    pushStorageKey = null;
+
+    persistPushTokens = async () => {
+        if (this.pushStorageKey) {
+            await AsyncStorage.setItem(this.pushStorageKey, JSON.stringify([...this.pendingPushTokens]));
+        }
+    };
+
+    stopPushTokenUpdates = () => {
+        if (this.pushSession) {
+            this.pushSession.active = false;
+        }
+        this.pushTokenListener?.remove();
+        this.pushTokenListener = null;
+        clearTimeout(this.pushRetryTimer);
+        this.pushRetryTimer = null;
+    };
+
+    // Keep notification failures separate from authentication failures.
+    registerPushToken = async (userToken, username = this.state.username) => {
+        if (this.state.token !== userToken) return;
+        this.stopPushTokenUpdates();
+        const session = {userToken, username, active: true, initialized: false};
+        this.pushSession = session;
+        try {
+            this.pushTokenListener = Notifications.addPushTokenListener(devicePushToken => {
+                // The listener supplies a native token; Django expects an Expo token.
+                session.devicePushToken = devicePushToken;
+                void this.syncPushToken(session);
+            });
+        } catch (error) {
+            console.warn('Push token listener unavailable:', error.message);
+        }
+        await this.syncPushToken(session);
+    };
+
+    syncPushToken = (session, attempt = 0) => {
+        if (!session.active) {
+            return Promise.resolve();
+        }
+        clearTimeout(this.pushRetryTimer);
+        this.pushRetryTimer = null;
+        // Serialize refreshes so older requests cannot overwrite newer tokens.
+        this.pushRegistration = Promise.resolve(this.pushRegistration).then(async () => {
+            if (!session.active) {
+                return;
+            }
+            try {
+                if (!session.initialized) {
+                    this.pushStorageKey = `push-tokens:${encodeURIComponent(session.username)}`;
+                    const saved = await AsyncStorage.getItem(this.pushStorageKey);
+                    this.pendingPushTokens = new Set(saved ? JSON.parse(saved) : []);
+                    session.initialized = true;
+                }
+                if (!session.active) return;
+                const token = await getExpoPushTokenAsync(session.devicePushToken);
+                if (!session.active) {
+                    return;
+                }
+                this.expoPushToken = token || null;
+                if (token) {
+                    // Persist before the request: a lost response may still have saved the token.
+                    this.pendingPushTokens.add(token);
+                    await this.persistPushTokens();
+                    if (!session.active) return;
+                    await registerNotificationToken(token, session.userToken);
+                }
+                if (!session.active) {
+                    return;
+                }
+                for (const previousToken of this.pendingPushTokens) {
+                    if (previousToken !== token) {
+                        await unregisterNotificationToken(previousToken, session.userToken);
+                        this.pendingPushTokens.delete(previousToken);
+                        await this.persistPushTokens();
+                    }
+                }
+            } catch (error) {
+                console.warn('Push token synchronization failed:', error.message);
+                const transient = isTransientPushError(error);
+                const retryDelays = [2000, 5000];
+                if (session.active && transient && attempt < retryDelays.length) {
+                    this.pushRetryTimer = setTimeout(() => {
+                        this.pushRetryTimer = null;
+                        void this.syncPushToken(session, attempt + 1);
+                    }, retryDelays[attempt]);
+                }
+            }
+        });
+        return this.pushRegistration;
     };
 
     //Phone number
@@ -175,6 +278,7 @@ export class NetworkContextProvider extends React.Component {
 
     // Send username/password to the server, get a token
     signIn = async (login, password) => {
+        const version = ++this.authVersion;
         console.log("Username:" + login);
         // Check that the user has activated their account before trying to sign in
         const data = {
@@ -220,6 +324,7 @@ export class NetworkContextProvider extends React.Component {
             let fetchResponse = await fetch(url + "/api/auth/login/", data2);
             let respJson = await fetchResponse.json();
 
+            if (version !== this.authVersion) return;
             if (respJson.token) {
                 console.log("Authenticated!");
                 const token = respJson.token;
@@ -230,9 +335,11 @@ export class NetworkContextProvider extends React.Component {
                 });
                 await this.setToken(token);
                 await AsyncStorage.setItem("username", login);
+                if (version !== this.authVersion) return;
+                await this.registerPushToken(token, login);
+                if (version !== this.authVersion) return;
                 await this.checkIfAdmin();
                 await this.getUserMeta(token);
-                await registerForPushNotificationsAsync(token); // not using those notifications right now
             } else {
                 console.log("Authentication Failed!");
                 this.WrongPasswordAlert();
@@ -248,38 +355,53 @@ export class NetworkContextProvider extends React.Component {
 
     // SignOut
     signOut = async () => {
-        this.setState({
-            token: null,
-            isAuthenticated: false,
-            isAdmin: false,
-            username: "",
-            buddies: [],
-            buddy_requests: [],
-            streak: null,
-        });
-        console.log("SignOut called");
-        // Cancel all scheduled notifications as the user signed out
-        // await Notifications.cancelAllScheduledNotificationsAsync().then(() => {
-        //   console.log('All scheduled notifications canceled as user signed out.')
-        // }).catch(() => {
-        //   console.log('Error cancelling scheduled notifications')
-        // })
-
-        await fetch(url + "/api/auth/set-expo-token/", {
-            method: "POST",
-            headers: {
-                Accept: "application/json",
-                "Content-Type": "application/json",
-                Authorization: "Token " + this.state.token,
-            },
-            body: JSON.stringify({
-                expo_token: "",
-            }),
-        })
-            .then((response) => response.json())
-            .then((data) => console.log(data));
-
-        await this.removeToken();
+        ++this.authVersion;
+        const userToken = this.state.token;
+        let cleanupFailed = false;
+        this.stopPushTokenUpdates();
+        try {
+            // A quick logout must wait for registration before deactivating the token.
+            await this.pushRegistration;
+            if (userToken) {
+                for (const token of this.pendingPushTokens) {
+                    try {
+                        await unregisterNotificationTokenWithRetry(token, userToken);
+                        this.pendingPushTokens.delete(token);
+                    } catch (error) {
+                        cleanupFailed = true;
+                        console.warn('Push token unregistration failed:', error.message);
+                    }
+                }
+            }
+        } catch (error) {
+            cleanupFailed = true;
+            console.warn('Push token unregistration failed:', error.message);
+        } finally {
+            try {
+                await this.persistPushTokens();
+            } catch (error) {
+                cleanupFailed = true;
+                console.warn('Could not save push token cleanup:', error.message);
+            }
+            this.expoPushToken = null;
+            this.pendingPushTokens.clear();
+            this.pushSession = null;
+            this.pushRegistration = null;
+            this.pushStorageKey = null;
+            this.setState({
+                token: null,
+                isAuthenticated: false,
+                isAdmin: false,
+                username: "",
+                buddies: [],
+                buddy_requests: [],
+                streak: null,
+            });
+            await this.removeToken();
+            if (cleanupFailed) {
+                Alert.alert('Signed out', 'Notification cleanup could not finish. This device may still receive notifications until you sign in to this account again with a working connection.');
+            }
+        }
     };
 
     //Send forgot password email to the user
@@ -356,12 +478,16 @@ export class NetworkContextProvider extends React.Component {
     controller = new AbortController();
 
     componentWillUnmount() {
+        ++this.authVersion;
+        this.stopPushTokenUpdates();
         this.controller.abort();
     }
 
     // Load token
     loadToken = async () => {
+        const version = ++this.authVersion;
         await AsyncStorage.getItem("token").then(async (value) => {
+            if (version !== this.authVersion) return;
             if (value == null) {
                 this.setState({
                     token: null,
@@ -370,14 +496,19 @@ export class NetworkContextProvider extends React.Component {
                 });
             } else {
                 const isValid = await this.isValidToken(value);
+                if (version !== this.authVersion) return;
                 if (isValid) {
+                    const username = await AsyncStorage.getItem('username') || '';
+                    if (version !== this.authVersion) return;
                     this.setState({
                         token: value,
+                        username,
                         isAuthenticated: true,
                         isLoading: false,
                     });
+                    await this.registerPushToken(value, username);
+                    if (version !== this.authVersion) return;
                     await this.getUserMeta(value);
-                    // registerForPushNotificationsAsync(); // not using those notifications right now
                 } else {
                     await this.removeToken();
                     this.setState({
@@ -388,9 +519,11 @@ export class NetworkContextProvider extends React.Component {
                 }
             }
         });
+        if (version !== this.authVersion) return;
         await this.checkIfAdmin();
 
         AsyncStorage.getItem("username").then((value) => {
+            if (version !== this.authVersion) return;
             this.setState({...this.state, username: value});
         });
     };

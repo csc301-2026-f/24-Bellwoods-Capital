@@ -4,49 +4,91 @@ import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import url from "./BackendURL";
 
+const PUSH_REQUEST_TIMEOUT_MS = 10000;
 
-// Can use this function below, OR use Expo's Push Notification
-// Tool-> https://expo.io/notifications
-async function sendPushNotification(expoPushToken) {
-    const message = {
-        to: expoPushToken,
-        sound: 'default',
-        title: 'Original Title',
-        body: 'And here is the body!',
-        data: {data: 'goes here'},
-    };
+export function isTransientPushError(error) {
+    return error instanceof TypeError || error.name === 'AbortError' ||
+        error.code === 'PUSH_TIMEOUT' || error.status === 429 || error.status >= 500 ||
+        ['ERR_NETWORK', 'ERR_NOTIFICATIONS_NETWORK_ERROR', 'ERR_NOTIFICATIONS_SERVER_ERROR'].includes(error.code);
+}
 
-    await fetch('https://exp.host/--/api/v2/push/send', {
-        method: 'POST',
-        headers: {
-            Accept: 'application/json',
-            'Accept-encoding': 'gzip, deflate',
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(message),
+async function withPushTimeout(operation, onTimeout = () => {}) {
+    let timer;
+    try {
+        return await Promise.race([
+            Promise.resolve().then(operation),
+            new Promise((_, reject) => {
+                timer = setTimeout(() => {
+                    const error = new Error('Push notification request timed out.');
+                    error.code = 'PUSH_TIMEOUT';
+                    reject(error);
+                    onTimeout();
+                }, PUSH_REQUEST_TIMEOUT_MS);
+            }),
+        ]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+async function sendPushTokenRequest(action, expoPushToken, userToken, extra = {}) {
+    if (typeof userToken !== 'string' || !userToken.trim()) {
+        throw new Error('Push token requests require an authenticated session.');
+    }
+    if (typeof expoPushToken !== 'string' || !expoPushToken.trim()) {
+        throw new Error('Push token requests require an Expo push token.');
+    }
+
+    const controller = new AbortController();
+    return withPushTimeout(async () => {
+        const response = await fetch(`${url}/api/push-tokens/${action}/`, {
+            signal: controller.signal,
+            method: 'POST',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                Authorization: 'Token ' + userToken,
+            },
+            body: JSON.stringify({expo_token: expoPushToken, ...extra}),
+        });
+
+        if (!response.ok) {
+            const error = new Error(`Push token ${action} failed (HTTP ${response.status}).`);
+            error.status = response.status;
+            throw error;
+        }
+
+        // Unregistration returns 204 with no JSON body.
+        if (response.status === 204) {
+            return;
+        }
+        return response.json();
+    }, () => controller.abort());
+}
+
+export async function registerNotificationToken(expoPushToken, userToken) {
+    return sendPushTokenRequest('register', expoPushToken, userToken, {
+        platform: Platform.OS,
     });
 }
 
-async function registerNotificationToken(expoPushToken, userToken) {
-    console.log("are we here")
-    await fetch(url + "/api/auth/set-expo-token/",
-        {
-            method: "POST",
-            headers: {
-                Accept: "application/json",
-                "Content-Type": "application/json",
-                Authorization: "Token " + userToken,
-            },
-            body: JSON.stringify({
-                expo_token: expoPushToken
-            })
-        }).then(response => response.json())
-        .then(data => console.log(data))
-    
+export async function unregisterNotificationToken(expoPushToken, userToken) {
+    return sendPushTokenRequest('unregister', expoPushToken, userToken);
+}
+
+export async function unregisterNotificationTokenWithRetry(expoPushToken, userToken) {
+    for (let attempt = 0; ; attempt++) {
+        try {
+            return await unregisterNotificationToken(expoPushToken, userToken);
+        } catch (error) {
+            if (!isTransientPushError(error) || attempt === 2) throw error;
+            await new Promise(resolve => setTimeout(resolve, [500, 1500][attempt]));
+        }
     }
+}
 
 // Device setup is independent of Django registration and authentication.
-export async function getExpoPushTokenAsync() {
+async function obtainExpoPushToken(devicePushToken) {
     if (Platform.OS !== 'android' && Platform.OS !== 'ios') {
         return;
     }
@@ -81,8 +123,12 @@ export async function getExpoPushTokenAsync() {
         throw new Error('Expo push notifications require an EAS project ID in app configuration.');
     }
 
-    const {data} = await Notifications.getExpoPushTokenAsync({projectId});
+    const {data} = await Notifications.getExpoPushTokenAsync({projectId, devicePushToken});
     return data;
+}
+
+export async function getExpoPushTokenAsync(devicePushToken) {
+    return withPushTimeout(() => obtainExpoPushToken(devicePushToken));
 }
 
 // Preserve the existing login registration entry point for Issue 2.
