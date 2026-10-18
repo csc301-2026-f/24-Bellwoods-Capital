@@ -236,12 +236,12 @@ const QuestCard = ({
                         {!isSharedQuest && !viewingOnly && (
                             <Ionicons name="share-social-outline" size={24}
                                       color={currentTheme.text}
+                                      style={{marginRight: 20}}
                                       onPress={() => setChatModalVisible(true)}/>
                         )}
                         {onHide && !viewingOnly && (
                             <Ionicons name="eye-off-outline" size={24}
                                       color={currentTheme.text}
-                                      style={{marginRight: 20}}
                                       onPress={() => onHide(item)}/>
                         )}
                     </View>

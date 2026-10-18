@@ -146,6 +146,10 @@ export default class FeaturedQuests extends React.Component {
         return filteredQuests;
     };
 
+    handleHideQuest = async (quest) => {
+        const result = await this.context.hideQuest(quest.id);
+    };
+
     renderItem = ({item}) => {
         return (
             <QuestCard
@@ -160,6 +164,7 @@ export default class FeaturedQuests extends React.Component {
                 setSnackbarText={this.props.setSnackbarText}
                 setSnackbarVisible={this.props.setSnackbarVisible}
                 isPlaylist={item.is_playlist}
+                onHide={this.handleHideQuest}
             />
         );
     };
