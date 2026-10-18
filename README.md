@@ -51,6 +51,30 @@ Both endpoints require `Authorization: Token <user-token>` and a JSON body:
 - `POST /api/push-tokens/register/`: send `{"expo_token": "ExponentPushToken[...]"}` with optional `"platform": "ios"` or `"android"`. Returns 201 for a new token or 200 for an existing token. Registration assigns the token to the current user and activates it. Omitting platform preserves its stored value.
 - `POST /api/push-tokens/unregister/`: send `{"expo_token": "ExponentPushToken[...]"}`. Returns 204 and marks the current user's token inactive. Repeated requests and tokens belonging to other users also return 204 without changing other users' tokens. Use POST to avoid relying on a DELETE request body.
 
+### Streak reminders
+
+Users whose streak ends unless they complete a quest today get a push notification after their preferred alert time (default 9:00), in their own timezone. Each user gets at most one per day.
+
+Settings endpoints (require `Authorization: Token <user-token>`):
+
+- `GET /api/auth/get_streak_reminder_settings/`: returns `{"enabled", "timezone", "time"}`.
+- `POST /api/auth/set_streak_reminder_settings/`: send any of `"enabled"` (true/false), `"timezone"` (IANA name, e.g. `"America/Toronto"`) and `"time"` (`"HH:MM:SS"`). The app should send the device's timezone, otherwise users stay on `America/Toronto`.
+
+Reminders are sent by a management command, which needs to run on a schedule:
+
+```bash
+# from backend/, with the containers running
+docker compose exec thrive-app python manage.py send_streak_reminders --dry-run   # list who would be reminded
+docker compose exec thrive-app python manage.py send_streak_reminders             # send
+```
+
+On Heroku, it runs every 10 minutes with the [Heroku Scheduler](https://devcenter.heroku.com/articles/scheduler) add-on (one-time setup by whoever manages the Heroku app):
+
+1. `heroku addons:create scheduler:standard -a thrive-testing`
+2. `heroku addons:open scheduler -a thrive-testing`, then add a job that runs `python manage.py send_streak_reminders` every 10 minutes.
+
+Running it more often than needed is safe: a user already reminded today is skipped.
+
 ### Running tests locally
 ```bash
 # backend: from backend/, with the containers running (same tests CI runs)
