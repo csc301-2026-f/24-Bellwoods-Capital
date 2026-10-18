@@ -144,6 +144,7 @@ export default class FeaturedQuests extends React.Component {
         this.setState({
             searchQuery: query,
             selectedJourneys: new Set(), // Clear the selected journeys upon initiating a new search
+            selectedOthers: false, // Clear the Others selection when searching
         });
     };
 
@@ -155,7 +156,7 @@ export default class FeaturedQuests extends React.Component {
 
     //used during seraching/filtering, function used to filter the quest as what is searched/filtered.
     searchFilterQuests = () => {
-        const {searchQuery, allJourneys, selectedJourneys} = this.state;
+        const {searchQuery, allJourneys, selectedJourneys, selectedOthers} = this.state;
         let filteredQuests = this.props.allQuests;
 
         // Filter quests by search query if there is one
@@ -165,7 +166,7 @@ export default class FeaturedQuests extends React.Component {
             );
         }
         // If there are selected journeys, filter quests by the selected journeys' quest IDs
-        if (selectedJourneys.size > 0) {
+        if (selectedJourneys.size > 0 || selectedOthers) {
             const selectedQuestIds = new Set();
             allJourneys.forEach((journey) => {
                 if (selectedJourneys.has(journey.id)) {
@@ -174,6 +175,22 @@ export default class FeaturedQuests extends React.Component {
                     });
                 }
             });
+
+            if (selectedOthers) {
+                // Collect quests linked to any predefined journey.
+                const allJourneyQuestIds = new Set();
+                allJourneys.forEach((journey) => {
+                    journey.quests.forEach((quest) => allJourneyQuestIds.add(quest.id));
+                });
+
+                // Include quests not linked to any predefined journey.
+                this.props.allQuests.forEach((quest) => {
+                    if (!allJourneyQuestIds.has(quest.id)) {
+                        selectedQuestIds.add(quest.id);
+                    }
+                });
+            }
+
             filteredQuests = filteredQuests.filter((quest) =>
                 selectedQuestIds.has(quest.id)
             );
@@ -409,6 +426,9 @@ export default class FeaturedQuests extends React.Component {
                         },
                     });
 
+                    // Check whether any filter option is selected.
+                    const hasSelection = this.state.selectedJourneys.size > 0 || this.state.selectedOthers;
+
                     return (
                         <SafeAreaView style={styles.container}>
                             <View style={styles.searchContainer}>
@@ -450,7 +470,7 @@ export default class FeaturedQuests extends React.Component {
                                         <TouchableOpacity
                                             style={styles.modalButton}
                                             onPress={() => {
-                                                if (this.state.selectedJourneys.size > 0) {
+                                                if (hasSelection) {
                                                     this.applyFilter();
                                                 } else {
                                                     this.setFilterModalVisible(!filterModalVisible);
@@ -458,7 +478,7 @@ export default class FeaturedQuests extends React.Component {
                                             }}
                                         >
                                             <Text style={styles.modalButtonText}>
-                                                {this.state.selectedJourneys.size > 0 ? "Filter" : "Close"}
+                                                {hasSelection ? "Filter" : "Close"}
                                             </Text>
                                         </TouchableOpacity>
                                     </View>
