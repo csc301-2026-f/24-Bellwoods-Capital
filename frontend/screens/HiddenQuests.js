@@ -1,15 +1,75 @@
-import React, {useContext} from "react";
-import {StyleSheet, Text, View} from "react-native";
+import {useContext, useEffect, useState} from "react";
+import {FlatList, StyleSheet, Text, View} from "react-native";
+import {ActivityIndicator} from "react-native-paper";
+import {useIsFocused} from "@react-navigation/native";
+import QuestCard from "../components/QuestCard";
+import {NetworkContext} from "../contexts/Networking";
 import {ThemeContext} from "../contexts/ThemeContext";
 
-const HiddenQuests = () => {
+const HiddenQuests = ({navigation}) => {
+    const {getHiddenQuests} = useContext(NetworkContext);
     const {currentTheme} = useContext(ThemeContext);
+    const isFocused = useIsFocused();
+    const [quests, setQuests] = useState(null);
+    const [isLoading, setIsLoading] = useState(true);
+
+    useEffect(() => {
+        if (!isFocused) return;
+        let active = true;
+
+        const loadQuests = async () => {
+            setIsLoading(true);
+            try {
+                const hiddenQuests = await getHiddenQuests();
+                if (active) {
+                    setQuests(Array.isArray(hiddenQuests) ? hiddenQuests : null);
+                }
+            } catch (error) {
+                if (active) setQuests(null);
+            } finally {
+                if (active) setIsLoading(false);
+            }
+        };
+
+        loadQuests();
+        return () => {
+            active = false;
+        };
+    }, [isFocused, getHiddenQuests]);
 
     return (
         <View style={[styles.container, {backgroundColor: currentTheme.background}]}>
-            <Text style={[styles.message, {color: currentTheme.text}]}>
-                This is where hidden quests will show
-            </Text>
+            {isLoading ? (
+                <View style={styles.stateContainer}>
+                    <ActivityIndicator
+                        color={currentTheme.headerTitle}
+                        accessibilityLabel="Loading hidden quests"
+                    />
+                </View>
+            ) : quests !== null ? (
+                <FlatList
+                    data={quests}
+                    keyExtractor={(item) => item.id.toString()}
+                    contentContainerStyle={quests.length ? styles.list : styles.emptyList}
+                    renderItem={({item}) => (
+                        <QuestCard
+                            item={item}
+                            index={1}
+                            viewingOnly={true}
+                            navigation={navigation}
+                            handleJourneyTap={() => navigation.navigate("Quest Details", {
+                                quest: item,
+                                journey: null,
+                            })}
+                        />
+                    )}
+                    ListEmptyComponent={
+                        <Text style={[styles.message, {color: currentTheme.text}]}>
+                            There are no hidden quests.
+                        </Text>
+                    }
+                />
+            ) : null}
         </View>
     );
 };
@@ -17,9 +77,21 @@ const HiddenQuests = () => {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
+    },
+    stateContainer: {
+        flex: 1,
         alignItems: "center",
         justifyContent: "center",
         padding: 24,
+    },
+    emptyList: {
+        flexGrow: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 24,
+    },
+    list: {
+        paddingBottom: 24,
     },
     message: {
         textAlign: "center",

@@ -1252,6 +1252,30 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
+    getHiddenQuests = async () => {
+        const data = {
+            method: "GET",
+            headers: {
+                Authorization: "Token " + this.state.token,
+            },
+        };
+        try {
+            const response = await fetch(url + "/api/journeys/get-hidden-quests/", data);
+            if (!response.ok) {
+                throw new Error("Unable to load hidden quests. Please try again.");
+            }
+            const quests = await response.json();
+            if (!Array.isArray(quests)) {
+                throw new Error("Unable to load hidden quests. Please try again.");
+            }
+            return quests;
+        } catch (error) {
+            console.error("getHiddenQuests failed:", error);
+            this.displayNoConnectionAlert(error);
+            return null;
+        }
+    };
+
     getAIGeneratedQuests = async () => {
         const data = {
             method: "GET",
@@ -3772,6 +3796,7 @@ export class NetworkContextProvider extends React.Component {
                     completeAIGeneratedUserQuest: this.completeAIGeneratedUserQuest,
                     checkThirdJourney: this.checkThirdJourney,
                     getFeaturedQuests: this.getFeaturedQuests,
+                    getHiddenQuests: this.getHiddenQuests,
                     getUserQuests: this.getUserQuests,
                     getAIGeneratedQuests: this.getAIGeneratedQuests,
                     generateNewAIQuests: this.generateNewAIQuests, 
