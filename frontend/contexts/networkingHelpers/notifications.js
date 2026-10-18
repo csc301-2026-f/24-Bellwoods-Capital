@@ -7,9 +7,9 @@ import url from "./BackendURL";
 const PUSH_REQUEST_TIMEOUT_MS = 10000;
 
 export function isTransientPushError(error) {
-    return error instanceof TypeError || error.name === 'AbortError' ||
-        error.code === 'PUSH_TIMEOUT' || error.status === 429 || error.status >= 500 ||
-        ['ERR_NETWORK', 'ERR_NOTIFICATIONS_NETWORK_ERROR', 'ERR_NOTIFICATIONS_SERVER_ERROR'].includes(error.code);
+    return error instanceof TypeError || error?.name === 'AbortError' ||
+        error?.code === 'PUSH_TIMEOUT' || error?.status === 429 || error?.status >= 500 ||
+        ['ERR_NETWORK', 'ERR_NOTIFICATIONS_NETWORK_ERROR', 'ERR_NOTIFICATIONS_SERVER_ERROR'].includes(error?.code);
 }
 
 async function withPushTimeout(operation, onTimeout = () => {}) {
@@ -88,7 +88,7 @@ export async function unregisterNotificationTokenWithRetry(expoPushToken, userTo
 }
 
 // Device setup is independent of Django registration and authentication.
-async function obtainExpoPushToken(devicePushToken) {
+export async function getExpoPushTokenAsync(devicePushToken) {
     if (Platform.OS !== 'android' && Platform.OS !== 'ios') {
         return;
     }
@@ -123,19 +123,8 @@ async function obtainExpoPushToken(devicePushToken) {
         throw new Error('Expo push notifications require an EAS project ID in app configuration.');
     }
 
-    const {data} = await Notifications.getExpoPushTokenAsync({projectId, devicePushToken});
+    // Time out network acquisition, not the user's response to the OS dialog.
+    const {data} = await withPushTimeout(() =>
+        Notifications.getExpoPushTokenAsync({projectId, devicePushToken}));
     return data;
-}
-
-export async function getExpoPushTokenAsync(devicePushToken) {
-    return withPushTimeout(() => obtainExpoPushToken(devicePushToken));
-}
-
-// Preserve the existing login registration entry point for Issue 2.
-export async function registerForPushNotificationsAsync(userToken) {
-    const token = await getExpoPushTokenAsync();
-    if (token) {
-        await registerNotificationToken(token, userToken);
-    }
-    return token;
 }

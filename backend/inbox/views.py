@@ -8,7 +8,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework import status
-from notifications.expo import send_push_message
+from notifications.expo import send_push_to_user
 
 from journeys.models import Quest, SubmittedQuest, AIGeneratedUserQuest
 
@@ -59,9 +59,8 @@ def leave_chat(request, chat_id):
 
     # Notify all members of the chat about the member leaving
     for member in chat.members.all().exclude(username=name):
-        if member.expo_token != "" and member.expo_token is not None:
-            send_push_message(member.expo_token, 
-                                f"{name} has left the chat")
+        send_push_to_user(member, None,
+                            f"{name} has left the chat")
 
     return Response(deleted)
 
@@ -108,9 +107,8 @@ def add_member(request, chat_id):
 
     # Notify all members of the chat about the new member addition
     for member in chat.members.all().exclude(username=name):
-        if member.expo_token != "" and member.expo_token is not None:
-            send_push_message(member.expo_token, 
-                                f"{name} has added {new_member_username} to the chat")
+        send_push_to_user(member, None,
+                            f"{name} has added {new_member_username} to the chat")
 
     return Response({"details": f"{new_member_username} has been added "
                               + f"successfully to {chat.name}."})
@@ -198,9 +196,8 @@ def create_chat(request):
 
     # Notify all members of the chat about the new chat creation
     for member in new_chat.members.all().exclude(username=name):
-        if member.expo_token != "" and member.expo_token is not None:
-            send_push_message(member.expo_token, 
-                                f"{name} has added you to a new chat: {new_chat.name}.")
+        send_push_to_user(member, None,
+                            f"{name} has added you to a new chat: {new_chat.name}.")
 
     result = ChatSerializer(instance=new_chat, context={"request": request}).data
     return Response(result)
@@ -512,11 +509,10 @@ def send_message(request):
             )
 
             for user in chat.members.all().exclude(username=sender.username):
-                if user.expo_token != "" and user.expo_token is not None:
-                    send_push_message(user.expo_token, 
-                                        sender.username 
-                                        + ":\n" 
-                                        + message_content)
+                send_push_to_user(user, None,
+                                    sender.username
+                                    + ":\n"
+                                    + message_content)
 
     except Exception as exception:
         # Bad request received
@@ -601,11 +597,10 @@ def send_quest_message(request):
             )
         
         for user in chat.members.all().exclude(username=name):
-                if user.expo_token != "" and user.expo_token is not None:
-                    send_push_message(user.expo_token, 
-                                        name 
-                                        + ":\n\n" 
-                                        + message_template)
+                send_push_to_user(user, None,
+                                    name
+                                    + ":\n\n"
+                                    + message_template)
 
     except Exception as exception:
         response = {
@@ -686,11 +681,10 @@ def send_submitted_quest_message(request):
             )
         
         for user in chat.members.all().exclude(username=name):
-                if user.expo_token != "" and user.expo_token is not None:
-                    send_push_message(user.expo_token, 
-                                        name 
-                                        + ":\n\n" 
-                                        + message_template)
+                send_push_to_user(user, None,
+                                    name
+                                    + ":\n\n"
+                                    + message_template)
 
     except Exception as exception:
         response = {
@@ -763,11 +757,10 @@ def send_ai_generated_user_quest_message(request):
             )
         
         for user in chat.members.all().exclude(username=name):
-                if user.expo_token != "" and user.expo_token is not None:
-                    send_push_message(user.expo_token, 
-                                        name 
-                                        + ":\n\n" 
-                                        + message_template)
+                send_push_to_user(user, None,
+                                    name
+                                    + ":\n\n"
+                                    + message_template)
 
     except Exception as exception:
         response = {
@@ -806,10 +799,9 @@ def rename_chat(request):
 
         # Notify all members of the chat about the name change
         for member in chat.members.all().exclude(username=name):
-            if member.expo_token != "" and member.expo_token is not None:
-                send_push_message(member.expo_token, 
-                                    f"{name} has renamed the chat to {chat.name}.")
-                
+            send_push_to_user(member, None,
+                                f"{name} has renamed the chat to {chat.name}.")
+
         return Response({"details": "Chat name updated successfully."}, status=200)
     except Exception as e:
         response = {
@@ -857,9 +849,8 @@ def remove_chat_member(request):
 
         # Notify all members of the chat about the member removal
         for member in chat.members.all().exclude(username=name):
-            if member.expo_token != "" and member.expo_token is not None:
-                send_push_message(member.expo_token, 
-                                    f"{name} has removed {to_remove.username} from the chat.")
+            send_push_to_user(member, None,
+                                f"{name} has removed {to_remove.username} from the chat.")
 
         return Response({"details": "Member removed successfully."}, status=200)
     except Exception as e:
@@ -899,8 +890,7 @@ def promote_chat_admin(request, chat_id):
 
     name = User.get_username(acting_user)
     for member in chat.members.exclude(username=name):
-        if member.expo_token:
-            send_push_message(member.expo_token, f"{name} made {target_username} an admin.")
+        send_push_to_user(member, None, f"{name} made {target_username} an admin.")
 
     return Response({"details": f"{target_username} is now an admin."}, status=status.HTTP_200_OK)
 
@@ -940,8 +930,7 @@ def demote_chat_admin(request, chat_id):
 
     name = User.get_username(acting_user)
     for member in chat.members.exclude(username=name):
-        if member.expo_token:
-            send_push_message(member.expo_token, f"{name} removed {target_username} as an admin.")
+        send_push_to_user(member, None, f"{name} removed {target_username} as an admin.")
 
     return Response({"details": f"{target_username} is no longer an admin."}, status=status.HTTP_200_OK)
 
@@ -963,8 +952,7 @@ def clear_chat(request, chat_id):
 
     actor_name = User.get_username(user)
     for member in chat.members.exclude(username=actor_name):
-        if member.expo_token:
-            send_push_message(member.expo_token, f"{actor_name} cleared the chat history.")
+        send_push_to_user(member, None, f"{actor_name} cleared the chat history.")
 
     return Response(status=status.HTTP_204_NO_CONTENT)
     

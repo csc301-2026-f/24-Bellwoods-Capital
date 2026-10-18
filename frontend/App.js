@@ -12,9 +12,6 @@ import {MD3DarkTheme, Provider as PaperProvider} from 'react-native-paper';
 import {DefaultTheme} from '@react-navigation/native';
 import {NetworkContext, NetworkContextProvider} from "./contexts/Networking";
 import {ThemeContext, ThemeProvider} from "./contexts/ThemeContext";
-import {
-    getExpoPushTokenAsync
-} from "./contexts/networkingHelpers/notifications";
 import * as Notifications from 'expo-notifications';
 import {Platform} from "react-native";
 
@@ -66,17 +63,14 @@ export default class App extends React.Component {
         super(props);
         this.state = {
             welcomeFinished: false,
-            expoPushToken: '',
             notification: {},
-            channels: [],
         };
 
         this.notificationListener = null;
         this.responseListener = null;
     }
 
-    async componentDidMount() {
-        this.isMountedForNotifications = true;
+    componentDidMount() {
         this.notificationListener = Notifications.addNotificationReceivedListener(notification => {
             console.log("Notification received:", notification);
             this.setState({notification});
@@ -86,29 +80,9 @@ export default class App extends React.Component {
             console.log("Notification response received:", response);
         });
 
-        try {
-            const token = await getExpoPushTokenAsync();
-            if (!this.isMountedForNotifications) {
-                return;
-            }
-            if (token) {
-                this.setState({expoPushToken: token});
-                console.log("Expo Push Token:", token);
-            }
-            if (Platform.OS === 'android') {
-                const channels = await Notifications.getNotificationChannelsAsync();
-                if (this.isMountedForNotifications) {
-                    this.setState({channels});
-                }
-                console.log("Android Notification channels:", channels);
-            }
-        } catch (error) {
-            console.error("Error setting up push notifications:", error);
-        }
     }
 
     componentWillUnmount() {
-        this.isMountedForNotifications = false;
         if (this.notificationListener) {
             this.notificationListener.remove();
         }
@@ -121,9 +95,7 @@ export default class App extends React.Component {
     render() {
         const {
             welcomeFinished,
-            expoPushToken,
             notification,
-            channels
         } = this.state;
         console.log("Rendering");
 
