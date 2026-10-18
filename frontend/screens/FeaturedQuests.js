@@ -22,6 +22,7 @@ export default class FeaturedQuests extends React.Component {
         filterModalVisible: false,
         allJourneys: this.props.allJourneys,
         selectedJourneys: new Set(),
+        selectedOthers: false,
     };
 
     componentDidMount = async () => {
@@ -34,6 +35,7 @@ export default class FeaturedQuests extends React.Component {
         this._unsubscribe && this._unsubscribe();
     }
 
+    // Toggle a journey checkbox.
     toggleJourneySelection = (journeyId) => {
         this.setState((prevState) => {
             const selected = new Set(prevState.selectedJourneys);
@@ -46,51 +48,85 @@ export default class FeaturedQuests extends React.Component {
         });
     };
 
-    //
-    renderJourneys = (theme) => {
-        return (
-            <ScrollView style={{width: "100%"}}>
-                {this.state.allJourneys.map((journey) => (
-                    <TouchableOpacity
-                        key={journey.id}
-                        onPress={() => this.toggleJourneySelection(journey.id)}
-                        style={{
-                            padding: 7,
-                            borderBottomColor: "#ddd",
-                            flexDirection: "row",
-                            alignItems: "center",
-                        }}
-                    >
-                        <View style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            flex: 1,
-                        }}>
-                            <Icon
-                                name={
-                                    this.state.selectedJourneys.has(journey.id)
-                                        ? "checkbox-marked"
-                                        : "checkbox-blank-outline"
-                                }
-                                size={24}
-                                color={theme.text}
-                                style={{marginRight: 8}}
-                            />
-                            <Text
-                                style={{
-                                    fontSize: 16,
-                                    flex: 1,
-                                    color: theme.text,
-                                }}
-                            >
-                                {journey.name}
-                            </Text>
-                        </View>
-                    </TouchableOpacity>
-                ))}
-            </ScrollView>
-        );
+    // Toggle the Others checkbox.
+    toggleOthersSelection = () => {
+        this.setState((prevState) => ({
+            selectedOthers: !prevState.selectedOthers,
+        }));
     };
+
+    // Render a checkbox for each journey.
+    renderJourneys = (theme) => (
+        <>
+            {this.state.allJourneys.map((journey) => (
+                <TouchableOpacity
+                    key={journey.id}
+                    onPress={() => this.toggleJourneySelection(journey.id)}
+                    style={{
+                        padding: 7,
+                        borderBottomColor: "#ddd",
+                        flexDirection: "row",
+                        alignItems: "center",
+                    }}
+                >
+                    <View style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        flex: 1,
+                    }}>
+                        <Icon
+                            name={
+                                this.state.selectedJourneys.has(journey.id)
+                                    ? "checkbox-marked"
+                                    : "checkbox-blank-outline"
+                            }
+                            size={24}
+                            color={theme.text}
+                            style={{marginRight: 8}}
+                        />
+                        <Text
+                            style={{
+                                fontSize: 16,
+                                flex: 1,
+                                color: theme.text,
+                            }}
+                        >
+                            {journey.name}
+                        </Text>
+                    </View>
+                </TouchableOpacity>
+            ))}
+        </>
+    );
+
+    // Render the Others checkbox.
+    renderOthers = (theme) => (
+        <TouchableOpacity
+            onPress={this.toggleOthersSelection}
+            style={{
+                padding: 7,
+                borderBottomColor: "#ddd",
+                flexDirection: "row",
+                alignItems: "center",
+            }}
+        >
+            <View style={{flexDirection: "row", alignItems: "center", flex: 1}}>
+                <Icon
+                    name={
+                        this.state.selectedOthers
+                            ? "checkbox-marked"
+                            : "checkbox-blank-outline"
+                    }
+                    size={24}
+                    color={theme.text}
+                    style={{marginRight: 8}}
+                />
+                <Text style={{fontSize: 16, flex: 1, color: theme.text}}>
+                    Others
+                </Text>
+            </View>
+        </TouchableOpacity>
+    );
 
     // after the 'Filter' button is pressed
     applyFilter = () => {
@@ -405,7 +441,10 @@ export default class FeaturedQuests extends React.Component {
                                     <View style={styles.modalContent}>
                                         <Text style={styles.modalHeading}>Filter Quests</Text>
 
-                                        {this.renderJourneys(theme)}
+                                        <ScrollView style={{width: "100%"}}>
+                                            {this.renderJourneys(theme)}
+                                            {this.renderOthers(theme)}
+                                        </ScrollView>
 
                                         {/* Filter/Close button */}
                                         <TouchableOpacity
