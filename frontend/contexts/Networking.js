@@ -1276,6 +1276,27 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
+    hideQuest = async(quest_id) => {
+            const data = {
+            method: "POST",
+            headers: {
+                Authorization: "Token " + this.state.token,
+            },
+        }
+        try {
+            const response = await fetch(url + `/api/journeys/hide-quest/${quest_id}/`, data);
+            if (!response.ok) {
+                throw new Error("Unable to hide quest:", response.status);
+                return null;
+            }
+            return await response.json();
+        } catch (error) {
+            console.error("HideQuest failed:", error);
+            this.displayNoConnectionAlert(error);
+            return null;
+        }
+    }
+
     getAIGeneratedQuests = async () => {
         const data = {
             method: "GET",
@@ -3797,6 +3818,7 @@ export class NetworkContextProvider extends React.Component {
                     checkThirdJourney: this.checkThirdJourney,
                     getFeaturedQuests: this.getFeaturedQuests,
                     getHiddenQuests: this.getHiddenQuests,
+                    hideQuest: this.hideQuest,
                     getUserQuests: this.getUserQuests,
                     getAIGeneratedQuests: this.getAIGeneratedQuests,
                     generateNewAIQuests: this.generateNewAIQuests, 
