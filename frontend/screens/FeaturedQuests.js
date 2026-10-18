@@ -446,6 +446,17 @@ export default class FeaturedQuests extends React.Component {
                                     selectTextOnFocus={true}
                                     selectionColor={theme.headerTitle}
                                 />
+
+                                {/* Show the clear button when the search has text. */}
+                                {this.state.searchQuery.length > 0 &&(
+                                    <TouchableOpacity
+                                        style={styles.filterButton}
+                                        onPress={() => this.handleSearch("")}
+                                        testID="clear-search"
+                                    >
+                                        <Icon name="close-circle" size={22} color={theme.text}/>
+                                    </TouchableOpacity>
+                                )}
                                 <TouchableOpacity
                                     style={styles.filterButton}
                                     onPress={() => this.setFilterModalVisible(true)}
