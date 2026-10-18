@@ -25,6 +25,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from taggit.managers import TaggableManager
 from taggit.models import Tag
+import pytz
 
 # App-specific imports
 from journeys.serializers import *
@@ -538,6 +539,42 @@ def set_preferred_notification_time(request):
                                              "%H:%M:%S").time()
     meta.save()
     return Response({"time": meta.pref_alert_time})
+
+
+def streak_reminder_settings_response(meta):
+    return Response({"enabled": meta.streak_reminders_enabled,
+                     "timezone": meta.timezone,
+                     "time": meta.pref_alert_time})
+
+
+@api_view(['GET'])
+@permission_classes((IsAuthenticated,))
+def get_streak_reminder_settings(request):
+    return streak_reminder_settings_response(UserMeta.objects.get(user=request.user))
+
+
+# Accepts any of "enabled" (bool), "timezone" (IANA name, e.g. "America/Toronto")
+# and "time" ("HH:MM:SS", the same value set_preferred_notification_time sets)
+@api_view(['POST'])
+@permission_classes((IsAuthenticated,))
+def set_streak_reminder_settings(request):
+    meta = UserMeta.objects.get(user=request.user)
+    data = request.data
+    if "enabled" in data:
+        if not isinstance(data["enabled"], bool):
+            return Response({"response": "enabled must be true or false."}, status=400)
+        meta.streak_reminders_enabled = data["enabled"]
+    if "timezone" in data:
+        if not isinstance(data["timezone"], str) or data["timezone"] not in pytz.all_timezones_set:
+            return Response({"response": "Unknown timezone."}, status=400)
+        meta.timezone = data["timezone"]
+    if "time" in data:
+        try:
+            meta.pref_alert_time = datetime.strptime(data["time"], "%H:%M:%S").time()
+        except (TypeError, ValueError):
+            return Response({"response": "time must be in HH:MM:SS format."}, status=400)
+    meta.save()
+    return streak_reminder_settings_response(meta)
 
 # Set the user's phone number
 @api_view(['POST'])
