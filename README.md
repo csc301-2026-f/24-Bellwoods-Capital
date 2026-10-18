@@ -51,10 +51,56 @@ Both endpoints require `Authorization: Token <user-token>` and a JSON body:
 - `POST /api/push-tokens/register/`: send `{"expo_token": "ExponentPushToken[...]"}` with optional `"platform": "ios"` or `"android"`. Returns 201 for a new token or 200 for an existing token. Registration assigns the token to the current user and activates it. Omitting platform preserves its stored value.
 - `POST /api/push-tokens/unregister/`: send `{"expo_token": "ExponentPushToken[...]"}`. Returns 204 and marks the current user's token inactive. Repeated requests and tokens belonging to other users also return 204 without changing other users' tokens. Use POST to avoid relying on a DELETE request body.
 
+### Push sending service (Issue 4)
+
+Use `notifications.expo.send_push_to_user(user, title, body, data=None)` from a
+scheduler or worker after checking streak reminder eligibility. It sends to all
+of the user's active `PushToken` records, supporting both `ExpoPushToken[...]`
+and `ExponentPushToken[...]`. For example, the streak reminder scheduler can call:
+
+```python
+from notifications.expo import send_push_to_user
+from progress.reminders import get_users_eligible_for_streak_reminder
+
+for user in get_users_eligible_for_streak_reminder():
+    # The scheduler must check its once-per-local-day record before sending.
+    result = send_push_to_user(
+        user,
+        title="Keep your streak going!",
+        body="Complete a quest today to keep your streak.",
+        data={"type": "streak_reminder"},
+    )
+    # Record/log the outcome using the scheduler's own persistence policy.
+```
+
+The returned dictionary contains `attempted`, `accepted`, `failed`, and a
+`results` list. Counts describe devices, so retries count once; malformed stored
+tokens count as failed attempts without making an HTTP request. Each device
+result includes `token`, `accepted`, `attempts` (send attempts), `ticket_id`,
+and `error`. A user with no active tokens returns zero counts and an empty list.
+Acceptance means Expo issued a successful push ticket, not confirmed delivery.
+
+Network failures/timeouts, HTTP 429/5xx, and Expo rate limits receive at most
+three attempts per device, with 1- and 2-second backoff and a 10-second timeout
+per request. Permanent API/ticket errors are not retried; failures do not stop
+other devices. A `DeviceNotRegistered` ticket deactivates only the matching
+token and updates its timestamp. Other errors leave tokens active. Later
+delivery receipt polling is separate from this sending service; see
+[Expo's sending documentation](https://docs.expo.dev/push-notifications/sending-notifications/).
+
+The scheduler owns eligibility, scheduling, and daily deduplication. This service
+is synchronous, so call it from the scheduler/worker and use its device results
+when deciding whether to retry later (resending to all devices can duplicate
+notifications already accepted). `send_push_message(token, title, body, data=None)`
+is available for a single device; existing `(token, body)` calls still work.
+
 ### Running tests locally
 ```bash
 # backend: from backend/, with the containers running (same tests CI runs)
 docker compose exec thrive-app python manage.py test users --verbosity=2
+
+# Push-token API, sending service, and streak reminder regression tests
+docker compose exec thrive-app python manage.py test notifications users progress.tests.StreakReminderEligibilityTestCase --verbosity=2
 
 # frontend: Jest
 cd frontend
