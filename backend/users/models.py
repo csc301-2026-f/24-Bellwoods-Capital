@@ -25,6 +25,7 @@ class User(AbstractUser):
     expo_token = models.TextField(blank=True, null=True)
     tag_scores = models.ManyToManyField(UserTagScore)
     unlocked_quests = models.ManyToManyField(LockedQuest, related_name="owners", blank=True)
+    hidden_quests = models.ManyToManyField(Quest, related_name="hidden_by", blank=True)
 
     # for playlist feature, each user can have a list of quests
     # playlist = models.ManyToManyField(Quest, blank=True)

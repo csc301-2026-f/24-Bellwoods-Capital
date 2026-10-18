@@ -308,3 +308,83 @@ class HistoricalJourneyAndQuestTest(TestCase):
         hjourney = HistoricalJourney.objects.get(journey_id=self.journey.pk, content_type=modtype)
         self.assertEquals(hjourney.completed, True)
 
+# tests hide and unhide all edge cases and getter function
+class HideQuestTest(TestCase):
+    """Tests for the hide_quest and unhide_quest endpoints"""
+
+    def setUp(self) -> None:
+        # taken from existing tests
+        self.client = APIClient()  # This is a client object, used to create and send requests.
+        self.user = User.objects.create_user(
+            username="hider",
+            email="hider@example.com",
+            password="pass12345")
+        # Create test quest 1
+        self.quest = Quest.objects.create(name="Test Quest 1", description="Test Quest 1 Description")
+        self.quest.save()
+        self.client.force_authenticate(user=self.user)
+
+
+    def hide(self, qid):
+        return self.client.post(reverse("api-hide-quest", args=[qid]))
+    def unhide(self, qid):
+        return self.client.post(reverse("api-unhide-quest", args=[qid]))
+    def get_hidden(self):
+        return self.client.get(reverse("api-get-hidden-quests"))
+
+    def test_hiding_a_quest(self) -> None:
+        quests = self.get_hidden()
+        self.assertEqual(len(quests.data), 0)
+
+        response = self.hide(self.quest.id)
+        quests = self.get_hidden()
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data, {"quest_id": self.quest.id, "hidden": True})
+        self.assertEqual(len(quests.data), 1)
+        self.assertEqual(quests.data[0]["id"], self.quest.id)
+
+    def test_hide_twice(self) -> None:
+        self.hide(self.quest.id)
+        response = self.hide(self.quest.id)
+        quests = self.get_hidden()
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data, {"quest_id": self.quest.id, "hidden": True})
+        self.assertEqual(len(quests.data), 1)
+        self.assertEqual(quests.data[0]["id"], self.quest.id)
+
+    def test_unhide_quest(self) -> None:
+        self.hide(self.quest.id)
+        response = self.unhide(self.quest.id)
+        quests = self.get_hidden()
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data, {"quest_id": self.quest.id, "hidden": False})
+        self.assertEqual(len(quests.data), 0)
+
+    def test_unhide_quest_unhidden_quest(self) -> None:
+        self.unhide(self.quest.id)
+        response = self.unhide(self.quest.id)
+        quests = self.get_hidden()
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(quests.data), 0)
+
+    def test_nonexistent_quest_returns_404(self) -> None:
+        response = self.hide(32123)
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_hiding_is_per_user(self) -> None:
+        self.other_user = User.objects.create_user(
+            username="other",
+            email="other@example.com",
+            password="pass12345")
+        other_client = APIClient()
+        other_client.force_authenticate(user=self.other_user)
+        
+        self.hide(self.quest.id)
+        quests_self = self.get_hidden()
+        quests_other = other_client.get(reverse("api-get-hidden-quests"))
+
+        self.assertTrue(self.user.hidden_quests.filter(id=self.quest.id).exists())
+        self.assertEqual(quests_self.data[0]["id"], self.quest.id)
+        self.assertEqual(len(quests_other.data), 0)
+
