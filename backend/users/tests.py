@@ -262,3 +262,29 @@ class UserTestCase(TestCase):
         response = self.client.get(url)
         assert(len(response.data) == 1)
 
+
+    def test_get_streak_reminder_settings_defaults(self):
+        response = self.client.get(reverse('api-user-get-streak-reminder-settings'), format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['enabled'], True)
+        self.assertEqual(response.data['timezone'], 'America/Toronto')
+        self.assertEqual(str(response.data['time']), '09:00:00')
+
+    def test_set_streak_reminder_settings(self):
+        data = {'enabled': False, 'timezone': 'Asia/Tokyo', 'time': '20:30:00'}
+        response = self.client.post(reverse('api-user-set-streak-reminder-settings'), data=data, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.user_meta.refresh_from_db()
+        self.assertFalse(self.user_meta.streak_reminders_enabled)
+        self.assertEqual(self.user_meta.timezone, 'Asia/Tokyo')
+        self.assertEqual(str(self.user_meta.pref_alert_time), '20:30:00')
+
+    def test_set_streak_reminder_settings_rejects_invalid_values(self):
+        url = reverse('api-user-set-streak-reminder-settings')
+        for data in ({'timezone': 'Not/AZone'}, {'timezone': []}, {'timezone': {}}, {'timezone': None},
+                     {'enabled': 'false'}, {'time': '8pm'}, {'time': []}, {'time': None}):
+            response = self.client.post(url, data=data, format='json')
+            self.assertEqual(response.status_code, 400)
+        self.user_meta.refresh_from_db()
+        self.assertTrue(self.user_meta.streak_reminders_enabled)
+        self.assertEqual(self.user_meta.timezone, 'America/Toronto')
