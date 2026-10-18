@@ -15,7 +15,7 @@ from datetime import timedelta
 import pytz
 from django.utils import timezone as dj_timezone
 
-from notifications.expo import send_push_message
+from notifications.expo import send_push_to_user
 from users.models import UserMeta
 from .models import StreakReminder
 
@@ -75,11 +75,14 @@ def get_users_eligible_for_streak_reminder(now=None):
             if is_eligible_for_streak_reminder(meta, meta.user.streaks, now)]
 
 
-def send_streak_reminder(token, streak):
-    # TODO: pass a title once Issue 4 adds one to send_push_message
-    send_push_message(token,
-                      f"Your {streak}-day streak ends tonight. Complete a quest today to keep it going!",
-                      {"type": "streak_reminder"})
+def send_streak_reminder(user):
+    '''Sends a streak reminder to each of the user's active devices. True if Expo accepted any.'''
+    result = send_push_to_user(user,
+                               title="Don't lose your streak!",
+                               body=f"Your {user.streaks.streak}-day streak ends tonight. "
+                                    "Complete a quest today to keep it going!",
+                               data={"type": "streak_reminder"})
+    return result["accepted"] > 0
 
 
 def send_streak_reminders(now=None, dry_run=False):
@@ -100,8 +103,7 @@ def send_streak_reminders(now=None, dry_run=False):
 
         # Users without a registered device are checked again on the next run,
         # in case they register one later today
-        tokens = list(user.expo_push_tokens.filter(active=True).values_list('token', flat=True))
-        if not tokens:
+        if not user.expo_push_tokens.filter(active=True).exists():
             results['no_tokens'].append(user)
             continue
 
@@ -115,18 +117,11 @@ def send_streak_reminders(now=None, dry_run=False):
             results['already_reminded'].append(user)
             continue
 
-        delivered = False
-        for token in tokens:
-            try:
-                send_streak_reminder(token, user.streaks.streak)
-                delivered = True
-            except Exception as e:
-                print(f"Sending streak reminder to {user.username} failed:", e)
-
-        if delivered:
+        if send_streak_reminder(user):
             results['sent'].append(user)
         else:
-            # Nothing went out, so release the claim and let the next run try again
+            # No device accepted it, so release the claim and let the next run try again.
+            # Resending can't duplicate a notification, since none went out
             reminder.delete()
             results['failed'].append(user)
 

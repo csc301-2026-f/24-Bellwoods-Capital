@@ -216,7 +216,13 @@ class StreakReminderEligibilityTestCase(TestCase):
         self.assertFalse(self.is_eligible(meta))
 
 
-@patch('progress.reminders.send_push_message')
+def expo_result(token, accepted=True):
+    return {"token": token, "accepted": accepted, "attempts": 1, "ticket_id": None,
+            "error": None if accepted else "ConnectionError"}
+
+
+# Mocks the single-device Expo call, so send_push_to_user's token handling still runs
+@patch('notifications.expo.send_push_message', side_effect=lambda token, **kwargs: expo_result(token))
 class StreakReminderSendingTestCase(TestCase):
     """
     Test Cases for sending streak reminders without duplicates
@@ -247,8 +253,9 @@ class StreakReminderSendingTestCase(TestCase):
 
         self.assertEqual(results['sent'], [user])
         self.assertCountEqual(self.sent_tokens(send), ["ExponentPushToken[a]", "ExponentPushToken[b]"])
-        self.assertIn("3-day streak", send.call_args.args[1])
-        self.assertEqual(send.call_args.args[2], {"type": "streak_reminder"})
+        self.assertEqual(send.call_args.kwargs['title'], "Don't lose your streak!")
+        self.assertIn("3-day streak", send.call_args.kwargs['body'])
+        self.assertEqual(send.call_args.kwargs['data'], {"type": "streak_reminder"})
         self.assertTrue(StreakReminder.objects.filter(user=user, date=datetime.date(2026, 10, 14)).exists())
 
     def test_sends_only_once_per_day(self, send) -> None:
@@ -281,18 +288,18 @@ class StreakReminderSendingTestCase(TestCase):
 
     def test_retries_when_every_send_fails(self, send) -> None:
         user = self.make_user("flaky", tokens=["ExponentPushToken[a]"])
-        send.side_effect = ConnectionError("network down")
+        send.side_effect = lambda token, **kwargs: expo_result(token, accepted=False)
         results = send_streak_reminders(now=self.NOW)
         self.assertEqual(results['failed'], [user])
         self.assertFalse(StreakReminder.objects.exists())
 
-        send.side_effect = None
+        send.side_effect = lambda token, **kwargs: expo_result(token)
         results = send_streak_reminders(now=self.NOW + timedelta(minutes=15))
         self.assertEqual(results['sent'], [user])
 
     def test_counts_as_sent_when_one_device_succeeds(self, send) -> None:
         user = self.make_user("partial", tokens=["ExponentPushToken[a]", "ExponentPushToken[b]"])
-        send.side_effect = [ConnectionError("network down"), None]
+        send.side_effect = [expo_result("ExponentPushToken[a]", accepted=False), expo_result("ExponentPushToken[b]")]
         results = send_streak_reminders(now=self.NOW)
         self.assertEqual(results['sent'], [user])
         self.assertTrue(StreakReminder.objects.filter(user=user).exists())
