@@ -2,7 +2,7 @@
 
 ## Notifications sub-team
 
-### Marcus
+- ### Marcus
 **Role:** [One line, e.g. Implemented the notification scheduling backend.]
 **Contributions:**
 - [Specific item, e.g. Added `X` endpoint/screen/component (PR #__)]
