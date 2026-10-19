@@ -1289,7 +1289,13 @@ export class NetworkContextProvider extends React.Component {
                 throw new Error("Unable to hide quest:", response.status);
                 return null;
             }
-            return await response.json();
+            const result = await response.json();
+            if (result.hidden === true && result.quest_id === quest_id) {
+                this.setState((prevState) => ({
+                    allQuests: prevState.allQuests.filter((quest) => quest.id !== quest_id),
+                }));
+            }
+            return result;
         } catch (error) {
             console.error("HideQuest failed:", error);
             this.displayNoConnectionAlert(error);
@@ -3761,6 +3767,7 @@ export class NetworkContextProvider extends React.Component {
                     numberIsConnected: this.numberIsConnected,
                     // Cached data and methods to retrieve them
                     journeys: this.state.journeys,
+                    allQuests: this.state.allQuests,
                     userInfo: this.state.userInfo,
                     streak: this.state.streak,
                     interests: this.state.interests,

@@ -403,7 +403,9 @@ def get_featured_quests(request):
     result = []
     form_data = QuestFilteringForm(request.GET)
     filtering_q_object = derive_filtering_q_object(form_data)
-    builtin_quests = Quest.objects.filter(filtering_q_object).order_by('?')
+    builtin_quests = Quest.objects.filter(filtering_q_object).exclude(
+        id__in=user.hidden_quests.values_list('id', flat=True)
+    ).order_by('?')
     builtin_quests = list(builtin_quests)
     result.extend(builtin_quests)
     random.shuffle(result)

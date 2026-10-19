@@ -33,12 +33,11 @@ const HomeScreen = () => {
     const [isLoading, setIsLoading] = useState(true);
     const [snackbarVisible, setSnackbarVisible] = useState(false);
     const [snackbarText, setSnackbarText] = useState("");
-    const [allQuests, setAllQuests] = useState([]);
+    const allQuests = context.allQuests;
 
     const getAllQuests = async () => {
         if (!allQuests.length) {
-            const quests = await context.getFeaturedQuests();
-            setAllQuests(quests);
+            await context.getFeaturedQuests();
         }
     };
 
