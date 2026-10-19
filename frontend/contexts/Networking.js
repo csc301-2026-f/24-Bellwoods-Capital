@@ -19,6 +19,8 @@ import url from "./networkingHelpers/BackendURL";
 
 export const NetworkContext = React.createContext({});
 
+const PUSH_REGISTRATION_CLEANUP_WAIT_MS = 10000;
+
 export class NetworkContextProvider extends React.Component {
     state = {
         token: null,
@@ -127,10 +129,13 @@ export class NetworkContextProvider extends React.Component {
             try {
                 if (!session.initialized) {
                     // Never share an anonymous journal between authenticated accounts.
-                    this.pushStorageKey = typeof session.username === 'string' && session.username.trim()
+                    const storageKey = typeof session.username === 'string' && session.username.trim()
                         ? `push-tokens:${encodeURIComponent(session.username)}` : null;
-                    const saved = this.pushStorageKey
-                        ? await AsyncStorage.getItem(this.pushStorageKey) : null;
+                    const saved = storageKey
+                        ? await AsyncStorage.getItem(storageKey) : null;
+                    // A timed-out cleanup may already have released a newer session.
+                    if (session !== this.pushSession) return;
+                    this.pushStorageKey = storageKey;
                     this.pendingPushTokens = new Set(saved ? JSON.parse(saved) : []);
                     session.initialized = true;
                 }
@@ -153,6 +158,7 @@ export class NetworkContextProvider extends React.Component {
                 for (const previousToken of this.pendingPushTokens) {
                     if (previousToken !== token) {
                         await unregisterNotificationToken(previousToken, session.userToken);
+                        if (!session.active || session !== this.pushSession) return;
                         this.pendingPushTokens.delete(previousToken);
                         await this.persistPushTokens();
                     }
@@ -392,8 +398,20 @@ export class NetworkContextProvider extends React.Component {
     cleanupPushTokens = async (userToken, registration, version) => {
         let cleanupFailed = false;
         try {
-            // A quick logout must wait for registration before deactivating the token.
-            await registration;
+            // Usually registration settles first. A permission dialog can stay open
+            // indefinitely, so bound this dependency without timing out the dialog.
+            // The stopped session/identity guards discard any eventual late result.
+            let waitTimer;
+            try {
+                await Promise.race([
+                    Promise.resolve(registration),
+                    new Promise(resolve => {
+                        waitTimer = setTimeout(resolve, PUSH_REGISTRATION_CLEANUP_WAIT_MS);
+                    }),
+                ]);
+            } finally {
+                clearTimeout(waitTimer);
+            }
             if (userToken) {
                 for (const token of this.pendingPushTokens) {
                     try {

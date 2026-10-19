@@ -198,6 +198,70 @@ describe('push registration during authentication with concurrent React updates'
         expect(registerNotificationToken).not.toHaveBeenCalled();
     });
 
+    it('bounds cleanup waiting for an unanswered permission prompt and ignores its late result', async () => {
+        jest.useFakeTimers();
+        let finishOldPermission;
+        getExpoPushTokenAsync.mockImplementationOnce(() => new Promise(resolve => {finishOldPermission = resolve;}));
+        try {
+            await act(async () => {await provider.loadToken();});
+            const oldRegistration = provider.pushRegistration;
+            await act(async () => {await provider.signOut();});
+            await act(async () => {await provider.signIn('localtester', 'test-only-password');});
+            expect(provider.state.token).toBe('login-auth');
+            expect(registerNotificationToken).not.toHaveBeenCalled();
+            await act(async () => {await jest.advanceTimersByTimeAsync(9999);});
+            expect(registerNotificationToken).not.toHaveBeenCalled();
+            await act(async () => {
+                await jest.advanceTimersByTimeAsync(1);
+                await provider.pushCleanup;
+            });
+            expect(registerNotificationToken).toHaveBeenCalledTimes(1);
+            expect(registerNotificationToken).toHaveBeenCalledWith('ExpoPushToken[restored]', 'login-auth');
+            await act(async () => {
+                finishOldPermission('ExpoPushToken[late-old-session]');
+                await oldRegistration;
+            });
+            expect(registerNotificationToken).toHaveBeenCalledTimes(1);
+            expect(provider.expoPushToken).toBe('ExpoPushToken[restored]');
+            expect(jest.getTimerCount()).toBe(0);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('does not let an abandoned journal read overwrite the next session', async () => {
+        jest.useFakeTimers();
+        let finishOldRead;
+        let reads = 0;
+        AsyncStorage.getItem.mockImplementation(async key => {
+            if (key === 'push-tokens:localtester' && ++reads === 1) {
+                return new Promise(resolve => {finishOldRead = resolve;});
+            }
+            return storage.get(key) || null;
+        });
+        try {
+            await act(async () => {await provider.loadToken();});
+            const oldRegistration = provider.pushRegistration;
+            await act(async () => {await provider.signOut();});
+            await act(async () => {await provider.signIn('localtester', 'test-only-password');});
+            await act(async () => {
+                await jest.advanceTimersByTimeAsync(10000);
+                await provider.pushCleanup;
+            });
+            expect(registerNotificationToken).toHaveBeenCalledTimes(1);
+            await act(async () => {
+                finishOldRead('["ExpoPushToken[stale-journal]"]');
+                await oldRegistration;
+            });
+            expect([...provider.pendingPushTokens]).toEqual(['ExpoPushToken[restored]']);
+            expect(JSON.parse(storage.get('push-tokens:localtester'))).toEqual(['ExpoPushToken[restored]']);
+            expect(unregisterNotificationToken).not.toHaveBeenCalledWith('ExpoPushToken[stale-journal]', expect.anything());
+            expect(jest.getTimerCount()).toBe(0);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     it('allows a new login while cleanup runs but orders registration after cleanup', async () => {
         await act(async () => {await provider.loadToken();});
         let finishCleanup;
