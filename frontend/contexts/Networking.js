@@ -2,7 +2,11 @@ import React from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {Alert,} from "react-native";
 import {
-    registerForPushNotificationsAsync
+    getExpoPushTokenAsync,
+    registerNotificationToken,
+    unregisterNotificationToken,
+    unregisterNotificationTokenWithRetry,
+    isTransientPushError,
 } from "./networkingHelpers/notifications";
 import * as Notifications from "expo-notifications";
 import url from "./networkingHelpers/BackendURL";
@@ -14,6 +18,8 @@ import url from "./networkingHelpers/BackendURL";
 // LogBox.ignoreAllLogs();//Ignore all log notifications
 
 export const NetworkContext = React.createContext({});
+
+const PUSH_REGISTRATION_CLEANUP_WAIT_MS = 10000;
 
 export class NetworkContextProvider extends React.Component {
     state = {
@@ -58,6 +64,118 @@ export class NetworkContextProvider extends React.Component {
         messageThread: [],
         chats: [],
         curr_chat_id: -1,
+    };
+
+    expoPushToken = null;
+    pushRegistration = null;
+    pushCleanup = null;
+    pushSession = null;
+    pushTokenListener = null;
+    pushRetryTimer = null;
+    pendingPushTokens = new Set();
+    authVersion = 0;
+    pushStorageKey = null;
+
+    persistPushTokens = async () => {
+        if (this.pushStorageKey) {
+            await AsyncStorage.setItem(this.pushStorageKey, JSON.stringify([...this.pendingPushTokens]));
+        }
+    };
+
+    stopPushTokenUpdates = () => {
+        if (this.pushSession) {
+            this.pushSession.active = false;
+        }
+        this.pushTokenListener?.remove();
+        this.pushTokenListener = null;
+        clearTimeout(this.pushRetryTimer);
+        this.pushRetryTimer = null;
+    };
+
+    // Keep notification failures separate from authentication failures.
+    registerPushToken = async (userToken, username = this.state.username) => {
+        const version = this.authVersion;
+        // A new login may finish while old logout cleanup is still running.
+        // Order its push requests after cleanup so an old unregister cannot
+        // deactivate a freshly registered token for the same account.
+        if (this.pushCleanup) await this.pushCleanup;
+        if (version !== this.authVersion || this.state.token !== userToken) return;
+        this.stopPushTokenUpdates();
+        const session = {userToken, username, active: true, initialized: false};
+        this.pushSession = session;
+        try {
+            this.pushTokenListener = Notifications.addPushTokenListener(devicePushToken => {
+                // The listener supplies a native token; Django expects an Expo token.
+                session.devicePushToken = devicePushToken;
+                void this.syncPushToken(session);
+            });
+        } catch (error) {
+            console.warn('Push token listener unavailable:', error?.message ?? 'Unknown error');
+        }
+        await this.syncPushToken(session);
+    };
+
+    syncPushToken = (session, attempt = 0) => {
+        if (!session.active) {
+            return Promise.resolve();
+        }
+        clearTimeout(this.pushRetryTimer);
+        this.pushRetryTimer = null;
+        // Serialize refreshes so older requests cannot overwrite newer tokens.
+        this.pushRegistration = Promise.resolve(this.pushRegistration).then(async () => {
+            if (!session.active) {
+                return;
+            }
+            try {
+                if (!session.initialized) {
+                    // Never share an anonymous journal between authenticated accounts.
+                    const storageKey = typeof session.username === 'string' && session.username.trim()
+                        ? `push-tokens:${encodeURIComponent(session.username)}` : null;
+                    const saved = storageKey
+                        ? await AsyncStorage.getItem(storageKey) : null;
+                    // A timed-out cleanup may already have released a newer session.
+                    if (session !== this.pushSession) return;
+                    this.pushStorageKey = storageKey;
+                    this.pendingPushTokens = new Set(saved ? JSON.parse(saved) : []);
+                    session.initialized = true;
+                }
+                if (!session.active) return;
+                const token = await getExpoPushTokenAsync(session.devicePushToken);
+                if (!session.active) {
+                    return;
+                }
+                this.expoPushToken = token || null;
+                if (token) {
+                    // Persist before the request: a lost response may still have saved the token.
+                    this.pendingPushTokens.add(token);
+                    await this.persistPushTokens();
+                    if (!session.active) return;
+                    await registerNotificationToken(token, session.userToken);
+                }
+                if (!session.active) {
+                    return;
+                }
+                for (const previousToken of this.pendingPushTokens) {
+                    if (previousToken !== token) {
+                        await unregisterNotificationToken(previousToken, session.userToken);
+                        if (!session.active || session !== this.pushSession) return;
+                        this.pendingPushTokens.delete(previousToken);
+                        await this.persistPushTokens();
+                    }
+                }
+            } catch (error) {
+                console.warn('Push token synchronization failed:', error?.message ?? 'Unknown error');
+                const transient = isTransientPushError(error);
+                const retryDelays = [2000, 5000];
+                if (session.active && transient && attempt < retryDelays.length) {
+                    this.pushRetryTimer = setTimeout(() => {
+                        this.pushRetryTimer = null;
+                        void this.syncPushToken(session, attempt + 1);
+                    }, retryDelays[attempt]);
+                }
+            }
+        });
+        return this.pushRegistration;
     };
 
     //Phone number
@@ -175,6 +293,7 @@ export class NetworkContextProvider extends React.Component {
 
     // Send username/password to the server, get a token
     signIn = async (login, password) => {
+        const version = ++this.authVersion;
         console.log("Username:" + login);
         // Check that the user has activated their account before trying to sign in
         const data = {
@@ -220,6 +339,7 @@ export class NetworkContextProvider extends React.Component {
             let fetchResponse = await fetch(url + "/api/auth/login/", data2);
             let respJson = await fetchResponse.json();
 
+            if (version !== this.authVersion) return;
             if (respJson.token) {
                 console.log("Authenticated!");
                 const token = respJson.token;
@@ -227,12 +347,17 @@ export class NetworkContextProvider extends React.Component {
                     token: token,
                     isAuthenticated: true,
                     username: login,
+                }, () => {
+                    // Push setup runs independently once React commits the login.
+                    if (version === this.authVersion) {
+                        void this.registerPushToken(token, login);
+                    }
                 });
                 await this.setToken(token);
                 await AsyncStorage.setItem("username", login);
+                if (version !== this.authVersion) return;
                 await this.checkIfAdmin();
                 await this.getUserMeta(token);
-                await registerForPushNotificationsAsync(token); // not using those notifications right now
             } else {
                 console.log("Authentication Failed!");
                 this.WrongPasswordAlert();
@@ -248,6 +373,12 @@ export class NetworkContextProvider extends React.Component {
 
     // SignOut
     signOut = async () => {
+        const version = ++this.authVersion;
+        const userToken = this.state.token;
+        const registration = this.pushRegistration;
+        const previousCleanup = this.pushCleanup;
+        this.stopPushTokenUpdates();
+        // Local logout must not wait for notification network requests or retries.
         this.setState({
             token: null,
             isAuthenticated: false,
@@ -257,29 +388,68 @@ export class NetworkContextProvider extends React.Component {
             buddy_requests: [],
             streak: null,
         });
-        console.log("SignOut called");
-        // Cancel all scheduled notifications as the user signed out
-        // await Notifications.cancelAllScheduledNotificationsAsync().then(() => {
-        //   console.log('All scheduled notifications canceled as user signed out.')
-        // }).catch(() => {
-        //   console.log('Error cancelling scheduled notifications')
-        // })
-
-        await fetch(url + "/api/auth/set-expo-token/", {
-            method: "POST",
-            headers: {
-                Accept: "application/json",
-                "Content-Type": "application/json",
-                Authorization: "Token " + this.state.token,
-            },
-            body: JSON.stringify({
-                expo_token: "",
-            }),
-        })
-            .then((response) => response.json())
-            .then((data) => console.log(data));
-
+        this.pushCleanup = (async () => {
+            await previousCleanup;
+            await this.cleanupPushTokens(userToken, registration, version);
+        })();
         await this.removeToken();
+    };
+
+    cleanupPushTokens = async (userToken, registration, version) => {
+        let cleanupFailed = false;
+        try {
+            // Usually registration settles first. A permission dialog can stay open
+            // indefinitely, so bound this dependency without timing out the dialog.
+            // The stopped session/identity guards discard any eventual late result.
+            let waitTimer;
+            try {
+                await Promise.race([
+                    Promise.resolve(registration),
+                    new Promise(resolve => {
+                        waitTimer = setTimeout(resolve, PUSH_REGISTRATION_CLEANUP_WAIT_MS);
+                    }),
+                ]);
+            } finally {
+                clearTimeout(waitTimer);
+            }
+            // An empty in-memory set is not proof of cleanup if the saved
+            // journal could not be loaded. Leave it intact for the next login.
+            if (userToken && !this.pushSession?.initialized) {
+                cleanupFailed = true;
+            }
+            if (userToken) {
+                for (const token of this.pendingPushTokens) {
+                    try {
+                        await unregisterNotificationTokenWithRetry(token, userToken);
+                        this.pendingPushTokens.delete(token);
+                    } catch (error) {
+                        cleanupFailed = true;
+                        console.warn('Push token unregistration failed:', error?.message ?? 'Unknown error');
+                    }
+                }
+            }
+        } catch (error) {
+            cleanupFailed = true;
+            console.warn('Push token unregistration failed:', error?.message ?? 'Unknown error');
+        } finally {
+            try {
+                if (this.pushSession?.initialized) {
+                    await this.persistPushTokens();
+                }
+            } catch (error) {
+                cleanupFailed = true;
+                console.warn('Could not save push token cleanup:', error?.message ?? 'Unknown error');
+            }
+            this.expoPushToken = null;
+            this.pendingPushTokens.clear();
+            this.pushSession = null;
+            this.pushRegistration = null;
+            this.pushStorageKey = null;
+            // Do not show an old session's warning after a new login or unmount.
+            if (cleanupFailed && version === this.authVersion) {
+                Alert.alert('Signed out', 'Notification cleanup could not finish. This device may still receive notifications until you sign in to this account again with a working connection.');
+            }
+        }
     };
 
     //Send forgot password email to the user
@@ -356,12 +526,16 @@ export class NetworkContextProvider extends React.Component {
     controller = new AbortController();
 
     componentWillUnmount() {
+        ++this.authVersion;
+        this.stopPushTokenUpdates();
         this.controller.abort();
     }
 
     // Load token
     loadToken = async () => {
+        const version = ++this.authVersion;
         await AsyncStorage.getItem("token").then(async (value) => {
+            if (version !== this.authVersion) return;
             if (value == null) {
                 this.setState({
                     token: null,
@@ -370,14 +544,24 @@ export class NetworkContextProvider extends React.Component {
                 });
             } else {
                 const isValid = await this.isValidToken(value);
+                if (version !== this.authVersion) return;
                 if (isValid) {
+                    const username = await AsyncStorage.getItem('username') || '';
+                    if (version !== this.authVersion) return;
                     this.setState({
                         token: value,
+                        username,
                         isAuthenticated: true,
                         isLoading: false,
+                    }, () => {
+                        // React may batch this update. Start only after the token commits,
+                        // and do not revive registration if logout/unmount won the race.
+                        if (version === this.authVersion) {
+                            void this.registerPushToken(value, username);
+                        }
                     });
+                    if (version !== this.authVersion) return;
                     await this.getUserMeta(value);
-                    // registerForPushNotificationsAsync(); // not using those notifications right now
                 } else {
                     await this.removeToken();
                     this.setState({
@@ -388,10 +572,12 @@ export class NetworkContextProvider extends React.Component {
                 }
             }
         });
+        if (version !== this.authVersion) return;
         await this.checkIfAdmin();
 
         AsyncStorage.getItem("username").then((value) => {
-            this.setState({...this.state, username: value});
+            if (version !== this.authVersion) return;
+            this.setState({username: value});
         });
     };
 
