@@ -147,7 +147,7 @@ export default class FeaturedQuests extends React.Component {
     };
 
     handleHideQuest = async (quest) => {
-        const result = await this.context.hideQuest(quest.id);
+        await this.context.hideQuest(quest.id);
     };
 
     renderItem = ({item}) => {
