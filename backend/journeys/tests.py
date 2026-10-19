@@ -388,3 +388,36 @@ class HideQuestTest(TestCase):
         self.assertEqual(quests_self.data[0]["id"], self.quest.id)
         self.assertEqual(len(quests_other.data), 0)
 
+    def test_hidden_quests_are_excluded_from_featured_quests(self) -> None:
+        visible_quest = Quest.objects.create(
+            name="Visible Quest", description="Still shown in the browser")
+        self.hide(self.quest.id)
+
+        response = self.client.get(reverse("api-get-featured-quests"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual([quest["id"] for quest in response.data], [visible_quest.id])
+        self.assertEqual(self.get_hidden().data[0]["id"], self.quest.id)
+        self.assertTrue(Quest.objects.filter(id=self.quest.id).exists())
+
+    def test_hiding_does_not_change_another_users_featured_quests(self) -> None:
+        other_user = User.objects.create_user(
+            username="other", email="other@example.com", password="pass12345")
+        other_client = APIClient()
+        other_client.force_authenticate(user=other_user)
+        self.hide(self.quest.id)
+
+        response = other_client.get(reverse("api-get-featured-quests"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual([quest["id"] for quest in response.data], [self.quest.id])
+
+    def test_unhidden_quest_returns_to_featured_quests(self) -> None:
+        self.hide(self.quest.id)
+        self.unhide(self.quest.id)
+
+        response = self.client.get(reverse("api-get-featured-quests"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual([quest["id"] for quest in response.data], [self.quest.id])
+
