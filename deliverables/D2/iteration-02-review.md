@@ -32,7 +32,7 @@
 
 #### Q3(b). Integration & Next steps
 
-We split the team of 7 (Marcus, Saithan, Siru, Hayato, Ryan, Ivan, Fred) into three sub-teams of 2-3 members, each owning one feature: notifications, hiding, and filtering. Each sub-team implemented its feature across front-end and back-end. [1-2 lines: how the features were merged into the main codebase, e.g. feature branches and PR reviews.]
+We split the team of 8 (Marcus, Saithan, Tan, Hayato, Ryan, Ivan, Fred, William) into three sub-teams of 2-3 members, each owning one feature: notifications, hiding, and filtering. Each sub-team implemented its feature across front-end and back-end. [1-2 lines: how the features were merged into the main codebase, e.g. feature branches and PR reviews.]
 
 ## Product - Review
 
