@@ -429,6 +429,55 @@ describe('push registration during authentication with concurrent React updates'
         }
     });
 
+    it.each(['rejected', 'stalled'])('warns about a %s journal read and preserves cleanup for the next sign-in', async failure => {
+        jest.useFakeTimers();
+        const warning = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+        const key = 'push-tokens:localtester';
+        const savedJournal = '["ExpoPushToken[previous-device]"]';
+        storage.set(key, savedJournal);
+        let finishOldRead;
+        let journalReads = 0;
+        AsyncStorage.getItem.mockImplementation(async name => {
+            if (name === key && ++journalReads === 1) {
+                if (failure === 'rejected') throw new Error('Storage unavailable');
+                return new Promise(resolve => {finishOldRead = resolve;});
+            }
+            return storage.get(name) || null;
+        });
+        try {
+            await act(async () => {await provider.loadToken();});
+            const oldRegistration = provider.pushRegistration;
+            await act(async () => {await provider.signOut();});
+            expect(provider.state.token).toBeNull();
+            await act(async () => {
+                await jest.advanceTimersByTimeAsync(10000);
+                await provider.pushCleanup;
+            });
+            expect(alert).toHaveBeenCalledWith('Signed out', expect.stringContaining('Notification cleanup could not finish'));
+            expect(unregisterNotificationTokenWithRetry).not.toHaveBeenCalled();
+            expect(storage.get(key)).toBe(savedJournal);
+            expect(AsyncStorage.setItem.mock.calls.some(([name]) => name === key)).toBe(false);
+
+            getExpoPushTokenAsync.mockResolvedValue('ExpoPushToken[new-device]');
+            await act(async () => {await provider.signIn('localtester', 'test-only-password');});
+            expect(unregisterNotificationToken).toHaveBeenCalledWith('ExpoPushToken[previous-device]', 'login-auth');
+            expect(JSON.parse(storage.get(key))).toEqual(['ExpoPushToken[new-device]']);
+            if (finishOldRead) {
+                await act(async () => {
+                    finishOldRead(savedJournal);
+                    await oldRegistration;
+                });
+                expect(JSON.parse(storage.get(key))).toEqual(['ExpoPushToken[new-device]']);
+            }
+            expect(jest.getTimerCount()).toBe(0);
+        } finally {
+            jest.useRealTimers();
+            warning.mockRestore();
+            alert.mockRestore();
+        }
+    });
+
     it('preserves failed logout cleanup across remounts and isolates account journals', async () => {
         const warning = jest.spyOn(console, 'warn').mockImplementation(() => {});
         const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});

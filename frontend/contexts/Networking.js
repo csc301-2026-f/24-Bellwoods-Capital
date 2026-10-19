@@ -412,6 +412,11 @@ export class NetworkContextProvider extends React.Component {
             } finally {
                 clearTimeout(waitTimer);
             }
+            // An empty in-memory set is not proof of cleanup if the saved
+            // journal could not be loaded. Leave it intact for the next login.
+            if (userToken && !this.pushSession?.initialized) {
+                cleanupFailed = true;
+            }
             if (userToken) {
                 for (const token of this.pendingPushTokens) {
                     try {
@@ -428,7 +433,9 @@ export class NetworkContextProvider extends React.Component {
             console.warn('Push token unregistration failed:', error?.message ?? 'Unknown error');
         } finally {
             try {
-                await this.persistPushTokens();
+                if (this.pushSession?.initialized) {
+                    await this.persistPushTokens();
+                }
             } catch (error) {
                 cleanupFailed = true;
                 console.warn('Could not save push token cleanup:', error?.message ?? 'Unknown error');
