@@ -9,21 +9,21 @@
 - [Specific item, e.g. Wrote tests for Y]
 - [Specific item, e.g. Fixed bug Z]
 
-### Tan
+- ### Tan
 
-### Ivan
+- ### Ivan
 
 
 ## Hiding sub-team
-### Fred
+- ### Fred
 
-### Ryan
+- ### Ryan
 ...
 
 ## Filtering sub-team
-### Saithan
+- ### Saithan
 
-### William 
+- ### William 
 
-### Hayato
+- ### Hayato
 ...
