@@ -32,7 +32,8 @@ const QuestCard = ({
         isDailyQuest = false,
         isSharedQuest = false,
         viewingOnly = false,
-        navigation, 
+        navigation,
+        onHide, 
     }) => {
     const netContext = useContext(NetworkContext);
     const {currentTheme} = useContext(ThemeContext);
@@ -235,7 +236,13 @@ const QuestCard = ({
                         {!isSharedQuest && !viewingOnly && (
                             <Ionicons name="share-social-outline" size={24}
                                       color={currentTheme.text}
+                                      style={{marginRight: 20}}
                                       onPress={() => setChatModalVisible(true)}/>
+                        )}
+                        {onHide && !viewingOnly && (
+                            <Ionicons name="eye-off-outline" size={24}
+                                      color={currentTheme.text}
+                                      onPress={() => onHide(item)}/>
                         )}
                     </View>
                     {!viewingOnly && (
