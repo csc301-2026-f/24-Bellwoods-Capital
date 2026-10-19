@@ -133,18 +133,23 @@ export default class FeaturedQuests extends React.Component {
         this.setState(
             {
                 filterModalVisible: false,
-                searchQuery: '',
             },
             () => {
             }
         );
     };
 
+    // Clear all filter selections.
+    resetFilter = () => {
+        this.setState({
+            selectedJourneys: new Set(),
+            selectedOthers: false,
+        });
+    };
+
     handleSearch = (query) => {
         this.setState({
             searchQuery: query,
-            selectedJourneys: new Set(), // Clear the selected journeys upon initiating a new search
-            selectedOthers: false, // Clear the Others selection when searching
         });
     };
 
@@ -441,6 +446,17 @@ export default class FeaturedQuests extends React.Component {
                                     selectTextOnFocus={true}
                                     selectionColor={theme.headerTitle}
                                 />
+
+                                {/* Show the clear button when the search has text. */}
+                                {this.state.searchQuery.length > 0 &&(
+                                    <TouchableOpacity
+                                        style={styles.filterButton}
+                                        onPress={() => this.handleSearch("")}
+                                        testID="clear-search"
+                                    >
+                                        <Icon name="close-circle" size={22} color={theme.text}/>
+                                    </TouchableOpacity>
+                                )}
                                 <TouchableOpacity
                                     style={styles.filterButton}
                                     onPress={() => this.setFilterModalVisible(true)}
@@ -466,21 +482,38 @@ export default class FeaturedQuests extends React.Component {
                                             {this.renderOthers(theme)}
                                         </ScrollView>
 
-                                        {/* Filter/Close button */}
-                                        <TouchableOpacity
-                                            style={styles.modalButton}
-                                            onPress={() => {
-                                                if (hasSelection) {
-                                                    this.applyFilter();
-                                                } else {
-                                                    this.setFilterModalVisible(!filterModalVisible);
-                                                }
-                                            }}
-                                        >
-                                            <Text style={styles.modalButtonText}>
-                                                {hasSelection ? "Filter" : "Close"}
-                                            </Text>
-                                        </TouchableOpacity>
+                                        {/* Filter and reset buttons. */}
+                                        <View style={{flexDirection: "row", alignItems: "center", gap: 30}}>
+                                            {/* Reset button. */}
+
+                                            {hasSelection && (
+                                                <TouchableOpacity 
+                                                    style={[styles.modalButton, {backgroundColor: theme.cardBackground}]}
+                                                    onPress={this.resetFilter}
+                                                >
+                                                    <Text style={[styles.modalButtonText, {color: theme.text}]}>
+                                                        Reset
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            )}
+                                                
+                                            {/* Filter/close button. */}
+                                            <TouchableOpacity
+                                                style={styles.modalButton}
+                                                onPress={() => {
+                                                    if (hasSelection) {
+                                                        this.applyFilter();
+                                                    } else {
+                                                        this.setFilterModalVisible(!filterModalVisible);
+                                                    }
+                                                }}
+                                            >
+                                                <Text style={styles.modalButtonText}>
+                                                    {hasSelection ? "Filter" : "Close"}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        </View>
+
                                     </View>
                                 </View>
                             </Modal>
