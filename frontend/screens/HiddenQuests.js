@@ -7,7 +7,7 @@ import {NetworkContext} from "../contexts/Networking";
 import {ThemeContext} from "../contexts/ThemeContext";
 
 const HiddenQuests = ({navigation}) => {
-    const {getHiddenQuests, unhideQuest} = useContext(NetworkContext);
+    const {getHiddenQuests, unhideQuest, getFeaturedQuests} = useContext(NetworkContext);
     const {currentTheme} = useContext(ThemeContext);
     const isFocused = useIsFocused();
     const [quests, setQuests] = useState(null);
@@ -38,8 +38,12 @@ const HiddenQuests = ({navigation}) => {
     }, [isFocused, getHiddenQuests]);
 
     const handleUnhideQuest = async (quest) => {
-        await unhideQuest(quest.id);
-    }
+        const result = await unhideQuest(quest.id);
+        if (result?.hidden === false && result.quest_id === quest.id) {
+            setQuests((prevQuests) => prevQuests?.filter((item) => item.id !== quest.id) ?? null);
+            await getFeaturedQuests(true);
+        }
+    };
 
     return (
         <View style={[styles.container, {backgroundColor: currentTheme.background}]}>

@@ -1218,9 +1218,9 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
-    getFeaturedQuests = async () => {
+    getFeaturedQuests = async (forceRefresh = false) => {
         // Check if we already have quests with user data
-        if (this.state.allQuests.length > 0 && this.state.allQuests[0]?.hasOwnProperty('is_playlist')) {
+        if (!forceRefresh && this.state.allQuests.length > 0 && this.state.allQuests[0]?.hasOwnProperty('is_playlist')) {
             return this.state.allQuests;
         }
 
