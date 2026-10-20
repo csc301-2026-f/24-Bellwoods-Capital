@@ -13,8 +13,9 @@ import Icon from "react-native-vector-icons/MaterialCommunityIcons";
  *  - onToggle: (id) => void, called when a chip is pressed
  *  - theme:    the app's current theme object (ThemeContext.currentTheme)
  *  - testID:   optional prefix for test ids (chips get `${testID}-${id}`)
+ *  - singleSelect: optional, shows round radio-style chips (caller keeps at most one selected)
  */
-const FilterSection = ({title, options, selected, onToggle, theme, testID}) => {
+const FilterSection = ({title, options, selected, onToggle, theme, testID, singleSelect}) => {
     return (
         <View
             style={{
@@ -55,7 +56,7 @@ const FilterSection = ({title, options, selected, onToggle, theme, testID}) => {
                             key={option.id}
                             onPress={() => onToggle(option.id)}
                             testID={testID ? `${testID}-${option.id}` : undefined}
-                            accessibilityRole="checkbox"
+                            accessibilityRole={singleSelect ? "radio" : "checkbox"}
                             accessibilityState={{checked: isSelected}}
                             style={{
                                 flexDirection: "row",
@@ -66,17 +67,22 @@ const FilterSection = ({title, options, selected, onToggle, theme, testID}) => {
                                 borderRadius: 12,
                                 paddingVertical: 8,
                                 paddingHorizontal: 12,
+                                maxWidth: "100%",
                                 marginRight: 8,
                                 marginBottom: 8,
                             }}
                         >
                             <Icon
-                                name={isSelected ? "checkbox-marked" : "checkbox-blank-outline"}
+                                name={
+                                    singleSelect
+                                        ? (isSelected ? "radiobox-marked" : "radiobox-blank")
+                                        : (isSelected ? "checkbox-marked" : "checkbox-blank-outline")
+                                }
                                 size={20}
                                 color={isSelected ? theme.headerTitle : theme.inactiveTint}
                                 style={{marginRight: 8}}
                             />
-                            <Text style={{fontSize: 15, color: theme.text}}>
+                            <Text style={{fontSize: 15, color: theme.text, flexShrink: 1}}>
                                 {option.label}
                             </Text>
                         </TouchableOpacity>
