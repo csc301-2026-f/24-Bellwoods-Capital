@@ -8,6 +8,7 @@ import {
     unregisterNotificationTokenWithRetry,
     isTransientPushError,
 } from "./networkingHelpers/notifications";
+import {syncStreakReminderTimezone} from "./networkingHelpers/streakReminders";
 import * as Notifications from "expo-notifications";
 import url from "./networkingHelpers/BackendURL";
 
@@ -351,6 +352,7 @@ export class NetworkContextProvider extends React.Component {
                     // Push setup runs independently once React commits the login.
                     if (version === this.authVersion) {
                         void this.registerPushToken(token, login);
+                        void syncStreakReminderTimezone(token);
                     }
                 });
                 await this.setToken(token);
@@ -558,6 +560,7 @@ export class NetworkContextProvider extends React.Component {
                         // and do not revive registration if logout/unmount won the race.
                         if (version === this.authVersion) {
                             void this.registerPushToken(value, username);
+                            void syncStreakReminderTimezone(value);
                         }
                     });
                     if (version !== this.authVersion) return;
