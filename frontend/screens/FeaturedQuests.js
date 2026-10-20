@@ -27,6 +27,7 @@ export default class FeaturedQuests extends React.Component {
         selectedJourneys: new Set(),
         selectedTimes: new Set(),
         selectedDifficulties: new Set(),
+        selectedOthers: false,
     };
 
     componentDidMount = async () => {
@@ -39,6 +40,7 @@ export default class FeaturedQuests extends React.Component {
         this._unsubscribe && this._unsubscribe();
     }
 
+    // Toggle a journey checkbox.
     toggleJourneySelection = (journeyId) => {
         this.setState((prevState) => {
             const selected = new Set(prevState.selectedJourneys);
@@ -64,68 +66,111 @@ export default class FeaturedQuests extends React.Component {
         });
     };
 
-    //
-    renderJourneys = (theme) => {
-        return (
-            <ScrollView style={{width: "100%"}}>
-                {this.state.allJourneys.map((journey) => (
-                    <TouchableOpacity
-                        key={journey.id}
-                        onPress={() => this.toggleJourneySelection(journey.id)}
-                        style={{
-                            padding: 7,
-                            borderBottomColor: "#ddd",
-                            flexDirection: "row",
-                            alignItems: "center",
-                        }}
-                    >
-                        <View style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            flex: 1,
-                        }}>
-                            <Icon
-                                name={
-                                    this.state.selectedJourneys.has(journey.id)
-                                        ? "checkbox-marked"
-                                        : "checkbox-blank-outline"
-                                }
-                                size={24}
-                                color={theme.text}
-                                style={{marginRight: 8}}
-                            />
-                            <Text
-                                style={{
-                                    fontSize: 16,
-                                    flex: 1,
-                                    color: theme.text,
-                                }}
-                            >
-                                {journey.name}
-                            </Text>
-                        </View>
-                    </TouchableOpacity>
-                ))}
-            </ScrollView>
-        );
+
+    // Toggle the Others checkbox.
+    toggleOthersSelection = () => {
+        this.setState((prevState) => ({
+            selectedOthers: !prevState.selectedOthers,
+        }));
     };
+
+    // Render a checkbox for each journey.
+    renderJourneys = (theme) => (
+        <>
+            {this.state.allJourneys.map((journey) => (
+                <TouchableOpacity
+                    key={journey.id}
+                    onPress={() => this.toggleJourneySelection(journey.id)}
+                    style={{
+                        padding: 7,
+                        borderBottomColor: "#ddd",
+                        flexDirection: "row",
+                        alignItems: "center",
+                    }}
+                >
+                    <View style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        flex: 1,
+                    }}>
+                        <Icon
+                            name={
+                                this.state.selectedJourneys.has(journey.id)
+                                    ? "checkbox-marked"
+                                    : "checkbox-blank-outline"
+                            }
+                            size={24}
+                            color={theme.text}
+                            style={{marginRight: 8}}
+                        />
+                        <Text
+                            style={{
+                                fontSize: 16,
+                                flex: 1,
+                                color: theme.text,
+                            }}
+                        >
+                            {journey.name}
+                        </Text>
+                    </View>
+                </TouchableOpacity>
+            ))}
+        </>
+    );
+
+    // Render the Others checkbox.
+    renderOthers = (theme) => (
+        <TouchableOpacity
+            onPress={this.toggleOthersSelection}
+            style={{
+                padding: 7,
+                borderBottomColor: "#ddd",
+                flexDirection: "row",
+                alignItems: "center",
+            }}
+        >
+            <View style={{flexDirection: "row", alignItems: "center", flex: 1}}>
+                <Icon
+                    name={
+                        this.state.selectedOthers
+                            ? "checkbox-marked"
+                            : "checkbox-blank-outline"
+                    }
+                    size={24}
+                    color={theme.text}
+                    style={{marginRight: 8}}
+                />
+                <Text style={{fontSize: 16, flex: 1, color: theme.text}}>
+                    Others
+                </Text>
+            </View>
+        </TouchableOpacity>
+    );
 
     // after the 'Filter' button is pressed
     applyFilter = () => {
         this.setState(
             {
                 filterModalVisible: false,
-                searchQuery: '',
             },
             () => {
             }
         );
     };
 
+    // Clear all filter selections.
+    resetFilter = () => {
+        this.setState({
+            selectedJourneys: new Set(),
+            selectedOthers: false,
+            selectedTimes: new Set(),
+            selectedDifficulties: new Set(),
+        });
+    };
+
     handleSearch = (query) => {
         this.setState({
             searchQuery: query,
-            selectedJourneys: new Set(), // Clear the selected journeys upon initiating a new search
         });
     };
 
@@ -141,6 +186,7 @@ export default class FeaturedQuests extends React.Component {
             searchQuery,
             allJourneys,
             selectedJourneys,
+            selectedOthers,
             selectedTimes,
             selectedDifficulties,
         } = this.state;
@@ -153,7 +199,7 @@ export default class FeaturedQuests extends React.Component {
             );
         }
         // If there are selected journeys, filter quests by the selected journeys' quest IDs
-        if (selectedJourneys.size > 0) {
+        if (selectedJourneys.size > 0 || selectedOthers) {
             const selectedQuestIds = new Set();
             allJourneys.forEach((journey) => {
                 if (selectedJourneys.has(journey.id)) {
@@ -162,6 +208,22 @@ export default class FeaturedQuests extends React.Component {
                     });
                 }
             });
+
+            if (selectedOthers) {
+                // Collect quests linked to any predefined journey.
+                const allJourneyQuestIds = new Set();
+                allJourneys.forEach((journey) => {
+                    journey.quests.forEach((quest) => allJourneyQuestIds.add(quest.id));
+                });
+
+                // Include quests not linked to any predefined journey.
+                this.props.allQuests.forEach((quest) => {
+                    if (!allJourneyQuestIds.has(quest.id)) {
+                        selectedQuestIds.add(quest.id);
+                    }
+                });
+            }
+
             filteredQuests = filteredQuests.filter((quest) =>
                 selectedQuestIds.has(quest.id)
             );
@@ -198,10 +260,6 @@ export default class FeaturedQuests extends React.Component {
     render() {
         const filteredQuests = this.searchFilterQuests();
         const {filterModalVisible, allJourneys} = this.state;
-        const hasFilters =
-            this.state.selectedJourneys.size > 0 ||
-            this.state.selectedTimes.size > 0 ||
-            this.state.selectedDifficulties.size > 0;
 
         return (
             <ThemeContext.Consumer>
@@ -409,6 +467,13 @@ export default class FeaturedQuests extends React.Component {
                         },
                     });
 
+                    // Check whether any filter option is selected.
+                    const hasSelection =
+                        this.state.selectedJourneys.size > 0 ||
+                        this.state.selectedOthers ||
+                        this.state.selectedTimes.size > 0 ||
+                        this.state.selectedDifficulties.size > 0;
+
                     return (
                         <SafeAreaView style={styles.container}>
                             <View style={styles.searchContainer}>
@@ -421,6 +486,17 @@ export default class FeaturedQuests extends React.Component {
                                     selectTextOnFocus={true}
                                     selectionColor={theme.headerTitle}
                                 />
+
+                                {/* Show the clear button when the search has text. */}
+                                {this.state.searchQuery.length > 0 &&(
+                                    <TouchableOpacity
+                                        style={styles.filterButton}
+                                        onPress={() => this.handleSearch("")}
+                                        testID="clear-search"
+                                    >
+                                        <Icon name="close-circle" size={22} color={theme.text}/>
+                                    </TouchableOpacity>
+                                )}
                                 <TouchableOpacity
                                     style={styles.filterButton}
                                     onPress={() => this.setFilterModalVisible(true)}
@@ -441,7 +517,10 @@ export default class FeaturedQuests extends React.Component {
                                     <View style={styles.modalContent}>
                                         <Text style={styles.modalHeading}>Filter Quests</Text>
 
-                                        {this.renderJourneys(theme)}
+                                        <ScrollView style={{width: "100%"}}>
+                                            {this.renderJourneys(theme)}
+                                            {this.renderOthers(theme)}
+                                        </ScrollView>
 
                                         <View style={{width: "100%", flexShrink: 0}}>
                                             <FilterSection
@@ -462,21 +541,38 @@ export default class FeaturedQuests extends React.Component {
                                             />
                                         </View>
 
-                                        {/* Filter/Close button */}
-                                        <TouchableOpacity
-                                            style={styles.modalButton}
-                                            onPress={() => {
-                                                if (hasFilters) {
-                                                    this.applyFilter();
-                                                } else {
-                                                    this.setFilterModalVisible(!filterModalVisible);
-                                                }
-                                            }}
-                                        >
-                                            <Text style={styles.modalButtonText}>
-                                                {hasFilters ? "Filter" : "Close"}
-                                            </Text>
-                                        </TouchableOpacity>
+                                        {/* Filter and reset buttons. */}
+                                        <View style={{flexDirection: "row", alignItems: "center", gap: 30}}>
+                                            {/* Reset button. */}
+
+                                            {hasSelection && (
+                                                <TouchableOpacity 
+                                                    style={[styles.modalButton, {backgroundColor: theme.cardBackground}]}
+                                                    onPress={this.resetFilter}
+                                                >
+                                                    <Text style={[styles.modalButtonText, {color: theme.text}]}>
+                                                        Reset
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            )}
+                                                
+                                            {/* Filter/close button. */}
+                                            <TouchableOpacity
+                                                style={styles.modalButton}
+                                                onPress={() => {
+                                                    if (hasSelection) {
+                                                        this.applyFilter();
+                                                    } else {
+                                                        this.setFilterModalVisible(!filterModalVisible);
+                                                    }
+                                                }}
+                                            >
+                                                <Text style={styles.modalButtonText}>
+                                                    {hasSelection ? "Filter" : "Close"}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        </View>
+
                                     </View>
                                 </View>
                             </Modal>
