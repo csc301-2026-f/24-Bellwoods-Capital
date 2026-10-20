@@ -603,8 +603,7 @@ class PushSendingTests(TestCase):
     def test_buddy_request_keeps_existing_notification_body(self):
         from rest_framework.test import APIClient
 
-        self.other_user.expo_token = "ExpoPushToken[bob]"
-        self.other_user.save()
+        self.register("ExpoPushToken[bob]", user=self.other_user)
 
         response = APIClient().post(reverse("api-send-buddy-request"), {
             "from": self.user.username, "to": self.other_user.username,

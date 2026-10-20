@@ -29,7 +29,7 @@ import pytz
 
 # App-specific imports
 from journeys.serializers import *
-from notifications.expo import send_push_message
+from notifications.expo import send_push_to_user
 from questdata.models import *
 # from journeys.serializers import JourneySerializer
 from users.serializers import UserMetaSerializer
@@ -301,8 +301,7 @@ def send_buddy_request(request):
             else:
                 buddy_request = Buddy_Request(from_user=fu, to_user=tu)
                 buddy_request.save()
-                if tu.expo_token != "" and tu.expo_token is not None:
-                    send_push_message(tu.expo_token, "You got a buddy request from " + fu.username + "!")
+                send_push_to_user(tu, None, "You got a buddy request from " + fu.username + "!")
                 return Response({"response" : 'Buddy request sent!'})
         else:
             return Response({"response" : 'Same User'})
