@@ -1,5 +1,5 @@
 '''
-Streak reminder eligibility.
+Streak reminder eligibility and sending.
 
 A user is eligible for a streak reminder when:
     - they have streak reminders turned on and an active account
@@ -7,14 +7,17 @@ A user is eligible for a streak reminder when:
       timezone, so they haven't completed one today and will lose the streak if they don't
     - their preferred alert time (UserMeta.pref_alert_time) has passed today in their timezone
 
-Sending reminders, and making sure each user only gets one per day, is the scheduler's job.
+send_streak_reminders() sends each eligible user at most one reminder per day. It's run
+on a schedule by the send_streak_reminders management command.
 '''
 from datetime import timedelta
 
 import pytz
 from django.utils import timezone as dj_timezone
 
+from notifications.expo import send_push_to_user
 from users.models import UserMeta
+from .models import StreakReminder
 
 DEFAULT_TIMEZONE = 'America/Toronto'
 
@@ -70,3 +73,56 @@ def get_users_eligible_for_streak_reminder(now=None):
     ).select_related('user', 'user__streaks')
     return [meta.user for meta in candidates
             if is_eligible_for_streak_reminder(meta, meta.user.streaks, now)]
+
+
+def send_streak_reminder(user):
+    '''Sends a streak reminder to each of the user's active devices. True if Expo accepted any.'''
+    result = send_push_to_user(user,
+                               title="Don't lose your streak!",
+                               body=f"Your {user.streaks.streak}-day streak ends tonight. "
+                                    "Complete a quest today to keep it going!",
+                               data={"type": "streak_reminder"})
+    return result["accepted"] > 0
+
+
+def send_streak_reminders(now=None, dry_run=False):
+    '''
+    Sends a streak reminder to every eligible user who hasn't had one today, on each of their
+    active devices. Returns the users grouped by outcome: "sent", "already_reminded",
+    "no_tokens" and "failed". With dry_run, nothing is sent or saved, and "sent" holds the
+    users who would have been sent a reminder.
+    '''
+    now = now or dj_timezone.now()
+    results = {'sent': [], 'already_reminded': [], 'no_tokens': [], 'failed': []}
+
+    for user in get_users_eligible_for_streak_reminder(now):
+        today = now.astimezone(get_user_timezone(user.usermeta)).date()
+        if StreakReminder.objects.filter(user=user, date=today).exists():
+            results['already_reminded'].append(user)
+            continue
+
+        # Users without a registered device are checked again on the next run,
+        # in case they register one later today
+        if not user.expo_push_tokens.filter(active=True).exists():
+            results['no_tokens'].append(user)
+            continue
+
+        if dry_run:
+            results['sent'].append(user)
+            continue
+
+        # Claim today's reminder before sending, so overlapping runs can't both send one
+        reminder, created = StreakReminder.objects.get_or_create(user=user, date=today)
+        if not created:
+            results['already_reminded'].append(user)
+            continue
+
+        if send_streak_reminder(user):
+            results['sent'].append(user)
+        else:
+            # No device accepted it, so release the claim and let the next run try again.
+            # Resending can't duplicate a notification, since none went out
+            reminder.delete()
+            results['failed'].append(user)
+
+    return results

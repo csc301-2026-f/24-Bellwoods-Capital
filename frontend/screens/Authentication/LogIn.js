@@ -14,7 +14,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import CheckBox from 'expo-checkbox';
 import {LinearGradient} from 'expo-linear-gradient';
 import {_Button} from 'react-native-elements';
-import * as Notifications from 'expo-notifications';
 import ScreenWrapper from "../../components/ScreenWrapper";
 import {Button} from "react-native-paper";
 
@@ -51,8 +50,6 @@ export default class SignIn extends React.Component {
             AsyncStorage.setItem("option", "false");
         }
         await this.context.signIn(username, password);
-        const userToken = this.context.token;
-        await registerForPushNotificationsAsync(userToken);
     };
 
     displayEmptyFieldsAlert = () => {

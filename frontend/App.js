@@ -12,9 +12,6 @@ import {MD3DarkTheme, Provider as PaperProvider} from 'react-native-paper';
 import {DefaultTheme} from '@react-navigation/native';
 import {NetworkContext, NetworkContextProvider} from "./contexts/Networking";
 import {ThemeContext, ThemeProvider} from "./contexts/ThemeContext";
-import {
-    registerForPushNotificationsAsync
-} from "./contexts/networkingHelpers/notifications";
 import * as Notifications from 'expo-notifications';
 import {Platform} from "react-native";
 
@@ -23,6 +20,15 @@ import {TutorialOverlay} from "./components/TutorialOverlay";
 import {useTutorial} from "./hooks/useTutorial";
 import * as NavigationBar from 'expo-navigation-bar';
 import Color from "react-native-gifted-chat/src/Color";
+
+// SDK 52 foreground presentation behavior, shared by Android and iOS.
+Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+        shouldShowAlert: true,
+        shouldPlaySound: true,
+        shouldSetBadge: false,
+    }),
+});
 
 // Create a component that wraps the main content with tutorial
 const MainContentWithTutorial = () => {
@@ -52,41 +58,19 @@ const MainContentWithTutorial = () => {
 
 export default class App extends React.Component {
     navigationRef = React.createRef();
-    static contextType = NetworkContext;
 
     constructor(props) {
         super(props);
         this.state = {
             welcomeFinished: false,
-            expoPushToken: '',
             notification: {},
-            channels: [],
         };
 
         this.notificationListener = null;
         this.responseListener = null;
     }
 
-    async componentDidMount() {
-
-        try {
-            const token = await registerForPushNotificationsAsync(this.context.token);
-            if (token) {
-                this.setState({expoPushToken: token});
-                console.log("Expo Push Token:", token);
-            } else {
-                console.error("Failed to retrieve Expo Push Token.");
-            }
-        } catch (error) {
-            console.error("Error registering for push notifications:", error);
-        }
-
-        if (Platform.OS === 'android') {
-            const channels = await Notifications.getNotificationChannelsAsync();
-            this.setState({channels});
-            console.log("Android Notification channels:", channels);
-        }
-
+    componentDidMount() {
         this.notificationListener = Notifications.addNotificationReceivedListener(notification => {
             console.log("Notification received:", notification);
             this.setState({notification});
@@ -95,6 +79,7 @@ export default class App extends React.Component {
         this.responseListener = Notifications.addNotificationResponseReceivedListener(response => {
             console.log("Notification response received:", response);
         });
+
     }
 
     componentWillUnmount() {
@@ -110,9 +95,7 @@ export default class App extends React.Component {
     render() {
         const {
             welcomeFinished,
-            expoPushToken,
             notification,
-            channels
         } = this.state;
         console.log("Rendering");
 

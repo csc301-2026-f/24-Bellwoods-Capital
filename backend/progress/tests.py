@@ -12,10 +12,16 @@ import datetime
 from datetime import date, timedelta
 from unittest.mock import patch
 
+from django.db import IntegrityError, transaction
+
 import pytz
 
+from django.core.management import call_command
+from io import StringIO
+
+from notifications.models import PushToken
 from .reminders import (DEFAULT_TIMEZONE, get_user_timezone, get_users_eligible_for_streak_reminder,
-                        is_eligible_for_streak_reminder)
+                        is_eligible_for_streak_reminder, send_streak_reminders)
 
 # Create your tests here.
 
@@ -208,3 +214,115 @@ class StreakReminderEligibilityTestCase(TestCase):
                    return_value=datetime.datetime(2026, 10, 14, 14, 0, tzinfo=pytz.utc)):
             update_streaks(meta.user)
         self.assertFalse(self.is_eligible(meta))
+
+
+def expo_result(token, accepted=True):
+    return {"token": token, "accepted": accepted, "attempts": 1, "ticket_id": None,
+            "error": None if accepted else "ConnectionError"}
+
+
+# Mocks the single-device Expo call, so send_push_to_user's token handling still runs
+@patch('notifications.expo.send_push_message', side_effect=lambda token, **kwargs: expo_result(token))
+class StreakReminderSendingTestCase(TestCase):
+    """
+    Test Cases for sending streak reminders without duplicates
+    """
+    # 11:00 in Toronto (EDT, UTC-4)
+    NOW = datetime.datetime(2026, 10, 14, 15, 0, tzinfo=pytz.utc)
+    YESTERDAY = datetime.datetime(2026, 10, 13, 18, 0, tzinfo=pytz.utc)
+
+    def make_user(self, username, tokens=(), last_logged=YESTERDAY):
+        user = User.objects.create_user(username=username, email=f"{username}@test.com", password="password")
+        UserMeta.objects.create(user=user, firstname="first", lastname="last", age=20, sex="M",
+                                pref_alert_time=datetime.time(9, 0))
+        Streaks.objects.create(user=user, streak=3, longest_streak=3, last_logged=last_logged)
+        for token in tokens:
+            PushToken.objects.create(user=user, token=token)
+        return user
+
+    def sent_tokens(self, send):
+        return [c.args[0] for c in send.call_args_list]
+
+    def test_sends_to_each_active_token(self, send) -> None:
+        user = self.make_user("twodevices", tokens=["ExponentPushToken[a]", "ExponentPushToken[b]"])
+        PushToken.objects.create(user=user, token="ExponentPushToken[old]", active=False)
+        self.make_user("done", tokens=["ExponentPushToken[done]"],
+                       last_logged=datetime.datetime(2026, 10, 14, 13, 0, tzinfo=pytz.utc))
+
+        results = send_streak_reminders(now=self.NOW)
+
+        self.assertEqual(results['sent'], [user])
+        self.assertCountEqual(self.sent_tokens(send), ["ExponentPushToken[a]", "ExponentPushToken[b]"])
+        self.assertEqual(send.call_args.kwargs['title'], "Don't lose your streak!")
+        self.assertIn("3-day streak", send.call_args.kwargs['body'])
+        self.assertEqual(send.call_args.kwargs['data'], {"type": "streak_reminder"})
+        self.assertTrue(StreakReminder.objects.filter(user=user, date=datetime.date(2026, 10, 14)).exists())
+
+    def test_sends_only_once_per_day(self, send) -> None:
+        user = self.make_user("once", tokens=["ExponentPushToken[a]"])
+        send_streak_reminders(now=self.NOW)
+        results = send_streak_reminders(now=self.NOW + timedelta(minutes=15))
+
+        self.assertEqual(send.call_count, 1)
+        self.assertEqual(results['already_reminded'], [user])
+
+    def test_sends_again_the_next_day(self, send) -> None:
+        user = self.make_user("daily", tokens=["ExponentPushToken[a]"])
+        send_streak_reminders(now=self.NOW)
+        # They kept their streak that day, and it's at risk again the next day
+        Streaks.objects.filter(user=user).update(last_logged=self.NOW)
+        send_streak_reminders(now=self.NOW + timedelta(days=1))
+
+        self.assertEqual(send.call_count, 2)
+        self.assertEqual(StreakReminder.objects.filter(user=user).count(), 2)
+
+    def test_skips_users_without_active_tokens_until_they_register(self, send) -> None:
+        user = self.make_user("notokens")
+        results = send_streak_reminders(now=self.NOW)
+        self.assertEqual(results['no_tokens'], [user])
+        self.assertFalse(StreakReminder.objects.exists())
+
+        PushToken.objects.create(user=user, token="ExponentPushToken[new]")
+        results = send_streak_reminders(now=self.NOW + timedelta(minutes=15))
+        self.assertEqual(results['sent'], [user])
+
+    def test_retries_when_every_send_fails(self, send) -> None:
+        user = self.make_user("flaky", tokens=["ExponentPushToken[a]"])
+        send.side_effect = lambda token, **kwargs: expo_result(token, accepted=False)
+        results = send_streak_reminders(now=self.NOW)
+        self.assertEqual(results['failed'], [user])
+        self.assertFalse(StreakReminder.objects.exists())
+
+        send.side_effect = lambda token, **kwargs: expo_result(token)
+        results = send_streak_reminders(now=self.NOW + timedelta(minutes=15))
+        self.assertEqual(results['sent'], [user])
+
+    def test_counts_as_sent_when_one_device_succeeds(self, send) -> None:
+        user = self.make_user("partial", tokens=["ExponentPushToken[a]", "ExponentPushToken[b]"])
+        send.side_effect = [expo_result("ExponentPushToken[a]", accepted=False), expo_result("ExponentPushToken[b]")]
+        results = send_streak_reminders(now=self.NOW)
+        self.assertEqual(results['sent'], [user])
+        self.assertTrue(StreakReminder.objects.filter(user=user).exists())
+
+    def test_one_reminder_per_user_per_day_enforced_by_database(self, send) -> None:
+        user = self.make_user("unique")
+        StreakReminder.objects.create(user=user, date=datetime.date(2026, 10, 14))
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            StreakReminder.objects.create(user=user, date=datetime.date(2026, 10, 14))
+
+    def test_dry_run_sends_and_saves_nothing(self, send) -> None:
+        user = self.make_user("dryrun", tokens=["ExponentPushToken[a]"])
+        results = send_streak_reminders(now=self.NOW, dry_run=True)
+        self.assertEqual(results['sent'], [user])
+        send.assert_not_called()
+        self.assertFalse(StreakReminder.objects.exists())
+
+    def test_management_command(self, send) -> None:
+        self.make_user("command", tokens=["ExponentPushToken[a]"])
+        out = StringIO()
+        with patch('progress.reminders.dj_timezone.now', return_value=self.NOW):
+            call_command('send_streak_reminders', stdout=out)
+            call_command('send_streak_reminders', stdout=out)
+        self.assertEqual(send.call_count, 1)
+        self.assertIn("Sent streak reminders to 1 users", out.getvalue())
+        self.assertIn("Skipped 1 users (already reminded today)", out.getvalue())
