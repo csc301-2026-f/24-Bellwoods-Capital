@@ -69,6 +69,8 @@ describe("recently completed filter", () => {
         {quest_name: "Jar of Awesome", submit_time: new Date(hoursBefore(1)).toISOString()},
         {quest_name: "Organize a Dinner", submit_time: new Date(hoursBefore(2)).toISOString()},
         {quest_name: "Kindness: Through Giving", submit_time: new Date(hoursBefore(24 * 3)).toISOString()},
+        // Completed exactly 30 days before NOW, on the Past month cutoff.
+        {quest_name: "Meditate for 5 minutes", submit_time: new Date(hoursBefore(24 * 30)).toISOString()},
         {quest_name: "Ask Someone", submit_time: "not-a-date"},
         {quest_name: "", submit_time: new Date(hoursBefore(1)).toISOString()},
     ];
@@ -87,13 +89,15 @@ describe("recently completed filter", () => {
         expect(buildLastCompleted(null).size).toBe(0);
     });
 
-    it("matches the selected window and excludes quests that were never completed", () => {
+    it("matches the selected window, includes the 30-day cutoff, and excludes quests that were never completed", () => {
         const latest = buildLastCompleted(history);
 
         expect(matchesRecent({name: "Jar of Awesome"}, new Set(), latest, NOW)).toBe(true);
         expect(matchesRecent({name: "Jar of Awesome"}, new Set(["24h"]), latest, NOW)).toBe(true);
         expect(matchesRecent({name: "Kindness: Through Giving"}, new Set(["24h"]), latest, NOW)).toBe(false);
         expect(matchesRecent({name: "Kindness: Through Giving"}, new Set(["7d"]), latest, NOW)).toBe(true);
+        expect(matchesRecent({name: "Meditate for 5 minutes"}, new Set(["30d"]), latest, NOW)).toBe(true);
+        expect(matchesRecent({name: "Meditate for 5 minutes"}, new Set(["7d"]), latest, NOW)).toBe(false);
         expect(matchesRecent({name: "Make Your Bed"}, new Set(["30d"]), latest, NOW)).toBe(false);
         expect(matchesRecent({name: "Jar of Awesome"}, new Set(["24h", "7d"]), latest, NOW)).toBe(true);
     });

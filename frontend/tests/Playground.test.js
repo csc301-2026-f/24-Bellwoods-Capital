@@ -275,6 +275,13 @@ describe("<FeaturedQuests />", () => {
 
         await openFilter(screen);
 
+        expect(screen.getByRole("checkbox", {name: "Kindness", checked: true})).toBeTruthy();
+        expect(
+            screen.getByRole("checkbox", {
+                name: "Relationships and Social Interaction",
+                checked: false,
+            })
+        ).toBeTruthy();
         expect(screen.getByText("Reset")).toBeTruthy();
         expect(screen.getByText("Filter")).toBeTruthy();
         expect(screen.queryByText("Close")).toBeNull();

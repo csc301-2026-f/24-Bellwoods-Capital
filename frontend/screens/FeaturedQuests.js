@@ -101,6 +101,8 @@ export default class FeaturedQuests extends React.Component {
                 <TouchableOpacity
                     key={journey.id}
                     onPress={() => this.toggleJourneySelection(journey.id)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{checked: this.state.selectedJourneys.has(journey.id)}}
                     style={{
                         padding: 7,
                         borderBottomColor: "#ddd",
@@ -142,6 +144,8 @@ export default class FeaturedQuests extends React.Component {
     renderOthers = (theme) => (
         <TouchableOpacity
             onPress={this.toggleOthersSelection}
+            accessibilityRole="checkbox"
+            accessibilityState={{checked: this.state.selectedOthers}}
             style={{
                 padding: 7,
                 borderBottomColor: "#ddd",
