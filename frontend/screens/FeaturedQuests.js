@@ -24,6 +24,7 @@ export default class FeaturedQuests extends React.Component {
         allJourneys: this.props.allJourneys,
         selectedJourneys: new Set(),
         questToHide: null,
+        undoableHiddenQuest: null,
     };
 
     hideInProgress = false;
@@ -32,7 +33,10 @@ export default class FeaturedQuests extends React.Component {
         this._unsubscribe = this.props.navigation.addListener("focus", () => {
            this.setState({ allJourneys: this.context.journeys });
         });
-        this._unsubscribeBlur = this.props.navigation.addListener("blur", this.dismissHideConfirmation);
+        this._unsubscribeBlur = this.props.navigation.addListener("blur", () => {
+        this.dismissHideConfirmation();
+        this.dismissUndoPrompt();
+        });
     };
 
     componentWillUnmount() {
@@ -167,10 +171,28 @@ export default class FeaturedQuests extends React.Component {
         this.hideInProgress = true;
         this.dismissHideConfirmation();
         try {
-            await this.context.hideQuest(questToHide.id);
+            const result = await this.context.hideQuest(questToHide.id);
+            if (result) {
+                this.setState({undoableHiddenQuest:questToHide});
+            }
         } finally {
             this.hideInProgress = false;
         }
+    };
+
+    undoHideQuest = async (quest) => {
+        if (!quest) {
+            return;
+        }
+        this.setState({undoableHiddenQuest: null});
+        const result = await this.context.unhideQuest(quest.id);
+        if (result) {
+            await this.context.getFeaturedQuests(true);
+        }
+    };
+
+    dismissUndoPrompt = async () => {
+        this.setState({undoableHiddenQuest: null});
     };
 
     renderItem = ({item}) => {
@@ -194,7 +216,7 @@ export default class FeaturedQuests extends React.Component {
 
     render() {
         const filteredQuests = this.searchFilterQuests();
-        const {filterModalVisible, allJourneys, questToHide} = this.state;
+        const {filterModalVisible, allJourneys, questToHide, undoableHiddenQuest} = this.state;
 
         return (
             <ThemeContext.Consumer>
@@ -462,7 +484,7 @@ export default class FeaturedQuests extends React.Component {
                                 />
                             </View>
                             <Snackbar
-                                visible={this.props.snackbarVisible && !questToHide}
+                                visible={this.props.snackbarVisible && !questToHide && !undoableHiddenQuest}
                                 onDismiss={() => this.props.setSnackbarVisible(false)}
                                 action={{
                                     label: "Dismiss",
@@ -476,6 +498,19 @@ export default class FeaturedQuests extends React.Component {
                                 onDismiss={this.dismissHideConfirmation}
                                 onConfirm={this.confirmHideQuest}
                             />
+                            <Snackbar
+                                visible={undoableHiddenQuest!=null}
+                                duration={3000}
+                                onDismiss={this.dismissUndoPrompt}
+                                onIconPress={this.dismissUndoPrompt}
+                                iconAccessibilityLabel="Dismiss"
+                                action={{
+                                    label: "Undo",
+                                    onPress: () => this.undoHideQuest(undoableHiddenQuest),
+                                }}
+                            >
+                                Quest has been Hidden
+                            </Snackbar>
                         </SafeAreaView>
                     );
                 }}
