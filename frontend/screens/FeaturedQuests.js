@@ -12,6 +12,7 @@ import {Snackbar} from "react-native-paper";
 import {NetworkContext} from "../contexts/Networking";
 import {ThemeContext} from "../contexts/ThemeContext";
 import QuestCard from "../components/QuestCard";
+import HideQuestConfirmation from "../components/HideQuestConfirmation";
 import {Text, Modal, ScrollView} from "react-native";
 
 export default class FeaturedQuests extends React.Component {
@@ -470,19 +471,11 @@ export default class FeaturedQuests extends React.Component {
                             >
                                 {this.props.snackbarText}
                             </Snackbar>
-                            <Snackbar
+                            <HideQuestConfirmation
                                 visible={questToHide !== null}
-                                duration={Number.POSITIVE_INFINITY}
                                 onDismiss={this.dismissHideConfirmation}
-                                onIconPress={this.dismissHideConfirmation}
-                                iconAccessibilityLabel="Cancel hiding quest"
-                                action={{
-                                    label: "Confirm",
-                                    onPress: this.confirmHideQuest,
-                                }}
-                            >
-                                Are you sure you want to hide this quest?
-                            </Snackbar>
+                                onConfirm={this.confirmHideQuest}
+                            />
                         </SafeAreaView>
                     );
                 }}
