@@ -12,6 +12,7 @@ import {Snackbar} from "react-native-paper";
 import {NetworkContext} from "../contexts/Networking";
 import {ThemeContext} from "../contexts/ThemeContext";
 import QuestCard from "../components/QuestCard";
+import HideQuestConfirmation from "../components/HideQuestConfirmation";
 import {Text, Modal, ScrollView} from "react-native";
 
 export default class FeaturedQuests extends React.Component {
@@ -22,16 +23,21 @@ export default class FeaturedQuests extends React.Component {
         filterModalVisible: false,
         allJourneys: this.props.allJourneys,
         selectedJourneys: new Set(),
+        questToHide: null,
     };
+
+    hideInProgress = false;
 
     componentDidMount = async () => {
         this._unsubscribe = this.props.navigation.addListener("focus", () => {
            this.setState({ allJourneys: this.context.journeys });
         });
+        this._unsubscribeBlur = this.props.navigation.addListener("blur", this.dismissHideConfirmation);
     };
 
     componentWillUnmount() {
         this._unsubscribe && this._unsubscribe();
+        this._unsubscribeBlur && this._unsubscribeBlur();
     }
 
     toggleJourneySelection = (journeyId) => {
@@ -146,8 +152,25 @@ export default class FeaturedQuests extends React.Component {
         return filteredQuests;
     };
 
-    handleHideQuest = async (quest) => {
-        await this.context.hideQuest(quest.id);
+    handleHideQuest = (quest) => {
+        if (this.hideInProgress) return;
+        this.setState({questToHide: quest});
+    };
+
+    dismissHideConfirmation = () => {
+        this.setState({questToHide: null});
+    };
+
+    confirmHideQuest = async () => {
+        const {questToHide} = this.state;
+        if (!questToHide || this.hideInProgress) return;
+        this.hideInProgress = true;
+        this.dismissHideConfirmation();
+        try {
+            await this.context.hideQuest(questToHide.id);
+        } finally {
+            this.hideInProgress = false;
+        }
     };
 
     renderItem = ({item}) => {
@@ -171,7 +194,7 @@ export default class FeaturedQuests extends React.Component {
 
     render() {
         const filteredQuests = this.searchFilterQuests();
-        const {filterModalVisible, allJourneys} = this.state;
+        const {filterModalVisible, allJourneys, questToHide} = this.state;
 
         return (
             <ThemeContext.Consumer>
@@ -439,7 +462,7 @@ export default class FeaturedQuests extends React.Component {
                                 />
                             </View>
                             <Snackbar
-                                visible={this.props.snackbarVisible}
+                                visible={this.props.snackbarVisible && !questToHide}
                                 onDismiss={() => this.props.setSnackbarVisible(false)}
                                 action={{
                                     label: "Dismiss",
@@ -448,6 +471,11 @@ export default class FeaturedQuests extends React.Component {
                             >
                                 {this.props.snackbarText}
                             </Snackbar>
+                            <HideQuestConfirmation
+                                visible={questToHide !== null}
+                                onDismiss={this.dismissHideConfirmation}
+                                onConfirm={this.confirmHideQuest}
+                            />
                         </SafeAreaView>
                     );
                 }}
