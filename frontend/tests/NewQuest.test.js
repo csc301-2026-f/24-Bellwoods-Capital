@@ -44,7 +44,7 @@ describe('<CreateQuest />', () => {
         );
 
         // find quest name input field
-        const nameInput = testRenderer.root.findByProps({ testID: 'nameInput'});
+        const nameInput = testRenderer.root.findByProps({ placeholder: 'Quest Title'});
         expect(nameInput.props.value).toBe('');
 
         await act(async () => {

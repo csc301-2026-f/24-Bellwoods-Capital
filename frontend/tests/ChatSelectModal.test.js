@@ -18,13 +18,20 @@ jest.mock('expo-font', () => ({
 
 describe('<ChatSelectModal/>', () => {
     const mockGetChats = jest.fn();
+    // ChatSelectModal hides chats with only one member, so use a group chat
     mockGetChats.mockReturnValue(new Promise((resolve, reject) => {
         resolve([
-            {name: "testChat", members: [{username: "testUser"}]}
+            {chat_id: 1, name: "testChat", members: [
+                {username: "testUser"}, {username: "buddy1"}, {username: "buddy2"},
+            ]}
         ]);
     }));
+    const mockGetAllChatMetadata = jest.fn().mockResolvedValue({
+        1: {latest_message_time: -1, num_unread_messages: 0},
+    });
     const mockNetworkContext = {
         getChats: mockGetChats,
+        getAllChatMetadata: mockGetAllChatMetadata,
     };
 
     it('renders correctly', async () => {
