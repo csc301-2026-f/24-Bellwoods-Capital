@@ -16,7 +16,14 @@ import {
     greenAmoledTheme,
 } from '../themes/themes';
 
-export const ThemeContext = createContext();
+// Default value used only when a component renders outside ThemeProvider
+// (e.g. in unit tests). It matches ThemeProvider's initial state; the app
+// itself always wraps everything in ThemeProvider (see App.js).
+export const ThemeContext = createContext({
+    currentTheme: purpleLightTheme,
+    currentThemeName: 'purpleLightTheme',
+    changeTheme: () => {},
+});
 
 const THEME_MAP = {
     neutralLightTheme,
