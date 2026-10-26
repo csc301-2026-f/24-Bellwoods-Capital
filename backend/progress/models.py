@@ -134,6 +134,26 @@ class Streaks(models.Model):
     last_logged = models.DateTimeField(null=True)
 
 
+class StreakReminder(models.Model):
+    """A streak reminder sent to a user.
+
+    Instance Attributes:
+        - user: The user who was reminded
+        - date: The day the reminder was for, in the user's timezone
+        - sent_at: When the reminder was sent
+
+    There is at most one reminder per user per day, so the scheduler can't send duplicates.
+    """
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    date = models.DateField()
+    sent_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'date'], name='unique_streak_reminder_per_user_per_day')
+        ]
+
+
 class Quest_Score(models.Model):
     quest = models.ForeignKey(Quest, on_delete=models.CASCADE)
     score = models.FloatField(default=0)

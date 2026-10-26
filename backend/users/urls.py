@@ -13,6 +13,10 @@ urlpatterns = [
          name="api-user-get-notification-time"),
     path('set_notification_time/', set_preferred_notification_time,
          name="api-user-set-notification-time"),
+    path('get_streak_reminder_settings/', get_streak_reminder_settings,
+         name="api-user-get-streak-reminder-settings"),
+    path('set_streak_reminder_settings/', set_streak_reminder_settings,
+         name="api-user-set-streak-reminder-settings"),
     path('get_user_meta/', get_user_meta,
          name="api-user-set-notification-time"),
 

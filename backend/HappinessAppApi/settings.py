@@ -58,6 +58,7 @@ INSTALLED_APPS = [
     'surveydata',
     'achievements',
     'chatbot',
+    'notifications',
 ]
 
 MIDDLEWARE = [

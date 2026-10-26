@@ -80,6 +80,9 @@ class UserMeta(models.Model):
     bio = models.TextField(blank=True, null=True)
     pref_alert_time = models.TimeField(auto_now=False, auto_now_add=False,
                                        default=time(hour=9, minute=0, second=0))
+    # IANA timezone name (e.g. "America/Toronto") that pref_alert_time and streak days are measured in
+    timezone = models.CharField(max_length=64, default='America/Toronto')
+    streak_reminders_enabled = models.BooleanField(default=True)
     num_quests_completed = models.IntegerField(default=0)
     level = models.IntegerField(default=1)
     monthly_xp = models.IntegerField(default=0)
