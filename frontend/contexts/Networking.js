@@ -1407,9 +1407,9 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
-    getFeaturedQuests = async () => {
+    getFeaturedQuests = async (forceRefresh = false) => {
         // Check if we already have quests with user data
-        if (this.state.allQuests.length > 0 && this.state.allQuests[0]?.hasOwnProperty('is_playlist')) {
+        if (!forceRefresh && this.state.allQuests.length > 0 && this.state.allQuests[0]?.hasOwnProperty('is_playlist')) {
             return this.state.allQuests;
         }
 
@@ -1440,6 +1440,79 @@ export class NetworkContextProvider extends React.Component {
             return null;
         }
     };
+
+    getHiddenQuests = async () => {
+        const data = {
+            method: "GET",
+            headers: {
+                Authorization: "Token " + this.state.token,
+            },
+        };
+        try {
+            const response = await fetch(url + "/api/journeys/get-hidden-quests/", data);
+            if (!response.ok) {
+                throw new Error("Unable to load hidden quests. Please try again.");
+            }
+            const quests = await response.json();
+            if (!Array.isArray(quests)) {
+                throw new Error("Unable to load hidden quests. Please try again.");
+            }
+            return quests;
+        } catch (error) {
+            console.error("getHiddenQuests failed:", error);
+            this.displayNoConnectionAlert(error);
+            return null;
+        }
+    };
+
+    hideQuest = async(quest_id) => {
+            const data = {
+            method: "POST",
+            headers: {
+                Authorization: "Token " + this.state.token,
+            },
+        }
+        try {
+            const response = await fetch(url + `/api/journeys/hide-quest/${quest_id}/`, data);
+            if (!response.ok) {
+                throw new Error("Unable to hide quest:", response.status);
+                return null;
+            }
+            const result = await response.json();
+            if (result.hidden === true && result.quest_id === quest_id) {
+                this.setState((prevState) => ({
+                    allQuests: prevState.allQuests.filter((quest) => quest.id !== quest_id),
+                }));
+            }
+            return result;
+        } catch (error) {
+            console.error("HideQuest failed:", error);
+            this.displayNoConnectionAlert(error);
+            return null;
+        }
+    }
+
+    unhideQuest = async(quest_id) => {
+            const data = {
+            method: "POST",
+            headers: {
+                Authorization: "Token " + this.state.token,
+            },
+        }
+        try {
+            const response = await fetch(url + `/api/journeys/unhide-quest/${quest_id}/`, data);
+            if (!response.ok) {
+                throw new Error("Unable to unhide quest:", response.status);
+                return null;
+            }
+            return await response.json();
+        } catch (error) {
+            console.error("UnhideQuest failed:", error);
+            this.displayNoConnectionAlert(error);
+            return null;
+        }
+    }
+
 
     getAIGeneratedQuests = async () => {
         const data = {
@@ -3905,6 +3978,7 @@ export class NetworkContextProvider extends React.Component {
                     numberIsConnected: this.numberIsConnected,
                     // Cached data and methods to retrieve them
                     journeys: this.state.journeys,
+                    allQuests: this.state.allQuests,
                     userInfo: this.state.userInfo,
                     streak: this.state.streak,
                     interests: this.state.interests,
@@ -3961,6 +4035,9 @@ export class NetworkContextProvider extends React.Component {
                     completeAIGeneratedUserQuest: this.completeAIGeneratedUserQuest,
                     checkThirdJourney: this.checkThirdJourney,
                     getFeaturedQuests: this.getFeaturedQuests,
+                    getHiddenQuests: this.getHiddenQuests,
+                    hideQuest: this.hideQuest,
+                    unhideQuest: this.unhideQuest,
                     getUserQuests: this.getUserQuests,
                     getAIGeneratedQuests: this.getAIGeneratedQuests,
                     generateNewAIQuests: this.generateNewAIQuests, 

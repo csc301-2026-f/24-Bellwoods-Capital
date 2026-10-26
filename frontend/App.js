@@ -19,7 +19,6 @@ import {Platform} from "react-native";
 import {TutorialOverlay} from "./components/TutorialOverlay";
 import {useTutorial} from "./hooks/useTutorial";
 import * as NavigationBar from 'expo-navigation-bar';
-import Color from "react-native-gifted-chat/src/Color";
 
 // SDK 52 foreground presentation behavior, shared by Android and iOS.
 Notifications.setNotificationHandler({

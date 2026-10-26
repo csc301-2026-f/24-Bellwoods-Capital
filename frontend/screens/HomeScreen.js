@@ -15,6 +15,7 @@ import {useIsFocused} from "@react-navigation/native";
 import FeaturedQuests from "./FeaturedQuests";
 import FeaturedJourneys from "./FeaturedJourneys";
 import DailyQuests from "./DailyQuests";
+import HiddenQuests from "./HiddenQuests";
 import {ActiveJourneys} from "./ActiveJourneys";
 import {Text} from "react-native";
 import {NetworkContext} from "../contexts/Networking";
@@ -32,12 +33,11 @@ const HomeScreen = () => {
     const [isLoading, setIsLoading] = useState(true);
     const [snackbarVisible, setSnackbarVisible] = useState(false);
     const [snackbarText, setSnackbarText] = useState("");
-    const [allQuests, setAllQuests] = useState([]);
+    const allQuests = context.allQuests;
 
     const getAllQuests = async () => {
         if (!allQuests.length) {
-            const quests = await context.getFeaturedQuests();
-            setAllQuests(quests);
+            await context.getFeaturedQuests();
         }
     };
 
@@ -210,6 +210,10 @@ const HomeScreen = () => {
                         )}
                     />
                 )}
+                <Tab.Screen
+                    name="Hidden Quests"
+                    children={(props) => <HiddenQuests {...props} />}
+                />
             </Tab.Navigator>
         </BottomAreaContextProvider>
     );

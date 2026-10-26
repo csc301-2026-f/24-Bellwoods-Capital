@@ -32,7 +32,9 @@ const QuestCard = ({
         isDailyQuest = false,
         isSharedQuest = false,
         viewingOnly = false,
-        navigation, 
+        navigation,
+        onHide,
+        onUnhide, 
     }) => {
     const netContext = useContext(NetworkContext);
     const {currentTheme} = useContext(ThemeContext);
@@ -232,10 +234,16 @@ const QuestCard = ({
                                 />
                             </>
                         )}
-                        {!isSharedQuest && !viewingOnly && (
+                        {!isSharedQuest && (!viewingOnly || onUnhide) && (
                             <Ionicons name="share-social-outline" size={24}
                                       color={currentTheme.text}
+                                      style={{marginRight: 20}}
                                       onPress={() => setChatModalVisible(true)}/>
+                        )}
+                        {onHide && !viewingOnly && (
+                            <Ionicons name="eye-off-outline" size={24}
+                                      color={currentTheme.text}
+                                      onPress={() => onHide(item)}/>
                         )}
                     </View>
                     {!viewingOnly && (
@@ -251,7 +259,7 @@ const QuestCard = ({
                             Start Quest
                         </Button>
                     )}
-                    {viewingOnly && (
+                    {viewingOnly && !onUnhide &&(
                         <Button
                     style={{backgroundColor: currentTheme.headerTitle}}
                     labelStyle={{
@@ -261,6 +269,21 @@ const QuestCard = ({
                     onPress={() => handleJourneyTap(item, isntDoable)}
                 >
                     View Quest
+                    
+                    </Button>
+                     )}
+                     
+                    {onUnhide &&(
+                        <Button
+                    style={{backgroundColor: currentTheme.headerTitle}}
+                    labelStyle={{
+                        fontSize: 14,
+                        color: currentTheme.background,
+                    }}
+                    onPress={() => onUnhide(item)}
+                >
+                    Restore
+                    
                 </Button>
                         )}
                 </Card.Actions>
