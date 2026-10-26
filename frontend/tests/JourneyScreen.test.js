@@ -15,11 +15,13 @@ const mockNavigation = {
 const mock_unsubscribe = jest.fn();
 
 describe('<FeaturedJourneys />', () => {
-    const mockGetJourneys = jest.fn();
+    const mockGetFeaturedJourneys = jest.fn();
     const mockGetStreak = jest.fn();
     const mockNetworkContext = {
-        getJourneys: mockGetJourneys,
-        getStreak: mockGetStreak
+        getFeaturedJourneys: mockGetFeaturedJourneys,
+        getStreak: mockGetStreak,
+        journeys: [],
+        streak: {streak: 0},
     };
 
     it('renders correctly', () => {
