@@ -13,12 +13,13 @@
         {
           "defaultChannel": "default"
         }
-      ]
+      ],
+      "expo-font"
     ],
     "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff",
+      "image": "./assets/splash-thrive.png",
+      "resizeMode": "cover",
+      "backgroundColor": "#2F5D46",
       "plugins": [
         [
           "expo-image-picker",

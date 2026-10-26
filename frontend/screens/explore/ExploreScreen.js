@@ -1,0 +1,520 @@
+import React, {useCallback, useContext, useEffect, useMemo, useState} from "react";
+import {FlatList, Pressable, ScrollView, View} from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import {useFocusEffect} from "@react-navigation/native";
+import {NetworkContext} from "../../contexts/Networking";
+import {ChatSelectModal} from "../../components/ChatSelectModal";
+import {TIME_BUCKETS, matchesTime} from "../filters/timeFilter";
+import {DIFFICULTY_BUCKETS, matchesDifficulty} from "../filters/difficultyFilter";
+import {RECENT_OPTIONS, buildLastCompleted, matchesRecent} from "../filters/recentFilter";
+import {
+    Button, Card, Chip, Coins, Divider, EmptyState, Icon, IconWell, Illustration, Loading, ProgressBar, QuestRow,
+    Screen, SearchField, Segmented, Sheet, Tag, TitleRow, Toast, Txt, colors,
+} from "../../ui";
+import {categoryForJourney} from "../../theme/tokens";
+import {
+    categoryForQuest, difficultyLabel, journeyByQuestId, minutesLabel, questMeta, realText, shortJourneyName,
+} from "../../utils/questHelpers";
+
+const COOLDOWN_MS = 24 * 60 * 60 * 1000;
+const OTHER = "other";
+
+const toggleIn = (set, id) => {
+    const next = new Set(set);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+};
+
+/** Same rules as the merged filter: OR within a section, AND across sections. */
+export const filterQuests = (quests, journeys, {search, selectedJourneys, times, difficulties, recent, lastCompleted}) => {
+    let list = Array.isArray(quests) ? quests : [];
+    if (search) list = list.filter((q) => q.name.toLowerCase().includes(search.toLowerCase()));
+    if (selectedJourneys.size > 0) {
+        const ids = new Set();
+        const inAnyJourney = new Set();
+        journeys.forEach((j) => j.quests.forEach((q) => {
+            inAnyJourney.add(q.id);
+            if (selectedJourneys.has(j.id)) ids.add(q.id);
+        }));
+        if (selectedJourneys.has(OTHER)) list.forEach((q) => !inAnyJourney.has(q.id) && ids.add(q.id));
+        list = list.filter((q) => ids.has(q.id));
+    }
+    return list.filter((q) => matchesTime(q, times) && matchesDifficulty(q, difficulties)
+        && matchesRecent(q, recent, lastCompleted));
+};
+
+const SectionHead = ({title, note}) => (
+    <View style={{flexDirection: "row", alignItems: "center", marginBottom: 10}}>
+        <Txt variant="smallStrong" color={colors.ink2} style={{flex: 1}}>{title}</Txt>
+        <Txt variant="caption" color={colors.muted}>{note}</Txt>
+    </View>
+);
+
+const ExploreScreen = ({navigation, route}) => {
+    const context = useContext(NetworkContext);
+    const [tab, setTab] = useState(route.params?.tab ?? 0);
+    const [quests, setQuests] = useState(null);
+    const [lastCompleted, setLastCompleted] = useState(new Map());
+    const [search, setSearch] = useState("");
+    const [filterOpen, setFilterOpen] = useState(false);
+    const [selectedJourneys, setSelectedJourneys] = useState(new Set());
+    const [times, setTimes] = useState(new Set());
+    const [difficulties, setDifficulties] = useState(new Set());
+    const [recent, setRecent] = useState(new Set());
+    const [options, setOptions] = useState(null);
+    const [shareQuest, setShareQuest] = useState(null);
+    const [toast, setToast] = useState(null);
+    const [toastAction, setToastAction] = useState(null);
+    const [confirmHide, setConfirmHide] = useState(null);
+    const [hiddenCount, setHiddenCount] = useState(0);
+    const [active, setActive] = useState([]);
+    const [aiQuests, setAiQuests] = useState(null);
+    const [cooldownUntil, setCooldownUntil] = useState(0);
+    const [generating, setGenerating] = useState(false);
+
+    useEffect(() => {
+        if (route.params?.tab !== undefined) setTab(route.params.tab);
+    }, [route.params?.tab]);
+
+    useFocusEffect(useCallback(() => {
+        (async () => {
+            const [q, history, act] = await Promise.all([
+                context.getFeaturedQuests(),
+                context.fetchQuestHistory(),
+                context.getActiveJourneys(),
+                context.getCoins(),
+                context.journeys?.length ? null : context.getFeaturedJourneys(),
+            ]);
+            setQuests(q || []);
+            const hidden = await context.getHiddenQuests({quiet: true});
+            setHiddenCount(Array.isArray(hidden) ? hidden.length : 0);
+            if (history !== null && history !== undefined) setLastCompleted(buildLastCompleted(history));
+            if (Array.isArray(act)) {
+                const withProgress = await Promise.all(act.map(async (j) => {
+                    const p = await context.getJourneyProgress(j.id);
+                    const list = Array.isArray(p) && p.length ? p : j.quests || [];
+                    return {...j, done: list.filter((x) => x.completed).length, total: list.length};
+                }));
+                setActive(withProgress);
+            }
+        })();
+    }, [context.token]));
+
+    useEffect(() => {
+        if (tab !== 2 || aiQuests !== null) return;
+        (async () => {
+            const last = Number(await AsyncStorage.getItem("lastQuestGenerationTimestamp")) || 0;
+            setCooldownUntil(last + COOLDOWN_MS);
+            const data = await context.getAIGeneratedQuests();
+            setAiQuests(Array.isArray(data) ? data : []);
+        })();
+    }, [tab]);
+
+    const journeys = Array.isArray(context.journeys) ? context.journeys : [];
+    const journeyMap = useMemo(() => journeyByQuestId(journeys), [journeys]);
+    const filterState = {search, selectedJourneys, times, difficulties, recent, lastCompleted};
+    const results = useMemo(() => filterQuests(quests, journeys, filterState),
+        [quests, journeys, search, selectedJourneys, times, difficulties, recent, lastCompleted]);
+    const activeCount = selectedJourneys.size + times.size + difficulties.size + recent.size;
+    const sheetResults = filterQuests(quests, journeys, {...filterState, search: ""}).length;
+
+    const clearFilters = () => {
+        setSelectedJourneys(new Set());
+        setTimes(new Set());
+        setDifficulties(new Set());
+        setRecent(new Set());
+    };
+
+    const activeChips = [
+        ...[...selectedJourneys].map((id) => ({
+            key: `j${id}`, label: id === OTHER ? "Other quests" : shortJourneyName(journeys.find((j) => j.id === id)?.name),
+            remove: () => setSelectedJourneys(toggleIn(selectedJourneys, id)),
+        })),
+        ...[...times].map((id) => ({key: `t${id}`, label: TIME_BUCKETS.find((b) => b.id === id).label,
+            remove: () => setTimes(toggleIn(times, id))})),
+        ...[...difficulties].map((id) => ({key: `d${id}`, label: DIFFICULTY_BUCKETS.find((b) => b.id === id).label,
+            remove: () => setDifficulties(toggleIn(difficulties, id))})),
+        ...[...recent].map((id) => ({key: `r${id}`, label: RECENT_OPTIONS.find((b) => b.id === id).label,
+            remove: () => setRecent(new Set())})),
+    ];
+
+    const openQuest = (quest, journey = null) => navigation.navigate("Quest Details", {quest, journey});
+
+    const toggleFavourite = async (quest) => {
+        const fav = quest.is_playlist === true || quest.is_playlist === "True";
+        setOptions(null);
+        if (fav) {
+            await context.removeFromPlaylist(quest.id, false);
+            showToast("Removed from favourites");
+        } else {
+            await context.addToPlaylist(quest.id);
+            showToast("Saved to favourites");
+        }
+        quest.is_playlist = !fav;
+    };
+
+    const showToast = (text, action = null) => {
+        setToastAction(action);
+        setToast(text);
+    };
+
+    // Hiding only applies to the Quests list. The backend leaves hidden quests out of the featured list.
+    const hide = async () => {
+        const quest = confirmHide;
+        setConfirmHide(null);
+        const result = await context.hideQuest(quest.id);
+        if (!result) return;
+        setQuests((list) => (list || []).filter((q) => q.id !== quest.id));
+        setHiddenCount((n) => n + 1);
+        showToast("Quest hidden", {label: "Undo", onPress: async () => {
+            setToast(null);
+            const restored = await context.unhideQuest(quest.id);
+            if (restored) {
+                setQuests(await context.getFeaturedQuests(true) || []);
+                setHiddenCount((n) => Math.max(n - 1, 0));
+            }
+        }});
+    };
+
+    const generate = async () => {
+        if (generating || Date.now() < cooldownUntil) return;
+        setGenerating(true);
+        try {
+            const data = await context.generateNewAIQuests();
+            if (Array.isArray(data)) setAiQuests(data);
+            const now = Date.now();
+            await AsyncStorage.setItem("lastQuestGenerationTimestamp", String(now));
+            setCooldownUntil(now + COOLDOWN_MS);
+        } finally {
+            setGenerating(false);
+        }
+    };
+
+    const header = (
+        <View style={{paddingHorizontal: 24, paddingTop: 8}}>
+            <TitleRow title="Explore" right={(
+                <Pressable onPress={() => navigation.navigate("Shop")} accessibilityLabel="Unlock quests with coins">
+                    <Coins amount={context.coins}/>
+                </Pressable>
+            )}/>
+            <Segmented options={["Quests", "Journeys", "For you"]} value={tab} onChange={setTab}/>
+        </View>
+    );
+
+    // ---------- Quests ----------
+    const questsTab = quests === null ? <Loading/> : (
+        <FlatList
+            data={results}
+            keyExtractor={(q) => String(q.id)}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{paddingHorizontal: 24, paddingBottom: 24}}
+            ItemSeparatorComponent={Divider}
+            ListHeaderComponent={(
+                <View style={{gap: 12, paddingTop: 14, paddingBottom: 4}}>
+                    <View style={{flexDirection: "row", gap: 10}}>
+                        <SearchField value={search} onChangeText={setSearch} onClear={() => setSearch("")}
+                                     placeholder={`Search ${quests.length} quests`} active={!!search}/>
+                        <Pressable onPress={() => setFilterOpen(true)} accessibilityRole="button" testID="filter-button"
+                                   accessibilityLabel={activeCount ? `Filters, ${activeCount} on` : "Filter quests"}
+                                   style={{width: 48, height: 48, borderRadius: 14, alignItems: "center",
+                                       justifyContent: "center", borderWidth: activeCount ? 0 : 1,
+                                       borderColor: colors.lineStrong,
+                                       backgroundColor: activeCount ? colors.ink : "transparent"}}>
+                            <Icon name="sliders-horizontal" size={20} color={activeCount ? colors.onInk : colors.ink}/>
+                            {activeCount ? (
+                                <View style={{position: "absolute", top: -6, right: -6, minWidth: 20, height: 20,
+                                    borderRadius: 10, backgroundColor: colors.accent, alignItems: "center",
+                                    justifyContent: "center", paddingHorizontal: 6}}>
+                                    <Txt variant="micro" color={colors.onInk}>{activeCount}</Txt>
+                                </View>
+                            ) : null}
+                        </Pressable>
+                    </View>
+                    {activeChips.length ? (
+                        <View style={{flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center"}}>
+                            {activeChips.map((c) => (
+                                <Pressable key={c.key} onPress={c.remove} accessibilityLabel={`Remove ${c.label}`}
+                                           style={{height: 32, borderRadius: 10, paddingLeft: 12, paddingRight: 8,
+                                               flexDirection: "row", alignItems: "center", gap: 6,
+                                               backgroundColor: colors.sunken}}>
+                                    <Txt variant="small">{c.label}</Txt>
+                                    <Icon name="x" size={14} color={colors.ink2}/>
+                                </Pressable>
+                            ))}
+                            <Pressable onPress={clearFilters} hitSlop={8} style={{marginLeft: "auto"}}>
+                                <Txt variant="smallStrong" color={colors.ink2}>Clear all</Txt>
+                            </Pressable>
+                        </View>
+                    ) : (
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false}
+                                    contentContainerStyle={{gap: 8}} style={{marginHorizontal: -24}}
+                                    contentInset={{left: 24, right: 24}}>
+                            <View style={{width: 16}}/>
+                            <Chip small label="All" selected={selectedJourneys.size === 0}
+                                  onPress={() => setSelectedJourneys(new Set())}/>
+                            {journeys.map((j) => (
+                                <Chip key={j.id} small label={shortJourneyName(j.name)} dot={categoryForJourney(j.name)}
+                                      selected={selectedJourneys.has(j.id)}
+                                      onPress={() => setSelectedJourneys(new Set([j.id]))}/>
+                            ))}
+                            <View style={{width: 16}}/>
+                        </ScrollView>
+                    )}
+                    {search || activeCount ? (
+                        <Txt variant="captionStrong" color={colors.muted}>
+                            {results.length} {results.length === 1 ? "quest" : "quests"}
+                        </Txt>
+                    ) : null}
+                </View>
+            )}
+            renderItem={({item}) => (
+                <QuestRow
+                    title={item.name}
+                    meta={questMeta(item, journeyMap)}
+                    category={categoryForQuest(item, journeyMap)}
+                    onPress={() => openQuest(item)}
+                    onLongPress={() => setOptions(item)}
+                />
+            )}
+            ListFooterComponent={hiddenCount ? (
+                <Pressable onPress={() => navigation.navigate("Hidden Quests")} accessibilityRole="button"
+                           style={{flexDirection: "row", alignItems: "center", gap: 8, padding: 14, marginTop: 12,
+                               borderRadius: 14, backgroundColor: colors.sunken}}>
+                    <Icon name="eye-slash" size={16} color={colors.ink2}/>
+                    <Txt variant="small" color={colors.ink2} style={{flex: 1}}>
+                        {hiddenCount} hidden {hiddenCount === 1 ? "quest isn’t" : "quests aren’t"} shown
+                    </Txt>
+                    <Txt variant="smallStrong">View</Txt>
+                </Pressable>
+            ) : null}
+            ListEmptyComponent={(
+                <EmptyState icon="magnifying-glass" title="No quests match"
+                            body="Try a different search, or clear some filters."
+                            action={<Button inline small variant="secondary" title="Clear all" onPress={() => {
+                                setSearch("");
+                                clearFilters();
+                            }}/>}/>
+            )}
+        />
+    );
+
+    // ---------- Journeys ----------
+    const journeysTab = (
+        <ScrollView contentContainerStyle={{padding: 24, paddingTop: 14, gap: 14}}>
+            {active.map((j) => (
+                <Pressable key={j.id} onPress={() => navigation.navigate("Journey Details", {journey: j})}>
+                    <Card>
+                        <Illustration name={categoryForJourney(j.name)} height={110}/>
+                        <View style={{padding: 18, paddingTop: 14, gap: 8}}>
+                            <View style={{flexDirection: "row", alignItems: "center", gap: 8}}>
+                                <Txt variant="cardTitle" style={{flex: 1}}>{j.name}</Txt>
+                                <Tag label="In progress" tone="accent"/>
+                            </View>
+                            <Txt variant="caption" color={colors.ink2}>{j.done} of {j.total} quests done</Txt>
+                            <ProgressBar progress={j.total ? j.done / j.total : 0}/>
+                        </View>
+                    </Card>
+                </Pressable>
+            ))}
+            <Txt variant="bodyStrong" style={{marginTop: active.length ? 6 : 0}}>
+                {active.length ? "More journeys" : "Pick a journey"}
+            </Txt>
+            <View>
+                {journeys.filter((j) => !active.some((a) => a.id === j.id)).map((j, i) => (
+                    <View key={j.id}>
+                        {i > 0 ? <Divider/> : null}
+                        <Pressable onPress={() => navigation.navigate("Journey Details", {journey: j})}
+                                   style={({pressed}) => ({flexDirection: "row", alignItems: "center", gap: 14,
+                                       paddingVertical: 10, opacity: pressed ? 0.7 : 1})}>
+                            <Illustration name={categoryForJourney(j.name)} width={64} height={64} radius={16}/>
+                            <View style={{flex: 1, gap: 2}}>
+                                <Txt variant="bodyStrong">{j.name}</Txt>
+                                <Txt variant="caption" color={colors.ink2}>{j.quests.length} quests</Txt>
+                            </View>
+                            <Icon name="caret-right" size={20} color={colors.muted}/>
+                        </Pressable>
+                    </View>
+                ))}
+            </View>
+        </ScrollView>
+    );
+
+    // ---------- For you ----------
+    const coolingDown = Date.now() < cooldownUntil;
+    const forYouTab = aiQuests === null ? <Loading/> : (
+        <ScrollView contentContainerStyle={{padding: 24, paddingTop: 14, gap: 14}}>
+            <View style={{flexDirection: "row", gap: 12, padding: 16, borderRadius: 20,
+                backgroundColor: colors.accentTint}}>
+                <Icon name="sparkle" size={20} color={colors.accent} weight="fill"/>
+                <View style={{flex: 1, gap: 2}}>
+                    <Txt variant="bodyStrong">Picked for you</Txt>
+                    <Txt variant="small" color={colors.ink2}>
+                        Made from the quests you’ve finished and how they felt. New picks every 24 hours.
+                    </Txt>
+                </View>
+            </View>
+            {aiQuests.length === 0 ? (
+                <EmptyState icon="sparkle" title="No picks yet"
+                            body="Get two quests made for you, based on what you’ve done so far."/>
+            ) : aiQuests.map((q) => (
+                <Card key={q.id} padded style={{gap: 12}}>
+                    <View style={{flexDirection: "row", gap: 14}}>
+                        <Illustration name="optimism" width={72} height={72} radius={16}/>
+                        <View style={{flex: 1, gap: 4}}>
+                            <View style={{flexDirection: "row", gap: 6, flexWrap: "wrap"}}>
+                                {minutesLabel(q.estimated_time) ? <Tag label={minutesLabel(q.estimated_time)} icon="clock"/> : null}
+                                {difficultyLabel(q.difficulty) ? <Tag label={difficultyLabel(q.difficulty)}/> : null}
+                            </View>
+                            <Txt variant="bodyStrong">{q.name}</Txt>
+                            {realText(q.instructions) ? (
+                                <Txt variant="small" color={colors.ink2} numberOfLines={3}>{realText(q.instructions)}</Txt>
+                            ) : null}
+                        </View>
+                    </View>
+                    <Button small inline title="Start" onPress={() => openQuest(q)}/>
+                </Card>
+            ))}
+            <Button variant="ghost" small icon="arrows-clockwise" disabled={coolingDown} loading={generating}
+                    title={coolingDown ? "New picks tomorrow" : "Get new picks"} onPress={generate}/>
+        </ScrollView>
+    );
+
+    return (
+        <Screen tab padded={false} header={header} contentStyle={{paddingTop: 0}}>
+            {tab === 0 ? questsTab : tab === 1 ? journeysTab : forYouTab}
+
+            <Sheet visible={filterOpen} onClose={() => setFilterOpen(false)} gap={18}>
+                <View style={{flexDirection: "row", alignItems: "center"}}>
+                    <Txt variant="heading" style={{flex: 1}}>Filter quests</Txt>
+                    {activeCount ? (
+                        <Pressable onPress={clearFilters} hitSlop={10}>
+                            <Txt variant="smallStrong" color={colors.ink2}>Reset</Txt>
+                        </Pressable>
+                    ) : null}
+                </View>
+                <ScrollView style={{maxHeight: 460}} contentContainerStyle={{gap: 18}}>
+                    <View>
+                        <SectionHead title="Journey"
+                                     note={selectedJourneys.size ? `${selectedJourneys.size} selected` : "None"}/>
+                        <View style={{flexDirection: "row", flexWrap: "wrap", gap: 8}}>
+                            {journeys.map((j) => (
+                                <Chip key={j.id} small label={shortJourneyName(j.name)} dot={categoryForJourney(j.name)}
+                                      selected={selectedJourneys.has(j.id)}
+                                      onPress={() => setSelectedJourneys(toggleIn(selectedJourneys, j.id))}/>
+                            ))}
+                            <Chip small label="Other quests" selected={selectedJourneys.has(OTHER)}
+                                  onPress={() => setSelectedJourneys(toggleIn(selectedJourneys, OTHER))}/>
+                        </View>
+                    </View>
+                    <View>
+                        <SectionHead title="Time" note={times.size ? `${times.size} selected` : "None"}/>
+                        <View style={{flexDirection: "row", flexWrap: "wrap", gap: 8}}>
+                            {TIME_BUCKETS.map((b) => (
+                                <Chip key={b.id} small label={b.label.replace("-", "–")} selected={times.has(b.id)}
+                                      testID={`filter-time-${b.id}`} onPress={() => setTimes(toggleIn(times, b.id))}/>
+                            ))}
+                        </View>
+                    </View>
+                    <View>
+                        <SectionHead title="Difficulty"
+                                     note={difficulties.size ? `${difficulties.size} selected` : "None"}/>
+                        <View style={{flexDirection: "row", flexWrap: "wrap", gap: 8}}>
+                            {DIFFICULTY_BUCKETS.map((b) => (
+                                <Chip key={b.id} small label={b.label} selected={difficulties.has(b.id)}
+                                      testID={`filter-difficulty-${b.id}`}
+                                      onPress={() => setDifficulties(toggleIn(difficulties, b.id))}/>
+                            ))}
+                        </View>
+                    </View>
+                    <View>
+                        <SectionHead title="Recently completed" note="Choose one"/>
+                        <View style={{flexDirection: "row", flexWrap: "wrap", gap: 8}}>
+                            {RECENT_OPTIONS.map((b) => (
+                                <Chip key={b.id} small label={b.label} selected={recent.has(b.id)}
+                                      accessibilityRole="radio" testID={`filter-recent-${b.id}`}
+                                      onPress={() => setRecent(recent.has(b.id) ? new Set() : new Set([b.id]))}/>
+                            ))}
+                        </View>
+                    </View>
+                </ScrollView>
+                <Button title={`Show ${sheetResults} ${sheetResults === 1 ? "quest" : "quests"}`}
+                        onPress={() => setFilterOpen(false)}/>
+            </Sheet>
+
+            <Sheet visible={!!options} onClose={() => setOptions(null)} gap={6}>
+                {options ? (
+                    <>
+                        <View style={{flexDirection: "row", alignItems: "center", gap: 14, paddingBottom: 10}}>
+                            <Illustration name={categoryForQuest(options, journeyMap)} width={52} height={52} radius={14}/>
+                            <View style={{flex: 1}}>
+                                <Txt variant="cardTitle">{options.name}</Txt>
+                                <Txt variant="caption" color={colors.ink2}>{questMeta(options, journeyMap)}</Txt>
+                            </View>
+                        </View>
+                        <Divider/>
+                        {[
+                            {icon: "play", title: "Start quest", run: () => {
+                                const q = options;
+                                setOptions(null);
+                                openQuest(q);
+                            }},
+                            {icon: "paper-plane-tilt", title: "Share with a buddy", run: () => {
+                                setShareQuest(options);
+                                setOptions(null);
+                            }},
+                            {icon: "heart", title: options.is_playlist === true || options.is_playlist === "True"
+                                    ? "Remove from favourites" : "Save to favourites",
+                                run: () => toggleFavourite(options)},
+                            {icon: "eye-slash", title: "Hide this quest",
+                                subtitle: "It moves to Hidden quests. Restore it any time.", run: () => {
+                                    const q = options;
+                                    setOptions(null);
+                                    // Let the options sheet finish closing before the next sheet opens.
+                                    setTimeout(() => setConfirmHide(q), 350);
+                                }},
+                        ].map((a) => (
+                            <Pressable key={a.title} onPress={a.run}
+                                       style={({pressed}) => ({flexDirection: "row", alignItems: "center", gap: 14,
+                                           paddingVertical: 10, opacity: pressed ? 0.6 : 1})}>
+                                <IconWell icon={a.icon}/>
+                                <View style={{flex: 1}}>
+                                    <Txt variant="bodyStrong">{a.title}</Txt>
+                                    {a.subtitle ? <Txt variant="caption" color={colors.ink2}>{a.subtitle}</Txt> : null}
+                                </View>
+                            </Pressable>
+                        ))}
+                        <Button variant="secondary" title="Cancel" style={{marginTop: 8}} onPress={() => setOptions(null)}/>
+                    </>
+                ) : null}
+            </Sheet>
+
+            <ChatSelectModal
+                visible={!!shareQuest}
+                setVisible={(v) => !v && setShareQuest(null)}
+                title="Who would you like to share this quest with?"
+                onPressChatRoom={async (chat) => {
+                    const q = shareQuest;
+                    setShareQuest(null);
+                    if (q && await context.sendSharedQuestMessage(chat.chat_id, q.id)) showToast("Shared with your buddy");
+                }}
+            />
+            <Sheet visible={!!confirmHide} onClose={() => setConfirmHide(null)} gap={10}>
+                <Txt variant="heading">Move to Hidden?</Txt>
+                <Txt variant="small" color={colors.ink2}>
+                    It won’t appear in your quests. You can restore it any time from Hidden quests.
+                </Txt>
+                <View style={{height: 6}}/>
+                <Button title="Hide quest" onPress={hide} testID="confirm-hide-quest"/>
+                <Button title="Cancel" variant="ghost" onPress={() => setConfirmHide(null)}/>
+            </Sheet>
+            <Toast visible={!!toast} text={toast || ""} action={toastAction}
+                   onHide={() => {
+                       setToast(null);
+                       setToastAction(null);
+                   }}/>
+        </Screen>
+    );
+};
+
+export default ExploreScreen;

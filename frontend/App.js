@@ -1,24 +1,19 @@
 import "react-native-gesture-handler";
-import React from "react";
-import {NavigationContainer} from "@react-navigation/native";
-import WelcomeScreen from "./screens/WelcomeScreen";
-import SplashScreen from "./screens/Authentication/SplashScreen";
+import React, {useContext, useEffect} from "react";
+import {NavigationContainer, DefaultTheme} from "@react-navigation/native";
+import {StatusBar, Platform} from "react-native";
+import {Provider as PaperProvider} from "react-native-paper";
+import {SafeAreaProvider} from "react-native-safe-area-context";
+import {useFonts} from "expo-font";
+import {Fraunces_300Light, Fraunces_400Regular, Fraunces_400Regular_Italic} from "@expo-google-fonts/fraunces";
+import {Geist_400Regular, Geist_500Medium, Geist_600SemiBold} from "@expo-google-fonts/geist";
+import * as Notifications from "expo-notifications";
+import * as NavigationBar from "expo-navigation-bar";
 import LoginStackNavigator from "./navigation/LoginStackNavigator";
 import {MainStack} from "./navigation/MainStackNavigator";
-import {StatusBar, StyleSheet, Text, View, Bar} from 'react-native';
-import {LinearGradient} from 'expo-linear-gradient';
-import {Button} from 'react-native-elements';
-import {MD3DarkTheme, Provider as PaperProvider} from 'react-native-paper';
-import {DefaultTheme} from '@react-navigation/native';
 import {NetworkContext, NetworkContextProvider} from "./contexts/Networking";
 import {ThemeContext, ThemeProvider} from "./contexts/ThemeContext";
-import * as Notifications from 'expo-notifications';
-import {Platform} from "react-native";
-
-// Import the new tutorial components
-import {TutorialOverlay} from "./components/TutorialOverlay";
-import {useTutorial} from "./hooks/useTutorial";
-import * as NavigationBar from 'expo-navigation-bar';
+import {Splash} from "./screens/onboarding/AuthScreens";
 
 // SDK 52 foreground presentation behavior, shared by Android and iOS.
 Notifications.setNotificationHandler({
@@ -29,33 +24,32 @@ Notifications.setNotificationHandler({
     }),
 });
 
-// Create a component that wraps the main content with tutorial
-const MainContentWithTutorial = () => {
-    const {showTutorial, completeTutorial} = useTutorial();
-
-    return (
-        <>
-            <NetworkContext.Consumer>
-                {(context) => {
-                    return context.isLoading ? (
-                        <SplashScreen/>
-                    ) : context.isAuthenticated ? (
-                        <MainStack/>
-                    ) : (
-                        <LoginStackNavigator/>
-                    );
-                }}
-            </NetworkContext.Consumer>
-
-            <TutorialOverlay
-                visible={showTutorial}
-                onComplete={completeTutorial}
-            />
-        </>
-    );
+// Shows the splash while the saved session is checked.
+const Boot = () => {
+    const context = useContext(NetworkContext);
+    useEffect(() => {
+        context.loadToken();
+    }, []);
+    return <Splash/>;
 };
 
-export default class App extends React.Component {
+// Splash while the saved session loads, then the signed-in app or the welcome flow.
+// The redesign replaces the old tutorial overlay with the "How it works" onboarding screen.
+const MainContent = () => (
+    <NetworkContext.Consumer>
+        {(context) => {
+            return context.isLoading ? (
+                <Boot/>
+            ) : context.isAuthenticated ? (
+                <MainStack/>
+            ) : (
+                <LoginStackNavigator/>
+            );
+        }}
+    </NetworkContext.Consumer>
+);
+
+class AppContent extends React.Component {
     navigationRef = React.createRef();
 
     constructor(props) {
@@ -77,6 +71,10 @@ export default class App extends React.Component {
 
         this.responseListener = Notifications.addNotificationResponseReceivedListener(response => {
             console.log("Notification response received:", response);
+            // Streak reminders open Today, where today's quest is.
+            if (response?.notification?.request?.content?.data?.type === "streak_reminder") {
+                this.navigationRef.current?.navigate("Tabs", {screen: "TodayTab", params: {screen: "Today"}});
+            }
         });
 
     }
@@ -99,6 +97,7 @@ export default class App extends React.Component {
         console.log("Rendering");
 
         return (
+            <SafeAreaProvider>
             <PaperProvider>
                 <ThemeProvider>
                     <NetworkContextProvider>
@@ -127,7 +126,7 @@ export default class App extends React.Component {
                                             backgroundColor={themeContext.currentTheme.background}
                                             translucent={false}
                                         />
-                                        <MainContentWithTutorial/>
+                                        <MainContent/>
                                     </NavigationContainer>
                                 );
                             }}
@@ -135,6 +134,18 @@ export default class App extends React.Component {
                     </NetworkContextProvider>
                 </ThemeProvider>
             </PaperProvider>
+            </SafeAreaProvider>
         );
     }
+}
+
+export default function App() {
+    const [fontsLoaded] = useFonts({
+        Fraunces_300Light, Fraunces_400Regular, Fraunces_400Regular_Italic,
+        Geist_400Regular, Geist_500Medium, Geist_600SemiBold,
+    });
+    if (!fontsLoaded) {
+        return null;
+    }
+    return <AppContent/>;
 }

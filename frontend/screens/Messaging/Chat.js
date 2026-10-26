@@ -442,7 +442,7 @@ const createStyles = (theme) => StyleSheet.create({
 
     button: {
         fontSize: 14,
-        color: "#f194ff",
+        color: "#C98B99",
         fontFamily: "Comfortaa",
         letterSpacing: -0.015,
         width: "90%",

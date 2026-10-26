@@ -134,7 +134,7 @@ const NewChat = () => {
 
   return (
     <LinearGradient
-      colors={["#c1cdf5", "#f7e4ed", "#c1cdf5", "#F9E5E8"]}
+      colors={["#F5F1E8", "#F5F1E8"]}
       style={styles.linearGradient}
     >
 
@@ -152,7 +152,7 @@ const NewChat = () => {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={_onRefresh}
-              tintColor={"#6700ee"}
+              tintColor={"#2F5D46"}
             />
           }
         >
@@ -220,7 +220,7 @@ export const _Friend = ({ name, navigateToChat }) => {
     >
       <View style={styles.friend}>
         <View style={styles.avatar}>
-          <Ionicons name="people" color="#561d70" size={25} />
+          <Ionicons name="people" color="#1E2420" size={25} />
         </View>
         <View style={styles.textBox}>
           <Text style={styles.name}>
@@ -256,7 +256,7 @@ const styles = StyleSheet.create({
   },
   name: {
     fontSize: 16,
-    color: "#561d70",
+    color: "#1E2420",
     fontWeight: "bold",
   },
   avatar: {
@@ -303,7 +303,7 @@ const styles = StyleSheet.create({
     width: 50,
     height: 50,
     borderRadius: 25,
-    backgroundColor: "#561d70",
+    backgroundColor: "#1E2420",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -316,7 +316,7 @@ const styles = StyleSheet.create({
     left: 0,
   },
   createGroupButton: {
-    backgroundColor: "#561d70",
+    backgroundColor: "#1E2420",
     flex: 1,
     flexDirection: "row",
     paddingVertical: 12,
@@ -342,7 +342,7 @@ const styles = StyleSheet.create({
   },
   noChatsText: {
     fontSize: 15,
-    color: "#561d70",
+    color: "#1E2420",
   },
 });
 
