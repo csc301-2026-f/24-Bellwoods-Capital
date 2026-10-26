@@ -16,8 +16,17 @@ describe('BuddyRequest', () => {
         // Returns buddy usernames
         mockFetchBuddyRequest.mockReturnValue(["buddy1", "buddy2"]);
 
+        // Returns the profile for each buddy username
+        let mockFetchUserByUsername = jest.fn((username) => Promise.resolve({
+            username: username,
+            firstname: username,
+            lastname: "Test",
+            profile_picture: null,
+        }));
+
         let mockNetworkContext = {
-            fetchBuddyRequest: mockFetchBuddyRequest
+            fetchBuddyRequest: mockFetchBuddyRequest,
+            fetchUserByUsername: mockFetchUserByUsername,
         };
 
         let {findByTestId} = render(

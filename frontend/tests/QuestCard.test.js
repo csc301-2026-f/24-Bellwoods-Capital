@@ -7,6 +7,7 @@ import { Provider as PaperProvider } from 'react-native-paper';
 
 jest.mock("@expo/vector-icons", () => ({
   MaterialIcons: "MaterialIcons",
+  Ionicons: "Ionicons",
 }));
 
 // Example test data
@@ -16,6 +17,8 @@ const itemData = {
   instructions: "This is a test quest",
   category: "Test",
   points: 100,
+  estimated_time: 15,
+  difficulty: "Easy",
 }
 
 describe("<QuestCard />", () => {
@@ -45,7 +48,8 @@ describe("<QuestCard />", () => {
   );
 
     expect(getByText(itemData.name)).toBeTruthy();
-    expect(getByText(/Estimated Time:/)).toBeTruthy();
+    // Estimated time is shown next to a clock icon as "<n> min"
+    expect(getByText(`${itemData.estimated_time} min`)).toBeTruthy();
     expect(getByText(itemData.instructions)).toBeTruthy();
   });
 
