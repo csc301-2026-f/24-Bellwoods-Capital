@@ -13,11 +13,11 @@ import {NetworkContext} from "../contexts/Networking";
 import {ThemeContext} from "../contexts/ThemeContext";
 import QuestCard from "../components/QuestCard";
 import HideQuestConfirmation from "../components/HideQuestConfirmation";
-import FilterSection from "../components/FilterSection";
+import FilterSection, {FilterSectionHeader} from "../components/FilterSection";
 import {TIME_BUCKETS, matchesTime} from "./filters/timeFilter";
 import {DIFFICULTY_BUCKETS, matchesDifficulty} from "./filters/difficultyFilter";
 import {RECENT_OPTIONS, buildLastCompleted, matchesRecent} from "./filters/recentFilter";
-import {Text, Modal, ScrollView} from "react-native";
+import {Text, Modal, ScrollView, Dimensions} from "react-native";
 
 export default class FeaturedQuests extends React.Component {
     static contextType = NetworkContext;
@@ -338,6 +338,9 @@ export default class FeaturedQuests extends React.Component {
     render() {
         const filteredQuests = this.searchFilterQuests();
         const {filterModalVisible, allJourneys, questToHide, undoableHiddenQuest} = this.state;
+        // Size caps for the filter popup: about two rows of chips per section at default text size.
+        const windowHeight = Dimensions.get("window").height;
+        const sectionMaxHeight = windowHeight * 0.1;
 
         return (
             <ThemeContext.Consumer>
@@ -596,7 +599,28 @@ export default class FeaturedQuests extends React.Component {
                                     <View style={styles.modalContent}>
                                         <Text style={styles.modalHeading}>Filter Quests</Text>
 
-                                        <ScrollView style={{width: "100%"}}>
+                                        {/* Journeys heading, styled like the other sections; Others counts as one selection. */}
+                                        <View style={{width: "100%"}}>
+                                            <FilterSectionHeader
+                                                title="Journeys"
+                                                count={this.state.selectedJourneys.size + (this.state.selectedOthers ? 1 : 0)}
+                                                theme={theme}
+                                            />
+                                        </View>
+
+                                        {/* Each section scrolls on its own, so nothing is cut off on short screens
+                                            or with large text. Journeys can shrink, but never below its minimum. */}
+                                        <ScrollView
+                                            style={{
+                                                width: "100%",
+                                                flexGrow: 0,
+                                                flexShrink: 1,
+                                                maxHeight: windowHeight * 0.3,
+                                                minHeight: windowHeight * 0.12,
+                                            }}
+                                            nestedScrollEnabled
+                                            testID="filter-journeys-scroll"
+                                        >
                                             {this.renderJourneys(theme)}
                                             {this.renderOthers(theme)}
                                         </ScrollView>
@@ -609,6 +633,7 @@ export default class FeaturedQuests extends React.Component {
                                                 onToggle={(id) => this.toggleSelection("selectedTimes", id)}
                                                 theme={theme}
                                                 testID="filter-time"
+                                                maxHeight={sectionMaxHeight}
                                             />
                                             <FilterSection
                                                 title="Difficulty"
@@ -617,6 +642,7 @@ export default class FeaturedQuests extends React.Component {
                                                 onToggle={(id) => this.toggleSelection("selectedDifficulties", id)}
                                                 theme={theme}
                                                 testID="filter-difficulty"
+                                                maxHeight={sectionMaxHeight}
                                             />
                                             <FilterSection
                                                 title="Recently completed"
@@ -626,6 +652,7 @@ export default class FeaturedQuests extends React.Component {
                                                 theme={theme}
                                                 testID="filter-recent"
                                                 singleSelect
+                                                maxHeight={sectionMaxHeight}
                                             />
                                         </View>
 
