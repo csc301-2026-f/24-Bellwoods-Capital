@@ -1,6 +1,35 @@
 import React from "react";
-import {View, Text, TouchableOpacity} from "react-native";
+import {View, Text, TouchableOpacity, ScrollView} from "react-native";
 import Icon from "react-native-vector-icons/MaterialCommunityIcons";
+
+/**
+ * The heading row of a filter section: the title in capitals and an "N selected" counter.
+ * Exported so sections not built with FilterSection (e.g. Journeys) can match the style.
+ */
+export const FilterSectionHeader = ({title, count, theme}) => (
+    <View
+        style={{
+            flexDirection: "row",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginBottom: 10,
+        }}
+    >
+        <Text
+            style={{
+                fontSize: 13,
+                fontWeight: "bold",
+                letterSpacing: 1,
+                color: theme.headerTitle,
+            }}
+        >
+            {title.toUpperCase()}
+        </Text>
+        <Text style={{fontSize: 13, color: theme.inactiveTint}}>
+            {count} selected
+        </Text>
+    </View>
+);
 
 /**
  * One section of the "Filter Quests" popup: a title, an "N selected" counter,
@@ -14,8 +43,9 @@ import Icon from "react-native-vector-icons/MaterialCommunityIcons";
  *  - theme:    the app's current theme object (ThemeContext.currentTheme)
  *  - testID:   optional prefix for test ids (chips get `${testID}-${id}`)
  *  - singleSelect: optional, shows round radio-style chips (caller keeps at most one selected)
+ *  - maxHeight: optional, caps the chip area; extra chips scroll inside this section
  */
-const FilterSection = ({title, options, selected, onToggle, theme, testID, singleSelect}) => {
+const FilterSection = ({title, options, selected, onToggle, theme, testID, singleSelect, maxHeight}) => {
     return (
         <View
             style={{
@@ -25,30 +55,14 @@ const FilterSection = ({title, options, selected, onToggle, theme, testID, singl
                 borderTopColor: theme.tabBarBorder,
             }}
         >
-            <View
-                style={{
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    marginBottom: 10,
-                }}
-            >
-                <Text
-                    style={{
-                        fontSize: 13,
-                        fontWeight: "bold",
-                        letterSpacing: 1,
-                        color: theme.headerTitle,
-                    }}
-                >
-                    {title.toUpperCase()}
-                </Text>
-                <Text style={{fontSize: 13, color: theme.inactiveTint}}>
-                    {selected.size} selected
-                </Text>
-            </View>
+            <FilterSectionHeader title={title} count={selected.size} theme={theme} />
 
-            <View style={{flexDirection: "row", flexWrap: "wrap"}}>
+            <ScrollView
+                style={{maxHeight}}
+                contentContainerStyle={{flexDirection: "row", flexWrap: "wrap"}}
+                nestedScrollEnabled
+                testID={testID ? `${testID}-scroll` : undefined}
+            >
                 {options.map((option) => {
                     const isSelected = selected.has(option.id);
                     return (
@@ -88,7 +102,7 @@ const FilterSection = ({title, options, selected, onToggle, theme, testID, singl
                         </TouchableOpacity>
                     );
                 })}
-            </View>
+            </ScrollView>
         </View>
     );
 };

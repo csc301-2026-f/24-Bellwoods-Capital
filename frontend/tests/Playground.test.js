@@ -306,7 +306,7 @@ describe("<FeaturedQuests />", () => {
         const screen = renderScreen();
         await openFilter(screen);
 
-        expect(screen.getAllByText("0 selected")).toHaveLength(3);
+        expect(screen.getAllByText("0 selected")).toHaveLength(4);
         fireEvent.press(screen.getByTestId("filter-time-under5"));
         expect(screen.getByText("1 selected")).toBeTruthy();
         fireEvent.press(screen.getByText("Filter"));
