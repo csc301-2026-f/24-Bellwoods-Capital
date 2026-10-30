@@ -40,7 +40,7 @@
 
 ---
 
-## Hiding Sub-team
+## Hiding 
 
 ### Fred
 
@@ -71,7 +71,7 @@
 
 ---
 
-## Filtering Sub-team
+## Filtering 
 
 ### Saithan
 
