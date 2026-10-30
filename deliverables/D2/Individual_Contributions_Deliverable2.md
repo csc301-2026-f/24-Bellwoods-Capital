@@ -97,4 +97,10 @@
 
 ### Hayato
 
-<!-- TODO: Hayato's contributions not yet added -->
+- **Role:** Code review, testing, and quality assurance for the Quests tab's filtering features.
+- **Contributions:**
+  - **Filtering Tests (PR #40):** Added tests for the filtering implementations to verify expected behavior and improve reliability. Incorporated feedback from teammates to strengthen test coverage.
+  - **Code Reviews (PRs #14):** Reviewed the Time and Difficulty filters, examining filtering logic, edge cases, and input validation. Identified potential issues with invalid estimated time values and suggested improvements.
+  - **Code Reviews (PRs #16):** Reviewed the Recently Completed filter, checking how quest completion history was processed and whether the filter integrated correctly with the existing filtering functionality. Examined edge cases involving completion timestamps and filter reset behavior.
+  - **Team Collaboration:** Collaborated with teammates during the code review process, provided feedback on implementations, and helped identify potential issues before merging.
+  - **AI Tool Usage:** Used ChatGPT to assist with understanding the codebase, analyzing pull requests, identifying potential bugs, and developing testing and review strategies. Reviewed the suggestions before applying them to the project.
