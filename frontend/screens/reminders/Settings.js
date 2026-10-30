@@ -131,19 +131,8 @@ export default class Settings extends React.Component {
                 return;
             }
         }
-        var NotificationID = await scheduleNotificationAsync({
-            identifier: 'reminder',
-            content: {
-                title: "Reminder",
-                body: 'Complete your daily quest!',
-            },
-            trigger: {
-                hour: this.state.notificationTime.hour(),
-                minute: this.state.notificationTime.minute(),
-                repeats: true
-            },
-        })
-        console.log("Notification scheduled");
+        // Every trigger needs a type. expo-notifications shows a trigger without one immediately
+        let NotificationID = null;
         if (notifType === "daily") {
             NotificationID = await scheduleNotificationAsync({
                 identifier: 'daily',
@@ -245,16 +234,15 @@ export default class Settings extends React.Component {
     handleDatePicked = date => {
         this.hideDateTimePicker();
 
+        // Reschedule once the new time is in state. Scheduling with the same identifier
+        // replaces the existing daily reminder
         this.setState({
             notificationTime: moment(date),
-        });
-
-        if (this.state.enableNotification) {
-            if (this.state.identifier == null) {
-                this.cancelNotification()
+        }, () => {
+            if (this.state.dailyNotification) {
+                this.scheduleNotification("daily")
             }
-            this.scheduleNotification()
-        }
+        });
     };
 
     saveData = async () => {
