@@ -13,7 +13,8 @@
         {
           "defaultChannel": "default"
         }
-      ]
+      ],
+      "@react-native-google-signin/google-signin"
     ],
     "splash": {
       "image": "./assets/splash.png",
@@ -55,7 +56,8 @@
     "extra": {
       "eas": {
         "projectId": "d961525d-9aac-469d-81df-dfec0ab9a153"
-      }
+      },
+      "googleWebClientId": "346983328244-7cu975k0dg7oc0ib8vs26t4oprpv3tkj.apps.googleusercontent.com"
     }
   }
 }
