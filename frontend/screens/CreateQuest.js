@@ -1,4 +1,4 @@
-import React, { useContext, useState } from "react";
+import React, { useCallback, useContext, useState } from "react";
 import { NetworkContext } from "../contexts/Networking";
 import {
     ScrollView,
@@ -16,6 +16,7 @@ import * as ImagePicker from "expo-image-picker";
 import DropDownPicker from "react-native-dropdown-picker";
 import {Ionicons, MaterialIcons} from "@expo/vector-icons";
 import { ThemeContext } from "../contexts/ThemeContext";
+import QuestCreationSuccess from "../components/QuestCreationSuccess";
 
 export default function CreateQuest() {
     const networkContext = useContext(NetworkContext);
@@ -39,6 +40,8 @@ export default function CreateQuest() {
     const [openAccessibleBy, setOpenAccessibleBy] = useState(false);
     const [accessibleBy, setAccessibleBy] = useState(3);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [createdQuestName, setCreatedQuestName] = useState(null);
+    const finishSuccessAnimation = useCallback(() => navigator.goBack(), [navigator]);
 
     const accessibility = [
         { label: "Everyone", value: 1 },
@@ -81,14 +84,14 @@ export default function CreateQuest() {
                 accessibleBy,
                 true
             );
-            if (newQuestResponse.length === 0) {
+            if (!newQuestResponse || (Array.isArray(newQuestResponse) && newQuestResponse.length === 0)) {
                 setIsSubmitting(false);
                 return;
             }
-            navigator.goBack();
+            setCreatedQuestName(questName);
         } catch (error) {
             setIsSubmitting(false);
-            throw error;
+            Alert.alert("Quest creation failed", "Please try again.");
         }
     };
 
@@ -106,6 +109,7 @@ export default function CreateQuest() {
     const styles = createStyles(currentTheme);
 
     return (
+        <>
         <ScrollView contentContainerStyle={styles.scrollContainer}>
             <View>
                 <Text style={styles.inputLabel}>Quest Image</Text>
@@ -251,6 +255,10 @@ export default function CreateQuest() {
                 </View>
             </View>
         </ScrollView>
+        {createdQuestName !== null && (
+            <QuestCreationSuccess questName={createdQuestName} onFinish={finishSuccessAnimation} />
+        )}
+        </>
     );
 }
 
