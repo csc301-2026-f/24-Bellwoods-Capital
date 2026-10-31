@@ -1,7 +1,8 @@
-import React, {useState} from "react";
+import React, {useContext, useState} from "react";
 import {TouchableOpacity, Text, ActivityIndicator, Alert, StyleSheet, View} from "react-native";
 import Constants from "expo-constants";
 import Icon from "react-native-vector-icons/MaterialCommunityIcons";
+import {NetworkContext} from "../contexts/Networking";
 
 /*
  * "Continue with Google" button.
@@ -17,8 +18,10 @@ import Icon from "react-native-vector-icons/MaterialCommunityIcons";
  *    with their username and password.
  *
  * Props:
- *  - onIdToken: async (idToken) => void, called with Google's ID token after a
- *    successful sign-in. If omitted, the token is only logged (for testing).
+ *  - showDivider: optional, shows an "or" divider above the button (hidden with it).
+ *  - onIdToken: optional async (idToken) => void, called with Google's ID token
+ *    after a successful sign-in. If omitted, the button logs the user in with
+ *    NetworkContext.googleSignIn (the backend's /api/auth/social-login/).
  */
 
 const webClientId = Constants.expoConfig?.extra?.googleWebClientId;
@@ -50,8 +53,9 @@ if (__DEV__) {
 
 export const isGoogleSignInAvailable = () => GoogleSignin !== null;
 
-const GoogleSignInButton = ({onIdToken, style}) => {
+const GoogleSignInButton = ({onIdToken, style, showDivider}) => {
     const [loading, setLoading] = useState(false);
+    const network = useContext(NetworkContext);
 
     if (!GoogleSignin) {
         return null;
@@ -62,6 +66,9 @@ const GoogleSignInButton = ({onIdToken, style}) => {
         setLoading(true);
         try {
             await GoogleSignin.hasPlayServices({showPlayServicesUpdateDialog: true});
+            // Forget the account picked last time, so Google always shows the account
+            // chooser (lets people switch accounts, e.g. after signing out of Thrive).
+            await GoogleSignin.signOut().catch(() => {});
             if (__DEV__) console.log("[GoogleSignInButton] opening Google sign-in");
             const response = await GoogleSignin.signIn();
 
@@ -76,11 +83,15 @@ const GoogleSignInButton = ({onIdToken, style}) => {
                 throw new Error("Google did not return an ID token.");
             }
 
+            if (__DEV__) console.log("[GoogleSignInButton] Google sign-in succeeded for", response.data.user?.email);
             if (onIdToken) {
                 await onIdToken(idToken);
-            } else {
-                console.log("Google sign-in succeeded. Email:", response.data.user?.email,
-                    "| ID token length:", idToken.length);
+            } else if (network?.googleSignIn) {
+                const loggedIn = await network.googleSignIn(idToken);
+                if (!loggedIn) {
+                    // Don't keep Google's account choice if our backend refused it.
+                    await GoogleSignin.signOut().catch(() => {});
+                }
             }
         } catch (error) {
             if (error?.code === statusCodes.SIGN_IN_CANCELLED) {
@@ -100,6 +111,13 @@ const GoogleSignInButton = ({onIdToken, style}) => {
 
     return (
         <View style={[styles.container, style]}>
+            {showDivider && (
+                <View style={styles.dividerRow}>
+                    <View style={styles.dividerLine} />
+                    <Text style={styles.dividerText}>or</Text>
+                    <View style={styles.dividerLine} />
+                </View>
+            )}
             <TouchableOpacity
                 style={styles.button}
                 onPress={handlePress}
@@ -139,6 +157,22 @@ const styles = StyleSheet.create({
     },
     icon: {
         marginRight: 10,
+    },
+    dividerRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        width: 300,
+        marginBottom: 16,
+    },
+    dividerLine: {
+        flex: 1,
+        height: 1,
+        backgroundColor: "#dadce0",
+    },
+    dividerText: {
+        marginHorizontal: 12,
+        fontSize: 14,
+        color: "#80868b",
     },
     text: {
         fontSize: 16,
