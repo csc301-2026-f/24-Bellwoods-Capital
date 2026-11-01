@@ -91,11 +91,11 @@ A mobile app that gives users one short daily “quest” or multiple “quests�
 - **What it does:**   
   - Lets users narrow the Quests tab by **Time**, **Difficulty** and **Recently completed** (past 24 hours / 7 days / month), alongside the existing **Journey** filter. 
 - **How to try it:** 
-* Log in using *testuser1* (username) & *testpass123* (password) and open **Home → Quests**.   
-* Tap the **filter icon** next to the search bar.  
-* Select **one option at a time**, tap **Close**, and check the results against the table below.  
-* Combine filters to narrow results: **Under 5 min \+ Hard** shows only **Short Hard**.  
-* Tap **Reset** to clear every filter.
+  - Log in using *testuser1* (username) & *testpass123* (password) and open **Home → Quests**.   
+  - Tap the **filter icon** next to the search bar.  
+  - Select **one option at a time**, tap **Close**, and check the results against the table below.  
+  - Combine filters to narrow results: **Under 5 min \+ Hard** shows only **Short Hard**.  
+  - Tap **Reset** to clear every filter.
 ---
  
 ## Team and Workflow
