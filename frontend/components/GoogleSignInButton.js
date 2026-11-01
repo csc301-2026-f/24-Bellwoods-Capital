@@ -24,42 +24,55 @@ import {NetworkContext} from "../contexts/Networking";
  *    NetworkContext.googleSignIn (the backend's /api/auth/social-login/).
  */
 
-const webClientId = Constants.expoConfig?.extra?.googleWebClientId;
-const isExpoGo = Constants.executionEnvironment === "storeClient";
+// Loaded once, on first use. null means Google sign-in is unavailable here.
+let cachedGoogle;
 
-let GoogleSignin = null;
-let statusCodes = {};
-if (!isExpoGo && webClientId) {
-    try {
-        const googleSignInModule = require("@react-native-google-signin/google-signin");
-        GoogleSignin = googleSignInModule.GoogleSignin;
-        statusCodes = googleSignInModule.statusCodes || {};
-        GoogleSignin.configure({webClientId});
-    } catch (error) {
-        // Native module missing (e.g. a build without it): hide the button.
-        console.log("Google sign-in unavailable:", error?.message);
-        GoogleSignin = null;
+function getGoogle() {
+    if (cachedGoogle !== undefined) return cachedGoogle;
+
+    const webClientId = Constants.expoConfig?.extra?.googleWebClientId;
+    const isExpoGo = Constants.executionEnvironment === "storeClient";
+    cachedGoogle = null;
+
+    if (!isExpoGo && webClientId) {
+        try {
+            const googleSignInModule = require("@react-native-google-signin/google-signin");
+            const GoogleSignin = googleSignInModule.GoogleSignin;
+            GoogleSignin.configure({webClientId});
+            cachedGoogle = {GoogleSignin, statusCodes: googleSignInModule.statusCodes || {}};
+        } catch (error) {
+            // Native module missing (e.g. a build without it): hide the button.
+            console.log("Google sign-in unavailable:", error?.message);
+        }
     }
+
+    if (__DEV__) {
+        // Explains in the Metro terminal why the button is (or is not) shown.
+        const reason = isExpoGo ? "running in Expo Go"
+            : !webClientId ? "no googleWebClientId in app.json extra"
+            : !cachedGoogle ? "native Google sign-in module not available in this build"
+            : "ready";
+        console.log("[GoogleSignInButton]", reason);
+    }
+    return cachedGoogle;
 }
 
-if (__DEV__) {
-    // Explains in the Metro terminal why the button is (or is not) shown.
-    const reason = isExpoGo ? "running in Expo Go"
-        : !webClientId ? "no googleWebClientId in app.json extra"
-        : !GoogleSignin ? "native Google sign-in module not available in this build"
-        : "ready";
-    console.log("[GoogleSignInButton]", reason);
-}
+export const isGoogleSignInAvailable = () => getGoogle() !== null;
 
-export const isGoogleSignInAvailable = () => GoogleSignin !== null;
+// Lets tests re-run the availability check with different mocks.
+export const resetGoogleSignInForTests = () => {
+    cachedGoogle = undefined;
+};
 
 const GoogleSignInButton = ({onIdToken, style, showDivider}) => {
     const [loading, setLoading] = useState(false);
     const network = useContext(NetworkContext);
 
-    if (!GoogleSignin) {
+    const google = getGoogle();
+    if (!google) {
         return null;
     }
+    const {GoogleSignin, statusCodes} = google;
 
     const handlePress = async () => {
         if (loading) return;

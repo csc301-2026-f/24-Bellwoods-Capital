@@ -82,6 +82,45 @@ class GoogleSocialLoginTests(TestCase):
         self.assertFalse(user.has_usable_password())
 
     @mock.patch("users.google_auth.verify_google_id_token")
+    def test_signing_in_again_returns_the_same_account(self, verify):
+        verify.return_value = google_claims()
+
+        first = self.post({"provider": "google", "id_token": "good-token"})
+        second = self.post({"provider": "google", "id_token": "good-token"})
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(first.data["username"], second.data["username"])
+        self.assertEqual(first.data["token"], second.data["token"])
+        self.assertTrue(first.data["created"])
+        self.assertFalse(second.data["created"])
+        self.assertEqual(User.objects.filter(email__iexact="new.person@gmail.com").count(), 1)
+
+    @mock.patch("users.google_auth.verify_google_id_token")
+    def test_existing_user_keeps_their_profile_details(self, verify):
+        user = User.objects.create_user(username="keeper", email="keeper@gmail.com", password="pw12345!")
+        UserMeta.objects.create(user=user, firstname="Kept", lastname="Name", age=25, sex="F")
+        verify.return_value = google_claims(email="keeper@gmail.com", given_name="Other", family_name="Person")
+
+        response = self.post({"provider": "google", "id_token": "good-token"})
+
+        self.assertEqual(response.status_code, 200)
+        meta = UserMeta.objects.get(user=user)
+        self.assertEqual((meta.firstname, meta.lastname, meta.age, meta.sex), ("Kept", "Name", 25, "F"))
+
+    @mock.patch("users.google_auth.verify_google_id_token")
+    def test_password_login_still_works_after_google_linking(self, verify):
+        user = User.objects.create_user(username="both", email="both@gmail.com", password="pw12345!")
+        UserMeta.objects.create(user=user, firstname="B", lastname="O", age=22, sex="M")
+        verify.return_value = google_claims(email="both@gmail.com")
+
+        self.post({"provider": "google", "id_token": "good-token"})
+        response = self.client.post("/api/auth/login/", {"username": "both", "password": "pw12345!"}, format="json")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("token", response.data)
+
+    @mock.patch("users.google_auth.verify_google_id_token")
     def test_username_is_made_unique(self, verify):
         User.objects.create_user(username="new.person", email="other@example.com", password="pw")
         User.objects.create_user(username="newperson", email="other2@example.com", password="pw")
