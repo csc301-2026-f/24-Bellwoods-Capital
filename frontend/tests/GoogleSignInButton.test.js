@@ -1,5 +1,5 @@
 import React from 'react';
-import {Alert} from 'react-native';
+import {Alert, Platform} from 'react-native';
 import {render, fireEvent, act} from '@testing-library/react-native';
 import {NetworkContext} from '../contexts/Networking';
 import GoogleSignInButton, {
@@ -8,7 +8,7 @@ import GoogleSignInButton, {
 } from '../components/GoogleSignInButton';
 
 // Each test sets these, then the button re-checks availability.
-const mockConfig = {clientId: 'test-client-id', environment: 'bare'};
+const mockConfig = {clientId: 'test-client-id', iosClientId: 'test-ios-client-id', environment: 'bare'};
 const mockGoogle = {missing: false, module: null};
 
 jest.mock('expo-constants', () => {
@@ -16,7 +16,10 @@ jest.mock('expo-constants', () => {
     const constants = new Proxy(actual.default || {}, {
         get(target, prop) {
             if (prop === 'expoConfig') {
-                return {extra: mockConfig.clientId ? {googleWebClientId: mockConfig.clientId} : {}};
+                const extra = {};
+                if (mockConfig.clientId) extra.googleWebClientId = mockConfig.clientId;
+                if (mockConfig.iosClientId) extra.googleIosClientId = mockConfig.iosClientId;
+                return {extra};
             }
             if (prop === 'executionEnvironment') return mockConfig.environment;
             return target[prop];
@@ -62,8 +65,9 @@ const success = {
     data: {idToken: 'google-id-token', user: {email: 'person@gmail.com'}},
 };
 
-function setup({clientId = 'test-client-id', environment = 'bare', google = makeGoogle(success)} = {}) {
+function setup({clientId = 'test-client-id', iosClientId = 'test-ios-client-id', environment = 'bare', google = makeGoogle(success)} = {}) {
     mockConfig.clientId = clientId;
+    mockConfig.iosClientId = iosClientId;
     mockConfig.environment = environment;
     mockGoogle.missing = google === 'missing';
     mockGoogle.module = google === 'missing' ? null : google;
@@ -113,6 +117,19 @@ describe('<GoogleSignInButton />', () => {
             expect(google.GoogleSignin.configure).not.toHaveBeenCalled();
         });
 
+        it('on iOS when no iOS client ID is configured, without calling configure()', () => {
+            const originalOS = Platform.OS;
+            Platform.OS = 'ios';
+            try {
+                const google = setup({iosClientId: ''});
+                const screen = renderButton();
+                expect(screen.queryByTestId('google-sign-in-button')).toBeNull();
+                expect(google.GoogleSignin.configure).not.toHaveBeenCalled();
+            } finally {
+                Platform.OS = originalOS;
+            }
+        });
+
         it('when no web client ID is configured', () => {
             setup({clientId: ''});
             const screen = renderButton();
@@ -126,7 +143,10 @@ describe('<GoogleSignInButton />', () => {
         expect(screen.getByText('Continue with Google')).toBeTruthy();
         expect(screen.getByText('or')).toBeTruthy();
         expect(isGoogleSignInAvailable()).toBe(true);
-        expect(google.GoogleSignin.configure).toHaveBeenCalledWith({webClientId: 'test-client-id'});
+        const expected = Platform.OS === 'ios'
+            ? {webClientId: 'test-client-id', iosClientId: 'test-ios-client-id'}
+            : {webClientId: 'test-client-id'};
+        expect(google.GoogleSignin.configure).toHaveBeenCalledWith(expected);
     });
 
     it('logs in through the backend with the Google ID token', async () => {

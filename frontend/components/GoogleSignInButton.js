@@ -1,5 +1,5 @@
 import React, {useContext, useState} from "react";
-import {TouchableOpacity, Text, ActivityIndicator, Alert, StyleSheet, View} from "react-native";
+import {TouchableOpacity, Text, ActivityIndicator, Alert, StyleSheet, View, Platform} from "react-native";
 import Constants from "expo-constants";
 import Icon from "react-native-vector-icons/MaterialCommunityIcons";
 import {NetworkContext} from "../contexts/Networking";
@@ -31,14 +31,17 @@ function getGoogle() {
     if (cachedGoogle !== undefined) return cachedGoogle;
 
     const webClientId = Constants.expoConfig?.extra?.googleWebClientId;
+    // iOS also needs its own client ID; without it the native module throws.
+    const iosClientId = Constants.expoConfig?.extra?.googleIosClientId;
+    const missingIosClientId = Platform.OS === "ios" && !iosClientId;
     const isExpoGo = Constants.executionEnvironment === "storeClient";
     cachedGoogle = null;
 
-    if (!isExpoGo && webClientId) {
+    if (!isExpoGo && webClientId && !missingIosClientId) {
         try {
             const googleSignInModule = require("@react-native-google-signin/google-signin");
             const GoogleSignin = googleSignInModule.GoogleSignin;
-            GoogleSignin.configure({webClientId});
+            GoogleSignin.configure(Platform.OS === "ios" ? {webClientId, iosClientId} : {webClientId});
             cachedGoogle = {GoogleSignin, statusCodes: googleSignInModule.statusCodes || {}};
         } catch (error) {
             // Native module missing (e.g. a build without it): hide the button.
@@ -50,6 +53,7 @@ function getGoogle() {
         // Explains in the Metro terminal why the button is (or is not) shown.
         const reason = isExpoGo ? "running in Expo Go"
             : !webClientId ? "no googleWebClientId in app.json extra"
+            : missingIosClientId ? "no googleIosClientId in app.json extra"
             : !cachedGoogle ? "native Google sign-in module not available in this build"
             : "ready";
         console.log("[GoogleSignInButton]", reason);
