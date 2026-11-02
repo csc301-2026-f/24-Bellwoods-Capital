@@ -1,6 +1,7 @@
 import React, {useContext, useEffect, useRef, useState} from 'react';
 import {AccessibilityInfo, Animated, Easing, StyleSheet} from 'react-native';
 import {ThemeContext} from '../../contexts/ThemeContext';
+import {isReduceMotionOn} from './reduceMotion';
 
 // Total on-screen time is about 2.3 seconds.
 export const WELCOME_BACK_HOLD_MS = 1900;
@@ -10,6 +11,7 @@ const isLightTheme = (theme) => theme?.statusBar === 'dark-content';
 
 /**
  * A waving 👋 that bounces in with "Welcome Back!" underneath, then fades out.
+ * With the phone's Reduce Motion setting on, the hand and text simply fade in.
  *
  * Mount it on the authenticated side of the app so it plays once each time the
  * user enters the app, both after logging in and when a saved session is
@@ -43,6 +45,19 @@ export default function WelcomeBack({ready = true, skip = false, onFinish}) {
 
         AccessibilityInfo.announceForAccessibility?.('Welcome back!');
 
+        const fadeIn = (value, delay = 0) => Animated.timing(value, {
+            toValue: 1,
+            duration: 300,
+            delay,
+            useNativeDriver: true,
+        });
+        // Reduce Motion: the hand and text just fade in, with no bounce or wave.
+        const calm = isReduceMotionOn();
+        if (calm) {
+            handScale.setValue(1);
+            textOffset.setValue(0);
+        }
+
         const wave = (toValue) => Animated.timing(handRotate, {
             toValue,
             duration: 140,
@@ -50,7 +65,10 @@ export default function WelcomeBack({ready = true, skip = false, onFinish}) {
             useNativeDriver: true,
         });
 
-        const animation = Animated.parallel([
+        const animation = calm ? Animated.parallel([
+            fadeIn(overlayOpacity),
+            fadeIn(textOpacity, 150),
+        ]) : Animated.parallel([
             Animated.timing(overlayOpacity, {
                 toValue: 1,
                 duration: 200,

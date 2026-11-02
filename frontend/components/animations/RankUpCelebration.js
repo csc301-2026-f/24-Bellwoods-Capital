@@ -18,6 +18,7 @@ import * as Font from 'expo-font';
 import {ThemeContext} from '../../contexts/ThemeContext';
 import {RankUpContext} from './RankUp';
 import {formatPlacesUp, ordinalSuffix} from './rankChange';
+import {useReduceMotion} from './reduceMotion';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -82,6 +83,10 @@ const POP_AT = RING_END - POP_PRESS_MS;
 const POP_OUT_MS = 260;
 const WAVE_AT = RING_END; // the green bursts out with the pop
 const WAVE_MS = 2000;
+// With Reduce Motion on: the finished ring and rank fade in, then the green
+// fades in over them instead of spilling out.
+const CALM_GREEN_AT = FADE_IN_MS + 400;
+const CALM_GREEN_MS = 700;
 const FADE_OUT_MS = 450; // the green dissolves while the row starts to climb
 
 // Starts gently and arrives with some speed, so the ring closing flows
@@ -145,8 +150,11 @@ function Celebration({rankUp, boardName, onLeave, onExited}) {
     const palette = paletteFor(currentTheme);
     const newRank = rankUp.newIndex + 1;
     const oldRank = rankUp.oldIndex + 1;
+    // Read once, so the setting can't change halfway through a celebration.
+    const reduceMotion = useReduceMotion();
+    const calm = useRef(reduceMotion).current;
     // The rank shown counts from the old rank to the new one as the ring draws.
-    const [shownRank, setShownRank] = useState(oldRank);
+    const [shownRank, setShownRank] = useState(calm ? newRank : oldRank);
 
     // The fill is a circle centred on the portrait. It starts exactly the size
     // of the ring and grows until it covers the screen.
@@ -163,7 +171,11 @@ function Celebration({rankUp, boardName, onLeave, onExited}) {
     const captionBottom = captionTop + CAPTION_HEIGHT;
     const buttonTop = height - FOOTER_HEIGHT - portraitCenterY;
     const buttonBottomCorner = Math.hypot(width / 2 - SIDE, height - FOOTER_BOTTOM - portraitCenterY);
-    const reaches = {
+    // With Reduce Motion on, the green fades in everywhere at once, so every
+    // element turns cream together.
+    const reaches = calm ? {
+        ring: [0, 1], rank: [0, 1], caption: [0, 1], button: [0, 1], statusBar: 0.5,
+    } : {
         ring: [0, 0.02],
         rank: [reach(rankTop), reach(Math.hypot(70, rankBottom))],
         caption: [reach(captionTop), reach(Math.hypot(150, captionBottom))],
@@ -172,7 +184,7 @@ function Celebration({rankUp, boardName, onLeave, onExited}) {
     };
 
     const screen = useRef(new Animated.Value(0)).current;
-    const ring = useRef(new Animated.Value(0)).current; // SVG prop: JS driver
+    const ring = useRef(new Animated.Value(calm ? 1 : 0)).current; // SVG prop: JS driver
     const pop = useRef(new Animated.Value(1)).current;
     const wave = useRef(new Animated.Value(0)).current;
     // Paces the rank count. Linear, so each place gets the same time on screen
@@ -190,6 +202,25 @@ function Celebration({rankUp, boardName, onLeave, onExited}) {
         );
 
         const native = {useNativeDriver: true};
+        if (calm) {
+            // Fades only: no drawing ring, counting, pop or spreading green.
+            const fades = Animated.parallel([
+                Animated.timing(screen, {toValue: 1, duration: FADE_IN_MS, easing: Easing.out(Easing.quad), ...native}),
+                Animated.timing(wave, {
+                    toValue: 1,
+                    duration: CALM_GREEN_MS,
+                    delay: CALM_GREEN_AT,
+                    easing: Easing.inOut(Easing.quad),
+                    ...native,
+                }),
+            ]);
+            fades.start();
+            const calmGreenTimer = setTimeout(() => setOnGreen(true), CALM_GREEN_AT + CALM_GREEN_MS / 2);
+            return () => {
+                clearTimeout(calmGreenTimer);
+                fades.stop();
+            };
+        }
         const animation = Animated.parallel([
             Animated.timing(screen, {toValue: 1, duration: FADE_IN_MS, easing: Easing.out(Easing.quad), ...native}),
             Animated.timing(ring, {
@@ -265,7 +296,7 @@ function Celebration({rankUp, boardName, onLeave, onExited}) {
         };
     };
     // The whole column settles in as it appears and eases back as it leaves.
-    const contentScale = screen.interpolate({inputRange: [0, 1], outputRange: [0.97, 1]});
+    const contentScale = calm ? 1 : screen.interpolate({inputRange: [0, 1], outputRange: [0.97, 1]});
     // The number lifts slightly with the photo's pop as it lands.
     const numeralPop = pop.interpolate({inputRange: [0.94, 1, 1.12], outputRange: [0.98, 1, 1.04]});
     const ringSwap = crossing(reaches.ring);
@@ -312,13 +343,18 @@ function Celebration({rankUp, boardName, onLeave, onExited}) {
                                     left: (PORTRAIT_SIZE - waveSize) / 2,
                                     top: (PORTRAIT_SIZE - waveSize) / 2,
                                     backgroundColor: GREEN,
-                                    opacity: wave.interpolate({inputRange: [0, 0.001], outputRange: [0, 1], extrapolate: 'clamp'}),
-                                    transform: [{
-                                        scale: wave.interpolate({
-                                            inputRange: [0, 1],
-                                            outputRange: [PORTRAIT_SIZE / waveSize, 1],
-                                        }),
-                                    }],
+                                    ...(calm ? {
+                                        // Already full size; it only fades in.
+                                        opacity: wave,
+                                    } : {
+                                        opacity: wave.interpolate({inputRange: [0, 0.001], outputRange: [0, 1], extrapolate: 'clamp'}),
+                                        transform: [{
+                                            scale: wave.interpolate({
+                                                inputRange: [0, 1],
+                                                outputRange: [PORTRAIT_SIZE / waveSize, 1],
+                                            }),
+                                        }],
+                                    }),
                                 },
                             ]}
                         />

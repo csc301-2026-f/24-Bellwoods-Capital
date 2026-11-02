@@ -1,5 +1,5 @@
 import React from 'react';
-import {FlatList} from 'react-native';
+import {FlatList, StyleSheet} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {act, fireEvent, render, screen, within} from '@testing-library/react-native';
 import {NetworkContext} from '../contexts/Networking';
@@ -27,7 +27,15 @@ jest.mock('@react-navigation/native', () => ({
     useFocusEffect: (effect) => require('react').useEffect(effect, [effect]),
 }));
 
+// The phone's Reduce Motion setting, switched per test.
+let mockReduceMotion = false;
+jest.mock('../components/animations/reduceMotion', () => ({
+    isReduceMotionOn: () => mockReduceMotion,
+    useReduceMotion: () => mockReduceMotion,
+}));
+
 beforeEach(async () => {
+    mockReduceMotion = false;
     await AsyncStorage.clear();
 });
 
@@ -282,6 +290,30 @@ describe('<FriendsLeaderboard /> rank-up', () => {
         await flush();
         expect(screen.getByText('@me')).toBeTruthy(); // loaded, 2nd
         expect(screen.queryByTestId('rank-up-celebration')).toBeNull();
+    });
+
+    it('with Reduce Motion on, shows the new rank at once and skips the climb', async () => {
+        mockReduceMotion = true;
+        renderWithContexts(<FriendsLeaderboard/>, netContext);
+        await flush(); // 4th
+        myXp = 40;
+        await pullToRefresh();
+
+        // The finished state from the start: no counting from 4th.
+        expect(screen.getByTestId('rank-up-celebration')).toBeTruthy();
+        expect(screen.getByText('2nd')).toBeTruthy();
+        expect(screen.queryByText('4th')).toBeNull();
+        expect(screen.getByText('You went up 2 places · Friends')).toBeTruthy();
+        // The green fades in at full size instead of spreading out.
+        const wave = screen.getByTestId('rank-up-wave', {includeHiddenElements: true});
+        expect(StyleSheet.flatten(wave.props.style).transform).toBeUndefined();
+
+        // Continue: the rows are already in place, with nothing gliding.
+        fireEvent.press(screen.getByText('Continue'));
+        expect(screen.queryByTestId('rank-up-moving-row')).toBeNull();
+        advance(500);
+        expect(screen.queryByTestId('rank-up-celebration')).toBeNull();
+        expect(screen.queryByTestId('rank-up-moving-row')).toBeNull();
     });
 
     it('does not animate when the user drops', async () => {

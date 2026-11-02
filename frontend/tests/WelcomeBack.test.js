@@ -1,9 +1,20 @@
 import React from 'react';
+import {StyleSheet} from 'react-native';
 import {act, render, screen} from '@testing-library/react-native';
 import WelcomeBack, {
     WELCOME_BACK_FADE_OUT_MS,
     WELCOME_BACK_HOLD_MS,
 } from '../components/animations/WelcomeBack';
+
+let mockReduceMotion = false;
+jest.mock('../components/animations/reduceMotion', () => ({
+    isReduceMotionOn: () => mockReduceMotion,
+    useReduceMotion: () => mockReduceMotion,
+}));
+
+beforeEach(() => {
+    mockReduceMotion = false;
+});
 
 const PLAY_TIME = WELCOME_BACK_HOLD_MS + WELCOME_BACK_FADE_OUT_MS + 200;
 
@@ -56,5 +67,24 @@ describe('<WelcomeBack />', () => {
         });
         rerender(<WelcomeBack ready/>);
         expect(screen.queryByText('Welcome Back!')).toBeNull();
+    });
+
+    it('with Reduce Motion on, fades in without bouncing or waving', () => {
+        mockReduceMotion = true;
+        const onFinish = jest.fn();
+        render(<WelcomeBack ready onFinish={onFinish}/>);
+        const hand = screen.getByText('👋', {includeHiddenElements: true});
+        const [scale, rotate] = StyleSheet.flatten(hand.props.style).transform;
+        // Full size and upright from the first frame.
+        expect(scale.scale).toBe(1);
+        act(() => {
+            jest.advanceTimersByTime(400);
+        });
+        expect(rotate.rotate).toBe('0deg');
+        expect(scale.scale).toBe(1);
+        act(() => {
+            jest.advanceTimersByTime(PLAY_TIME);
+        });
+        expect(onFinish).toHaveBeenCalledTimes(1);
     });
 });

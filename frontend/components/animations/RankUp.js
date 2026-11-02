@@ -18,6 +18,7 @@ import {
     slotsToTravel,
 } from './rankChange';
 import {readSeenRank, saveSeenRank, seenRankKey} from './seenRank';
+import {isReduceMotionOn} from './reduceMotion';
 
 export const RankUpContext = createContext(null);
 
@@ -39,6 +40,9 @@ const SIFT_OVERLAP = 0.35;
  * 2. The user taps Continue (`finishCelebration`): the user's row glides up in
  *    one motion, and each row it passes drops down as it goes by.
  * 3. When it has settled, the rank-up is cleared.
+ *
+ * With the phone's Reduce Motion setting on, the rows skip the glide and
+ * appear in their new order as soon as Continue is tapped.
  *
  * Every row is driven by one shared `siftProgress` value (0 → 1), so the
  * passed rows move exactly when the user's row passes them.
@@ -115,6 +119,13 @@ export function useRankUp(username, {visibleCount = Infinity, board} = {}) {
     useEffect(() => {
         if (!rankUp || rankUp.celebrating) return undefined;
         const {id, ranksGained} = rankUp;
+        if (isReduceMotionOn()) {
+            // Reduce Motion: no gliding rows. Everything is already in its new
+            // order, so drop the offsets and finish.
+            siftProgress.setValue(1);
+            clearRankUp(id);
+            return undefined;
+        }
         const climb = Animated.sequence([
             Animated.delay(SIFT_START_MS),
             Animated.timing(siftProgress, {
@@ -141,7 +152,7 @@ export function useRankUp(username, {visibleCount = Infinity, board} = {}) {
         const index = pendingScroll.current;
         if (index === null || !listRef.current) return;
         try {
-            listRef.current.scrollToIndex({index, viewPosition: 0.3, animated: true});
+            listRef.current.scrollToIndex({index, viewPosition: 0.3, animated: !isReduceMotionOn()});
             pendingScroll.current = null;
         } catch (error) {
             // Row not there yet; try again when the content changes.
@@ -158,11 +169,12 @@ export function useRankUp(username, {visibleCount = Infinity, board} = {}) {
     // FlatList only knows where rendered rows are. Jump close, then retry.
     const onScrollToIndexFailed = useCallback((info) => {
         pendingScroll.current = null;
-        listRef.current?.scrollToOffset({offset: info.averageItemLength * info.index, animated: true});
+        const animated = !isReduceMotionOn();
+        listRef.current?.scrollToOffset({offset: info.averageItemLength * info.index, animated});
         clearTimeout(retryTimer.current);
         retryTimer.current = setTimeout(() => {
             try {
-                listRef.current?.scrollToIndex({index: info.index, viewPosition: 0.3, animated: true});
+                listRef.current?.scrollToIndex({index: info.index, viewPosition: 0.3, animated});
             } catch (error) {
                 // Give up quietly.
             }
