@@ -7,6 +7,7 @@ import {
     Text,
     TouchableOpacity,
     Pressable,
+    Platform,
 } from "react-native";
 import {NetworkContext} from "../../contexts/Networking";
 import {ThemeContext} from "../../contexts/ThemeContext";
@@ -16,6 +17,7 @@ import {LinearGradient} from 'expo-linear-gradient';
 import {_Button} from 'react-native-elements';
 import ScreenWrapper from "../../components/ScreenWrapper";
 import GoogleSignInButton from "../../components/GoogleSignInButton";
+import AppleSignInButton from "../../components/AppleSignInButton";
 import {Button} from "react-native-paper";
 
 
@@ -204,6 +206,7 @@ export default class SignIn extends React.Component {
                                         </View>
                                     </TouchableOpacity>
                                 </View>
+                                {Platform.OS === "ios" && <AppleSignInButton />}
                             </View>
                         </ScreenWrapper>
                     );

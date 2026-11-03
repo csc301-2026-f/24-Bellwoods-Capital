@@ -23,6 +23,8 @@ class User(AbstractUser):
     active_journeys = models.ManyToManyField(Journey, related_name="journey", blank=True)
     active_subjourneys = models.ManyToManyField(SubmittedJourney, related_name="submitted_journey", blank=True)
     expo_token = models.TextField(blank=True, null=True)
+    # Apple's user id ("sub"). Later sign-ins often omit the email, so this is how we find the account.
+    apple_user_id = models.CharField(max_length=255, unique=True, null=True, blank=True)
     tag_scores = models.ManyToManyField(UserTagScore)
     unlocked_quests = models.ManyToManyField(LockedQuest, related_name="owners", blank=True)
     hidden_quests = models.ManyToManyField(Quest, related_name="hidden_by", blank=True)
