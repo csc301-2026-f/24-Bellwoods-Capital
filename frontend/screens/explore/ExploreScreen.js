@@ -1,5 +1,5 @@
 import React, {useCallback, useContext, useEffect, useMemo, useState} from "react";
-import {FlatList, Pressable, ScrollView, View} from "react-native";
+import {FlatList, Pressable, ScrollView, View, useWindowDimensions} from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {useFocusEffect} from "@react-navigation/native";
 import {NetworkContext} from "../../contexts/Networking";
@@ -53,6 +53,7 @@ const SectionHead = ({title, note}) => (
 
 const ExploreScreen = ({navigation, route}) => {
     const context = useContext(NetworkContext);
+    const {height: windowHeight} = useWindowDimensions();
     const [tab, setTab] = useState(route.params?.tab ?? 0);
     const [quests, setQuests] = useState(null);
     const [lastCompleted, setLastCompleted] = useState(new Map());
@@ -393,7 +394,9 @@ const ExploreScreen = ({navigation, route}) => {
                         </Pressable>
                     ) : null}
                 </View>
-                <ScrollView style={{maxHeight: 460}} contentContainerStyle={{gap: 18}}>
+                {/* Sized to the screen so the "Show quests" button stays visible on small phones and with large text. */}
+                <ScrollView style={{maxHeight: Math.min(460, windowHeight * 0.55)}} contentContainerStyle={{gap: 18}}
+                            testID="filter-scroll">
                     <View>
                         <SectionHead title="Journey"
                                      note={selectedJourneys.size ? `${selectedJourneys.size} selected` : "None"}/>
