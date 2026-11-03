@@ -17,6 +17,7 @@ import {LinearGradient} from 'expo-linear-gradient';
 import {NetworkContext} from '../../contexts/Networking'
 import {ThemeContext} from '../../contexts/ThemeContext'
 import ScreenWrapper from '../../components/ScreenWrapper';
+import GoogleSignInButton from '../../components/GoogleSignInButton';
 
 
 export default class SignUp1 extends React.Component {
@@ -126,6 +127,9 @@ export default class SignUp1 extends React.Component {
                                             <Text style={styles.buttonText2}>Continue</Text>
                                         </Button>
                                     </View>
+
+                                    {/* Sign up with Google instead of filling in the form. Hides itself if Google sign-in isn't available. */}
+                                    <GoogleSignInButton showDivider style={{marginTop: 24}} />
                                 </View>
                             </ScrollView>
                         </ScreenWrapper>

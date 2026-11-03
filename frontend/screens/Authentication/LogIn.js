@@ -15,6 +15,7 @@ import CheckBox from 'expo-checkbox';
 import {LinearGradient} from 'expo-linear-gradient';
 import {_Button} from 'react-native-elements';
 import ScreenWrapper from "../../components/ScreenWrapper";
+import GoogleSignInButton from "../../components/GoogleSignInButton";
 import {Button} from "react-native-paper";
 
 
@@ -184,6 +185,9 @@ export default class SignIn extends React.Component {
                                         </Text>
                                     </Button>
                                 </View>
+
+                                {/* Sign in with Google. Hides itself if Google sign-in isn't available. */}
+                                <GoogleSignInButton showDivider />
 
                                 <View style={styles.bottom}>
                                     <TouchableOpacity style={styles.signUp}
