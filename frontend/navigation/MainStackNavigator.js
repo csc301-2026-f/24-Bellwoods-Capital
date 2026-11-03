@@ -44,7 +44,7 @@ import GroupSettings from "../screens/GroupSettings";
 import AddBuddy from "../screens/addBuddy";
 import SeeBuddyRequest from "../screens/seeBuddyRequest";
 import ContactList from "../screens/ContactList";
-import AIChatbot from "../screens/AIChatbot/Chats";
+import GuideScreen from "../screens/buddies/GuideScreen";
 import CreateJourneyScreen from "../screens/JourneyManagement/CreateJourneyScreen";
 import CreateQuestScreen from "../screens/JourneyManagement/CreateQuestScreen";
 import ManageAllJourneysScreen from "../screens/JourneyManagement/ManageAllJourneysScreen";
@@ -114,7 +114,7 @@ const BuddiesStackNavigator = () => (
         <BuddiesStack.Screen name="SeeBuddyRequest" component={SeeBuddyRequest} options={{title: "Buddy requests"}}/>
         <BuddiesStack.Screen name="seeBuddyRequest" component={SeeBuddyRequest} options={{title: "Buddy requests"}}/>
         <BuddiesStack.Screen name="ContactList" component={ContactList} options={{title: "Contacts"}}/>
-        <BuddiesStack.Screen name="AI Chatbot" component={AIChatbot} options={{title: "Thrive guide"}}/>
+        <BuddiesStack.Screen name="AI Chatbot" component={GuideScreen} options={NO_HEADER}/>
         <BuddiesStack.Screen name="Chats" component={BuddiesScreen} options={NO_HEADER}/>
         <BuddiesStack.Screen name="Friends" component={BuddiesScreen} options={NO_HEADER}/>
         {sharedScreens(BuddiesStack)}

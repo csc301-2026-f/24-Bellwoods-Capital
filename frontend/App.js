@@ -71,9 +71,8 @@ class AppContent extends React.Component {
 
         this.responseListener = Notifications.addNotificationResponseReceivedListener(response => {
             console.log("Notification response received:", response);
-            // Streak reminders and "remind me later" quest reminders open Today, where today's quest is.
-            const type = response?.notification?.request?.content?.data?.type;
-            if (type === "streak_reminder" || type === "quest_reminder") {
+            // Streak reminders open Today, where today's quest is.
+            if (response?.notification?.request?.content?.data?.type === "streak_reminder") {
                 this.navigationRef.current?.navigate("Tabs", {screen: "TodayTab", params: {screen: "Today"}});
             }
         });

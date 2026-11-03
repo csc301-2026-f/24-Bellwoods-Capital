@@ -110,7 +110,7 @@ const UnlockScreen = ({navigation}) => {
             <Sheet visible={!!confirm} onClose={() => setConfirm(null)} gap={10}>
                 {confirm ? (
                     <>
-                        <Illustration name={categoryForQuest(confirm, journeyMap)} aspectRatio={2} radius={18}/>
+                        <Illustration name={categoryForQuest(confirm, journeyMap)} height={150} radius={18}/>
                         <Txt variant="heading" style={{marginTop: 6}}>Unlock {confirm.name}?</Txt>
                         <Txt variant="small" color={colors.ink2}>
                             {coins >= confirm.unlock_price

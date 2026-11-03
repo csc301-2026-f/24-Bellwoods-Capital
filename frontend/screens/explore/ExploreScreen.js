@@ -306,7 +306,7 @@ const ExploreScreen = ({navigation, route}) => {
             {active.map((j) => (
                 <Pressable key={j.id} onPress={() => navigation.navigate("Journey Details", {journey: j})}>
                     <Card>
-                        <Illustration name={categoryForJourney(j.name)} aspectRatio={2.4}/>
+                        <Illustration name={categoryForJourney(j.name)} height={110}/>
                         <View style={{padding: 18, paddingTop: 14, gap: 8}}>
                             <View style={{flexDirection: "row", alignItems: "center", gap: 8}}>
                                 <Txt variant="cardTitle" style={{flex: 1}}>{j.name}</Txt>

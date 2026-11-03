@@ -3,7 +3,7 @@ import {
     ArrowLeft, ArrowRight, ArrowsClockwise, At, Bell, BookmarkSimple, CalendarBlank, Camera, CaretDown,
     CaretLeft, CaretRight, ChatCircle, ChatTeardropText, Check, CheckCircle, Clock, Coin, Compass, Crown,
     DotsThree, EnvelopeSimple, Eye, EyeSlash, Flame, GearSix, GlobeSimple, HandHeart, Heart, Image as ImageIcon,
-    Leaf, ListChecks, Moon, Plant, Shuffle, WifiSlash, LockSimple, MagnifyingGlass, Minus, PaperPlaneTilt, Path, Pause, PencilSimple, Play,
+    Leaf, ListChecks, LockSimple, MagnifyingGlass, Minus, PaperPlaneTilt, Path, Pause, PencilSimple, Play,
     Plus, Robot, ShareNetwork, SignOut, SlidersHorizontal, Smiley, SmileyMeh, SmileySad, SmileyWink, Sparkle,
     Star, Sun, Timer, Trash, Trophy, UserCircle, UserPlus, Users, X,
 } from "phosphor-react-native";
@@ -18,8 +18,7 @@ const ICONS = {
     compass: Compass, crown: Crown, "dots-three": DotsThree, "envelope-simple": EnvelopeSimple, eye: Eye,
     "eye-slash": EyeSlash, flame: Flame, "gear-six": GearSix, "globe-simple": GlobeSimple,
     "hand-heart": HandHeart, heart: Heart, image: ImageIcon, leaf: Leaf, "list-checks": ListChecks,
-    "lock-simple": LockSimple, "magnifying-glass": MagnifyingGlass, minus: Minus, moon: Moon, plant: Plant,
-    shuffle: Shuffle, "wifi-slash": WifiSlash,
+    "lock-simple": LockSimple, "magnifying-glass": MagnifyingGlass, minus: Minus,
     "paper-plane-tilt": PaperPlaneTilt, path: Path, pause: Pause, "pencil-simple": PencilSimple, play: Play,
     plus: Plus, robot: Robot, "share-network": ShareNetwork, "sign-out": SignOut,
     "sliders-horizontal": SlidersHorizontal, smiley: Smiley, "smiley-meh": SmileyMeh, "smiley-sad": SmileySad,
