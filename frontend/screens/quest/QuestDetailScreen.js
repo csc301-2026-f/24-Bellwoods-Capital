@@ -83,7 +83,7 @@ const QuestDetailScreen = ({route, navigation}) => {
                         {minutesLabel(quest.estimated_time) ? <Tag label={minutesLabel(quest.estimated_time)} icon="clock"/> : null}
                         {difficultyLabel(quest.difficulty) ? <Tag label={difficultyLabel(quest.difficulty)}/> : null}
                     </View>
-                    <Txt variant="title">{quest.name}</Txt>
+                    <Txt variant="nameTitle">{quest.name}</Txt>
                     {why ? <Txt color={colors.ink2}>{why}</Txt> : null}
                     {allSteps.length ? (
                         <View style={{marginTop: 8}}>

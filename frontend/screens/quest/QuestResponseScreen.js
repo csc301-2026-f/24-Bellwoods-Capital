@@ -71,8 +71,8 @@ const QuestResponseScreen = ({route, navigation}) => {
                         placeholder="0"
                         placeholderTextColor={colors.muted}
                         selectionColor={colors.accent}
-                        style={[type.bodyStrong, {minWidth: 64, height: 44, borderRadius: 12, borderWidth: 1,
-                            borderColor: colors.lineStrong, backgroundColor: colors.surface, textAlign: "center",
+                        style={[type.bodyStrong, {minWidth: 64, height: 44, borderRadius: 12, borderWidth: 2,
+                            borderBottomWidth: 3, borderColor: colors.edge, backgroundColor: colors.surface, textAlign: "center",
                             color: colors.ink}]}
                     />
                     {quest.numeric_unit && quest.numeric_unit !== "None" ? <Txt>{quest.numeric_unit}</Txt> : null}

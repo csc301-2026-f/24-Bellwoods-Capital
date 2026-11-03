@@ -998,7 +998,7 @@ const styles = StyleSheet.create({
 
     heading: {
         fontSize: 30,
-        color: "#5F5B52",
+        color: "#6B4F3C",
         textAlign: "center",
         margin: 20,
     },

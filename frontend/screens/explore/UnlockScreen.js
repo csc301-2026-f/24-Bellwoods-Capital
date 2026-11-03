@@ -75,8 +75,8 @@ const UnlockScreen = ({navigation}) => {
                                         <Pressable onPress={() => setConfirm(q)}
                                                    accessibilityLabel={`Unlock for ${q.unlock_price} coins`}
                                                    style={{height: 36, borderRadius: 12, paddingHorizontal: 12, gap: 6,
-                                                       flexDirection: "row", alignItems: "center", borderWidth: 1,
-                                                       borderColor: colors.lineStrong}}>
+                                                       flexDirection: "row", alignItems: "center",
+                                                       borderWidth: 2, borderBottomWidth: 3, borderColor: colors.edge, backgroundColor: colors.surface}}>
                                             <Icon name={affordable ? "coin" : "lock-simple"} size={14}
                                                   color={affordable ? colors.gold : colors.muted} weight="fill"/>
                                             <Txt variant="smallStrong" color={affordable ? colors.ink : colors.muted}>

@@ -218,10 +218,10 @@ const ExploreScreen = ({navigation, route}) => {
                                      placeholder={`Search ${quests.length} quests`} active={!!search}/>
                         <Pressable onPress={() => setFilterOpen(true)} accessibilityRole="button" testID="filter-button"
                                    accessibilityLabel={activeCount ? `Filters, ${activeCount} on` : "Filter quests"}
-                                   style={{width: 48, height: 48, borderRadius: 14, alignItems: "center",
-                                       justifyContent: "center", borderWidth: activeCount ? 0 : 1,
-                                       borderColor: colors.lineStrong,
-                                       backgroundColor: activeCount ? colors.ink : "transparent"}}>
+                                   style={{width: 48, height: 48, borderRadius: 12, alignItems: "center",
+                                       justifyContent: "center", borderWidth: 2, borderBottomWidth: 3,
+                                       borderColor: activeCount ? colors.ink : colors.edge,
+                                       backgroundColor: activeCount ? colors.ink : colors.surface}}>
                             <Icon name="sliders-horizontal" size={20} color={activeCount ? colors.onInk : colors.ink}/>
                             {activeCount ? (
                                 <View style={{position: "absolute", top: -6, right: -6, minWidth: 20, height: 20,
@@ -345,8 +345,8 @@ const ExploreScreen = ({navigation, route}) => {
     const coolingDown = Date.now() < cooldownUntil;
     const forYouTab = aiQuests === null ? <Loading/> : (
         <ScrollView contentContainerStyle={{padding: 24, paddingTop: 14, gap: 14}}>
-            <View style={{flexDirection: "row", gap: 12, padding: 16, borderRadius: 20,
-                backgroundColor: colors.accentTint}}>
+            <View style={{flexDirection: "row", gap: 12, padding: 16, borderRadius: 18,
+                backgroundColor: colors.accentTint, borderWidth: 2, borderColor: "#CFE2AE"}}>
                 <Icon name="sparkle" size={20} color={colors.accent} weight="fill"/>
                 <View style={{flex: 1, gap: 2}}>
                     <Txt variant="bodyStrong">Picked for you</Txt>

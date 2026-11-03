@@ -51,8 +51,8 @@ const YouScreen = ({navigation}) => {
             </View>
 
             <Card padded style={{gap: 10}}>
-                <View style={{flexDirection: "row", alignItems: "center"}}>
-                    <Txt variant="bodyStrong" style={{flex: 1}}>Level {info.level || 1}</Txt>
+                <View style={{flexDirection: "row", alignItems: "baseline"}}>
+                    <Txt variant="stat" style={{flex: 1}}>Level {info.level || 1}</Txt>
                     <Txt variant="small" color={colors.ink2}>{xp} / {requirement} XP</Txt>
                 </View>
                 <ProgressBar progress={xp / requirement}/>
@@ -115,8 +115,8 @@ const YouScreen = ({navigation}) => {
 };
 
 const Stat = ({value, label}) => (
-    <Card style={{flex: 1, padding: 14, borderRadius: 18, gap: 2}}>
-        <Txt variant="heading">{value}</Txt>
+    <Card style={{flex: 1, padding: 14, gap: 2}}>
+        <Txt variant="stat" numberOfLines={1} adjustsFontSizeToFit>{value}</Txt>
         <Txt variant="caption" color={colors.ink2}>{label}</Txt>
     </Card>
 );

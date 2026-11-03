@@ -510,7 +510,7 @@ const createStyles = (theme) => StyleSheet.create({
     },
     caret: {
         fontSize: 18,
-        color: "#2F5D46",
+        color: "#3E7A26",
     },
     buttonContainer: {
         flexDirection: "column",

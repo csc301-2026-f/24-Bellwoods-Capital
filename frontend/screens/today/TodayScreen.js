@@ -114,9 +114,9 @@ const TodayScreen = ({navigation}) => {
             {today.length > 0 ? (
                 <Card padded tint={colors.accentTint} style={{gap: 12}}>
                     <View style={{flexDirection: "row", alignItems: "center", gap: 12}}>
-                        <View style={{width: 40, height: 40, borderRadius: 20, backgroundColor: colors.accent,
+                        <View style={{width: 40, height: 40, borderRadius: 12, backgroundColor: colors.accent,
                             alignItems: "center", justifyContent: "center"}}>
-                            <Icon name="check" size={20} color={colors.onInk} weight="bold"/>
+                            <Icon name="check" size={20} color={colors.onAccent} weight="bold"/>
                         </View>
                         <View style={{flex: 1}}>
                             <Txt variant="bodyStrong">Today’s quest is done</Txt>

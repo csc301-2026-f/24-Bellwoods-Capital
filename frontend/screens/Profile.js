@@ -1137,7 +1137,7 @@ const createStyles = (theme) => StyleSheet.create({
         borderRadius: 5,
         color: '#FFFFFF',
         textAlign: "center",
-        backgroundColor: '#2F5D46'
+        backgroundColor: '#3E7A26'
     },
     edit: {
         marginLeft: 8,
@@ -1164,7 +1164,7 @@ const createStyles = (theme) => StyleSheet.create({
         marginBottom: 20,
         borderRadius: 30,
         textAlign: "center",
-        backgroundColor: "#2F5D46",
+        backgroundColor: "#3E7A26",
     },
     xpContainer: {
         alignItems: 'flex-end',
@@ -1289,7 +1289,7 @@ const createStyles = (theme) => StyleSheet.create({
     questTitle: {
         fontSize: 20,
         fontWeight: "bold",
-        color: "#1E2420",
+        color: "#3B2416",
         marginBottom: 5,
     },
     questDifficulty: {

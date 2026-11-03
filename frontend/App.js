@@ -7,6 +7,7 @@ import {SafeAreaProvider} from "react-native-safe-area-context";
 import {useFonts} from "expo-font";
 import {Fraunces_300Light, Fraunces_400Regular, Fraunces_400Regular_Italic} from "@expo-google-fonts/fraunces";
 import {Geist_400Regular, Geist_500Medium, Geist_600SemiBold} from "@expo-google-fonts/geist";
+import {PixelifySans_600SemiBold} from "@expo-google-fonts/pixelify-sans";
 import * as Notifications from "expo-notifications";
 import * as NavigationBar from "expo-navigation-bar";
 import LoginStackNavigator from "./navigation/LoginStackNavigator";
@@ -143,6 +144,7 @@ export default function App() {
     const [fontsLoaded] = useFonts({
         Fraunces_300Light, Fraunces_400Regular, Fraunces_400Regular_Italic,
         Geist_400Regular, Geist_500Medium, Geist_600SemiBold,
+        PixelifySans_600SemiBold,
     });
     if (!fontsLoaded) {
         return null;

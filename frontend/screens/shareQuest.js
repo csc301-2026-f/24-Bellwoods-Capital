@@ -270,7 +270,7 @@ const ShareQuest = ({ navigation, route }) => {
                                     }}
                                     multiple
                                     mode="BADGE"
-                                    badgeDotColors={['#2F5D46']}
+                                    badgeDotColors={['#3E7A26']}
                                 />
                             </Fade>
                         </KeyboardAvoidingView>

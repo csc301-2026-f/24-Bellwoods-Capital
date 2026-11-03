@@ -213,8 +213,8 @@ export const Username = ({navigation, route}) => {
                     <View style={{flexDirection: "row", flexWrap: "wrap", gap: 8}}>
                         {suggestions.map((s) => (
                             <Pressable key={s} onPress={() => setUsername(s)}
-                                       style={{height: 36, borderRadius: 12, paddingHorizontal: 13, borderWidth: 1,
-                                           borderColor: colors.lineStrong, justifyContent: "center"}}>
+                                       style={{height: 36, borderRadius: 10, paddingHorizontal: 13, justifyContent: "center",
+                                           borderWidth: 2, borderBottomWidth: 3, borderColor: colors.edge, backgroundColor: colors.surface}}>
                                 <Txt variant="small">@{s}</Txt>
                             </Pressable>
                         ))}
