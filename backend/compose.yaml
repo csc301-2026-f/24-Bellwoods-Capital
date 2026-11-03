@@ -16,7 +16,7 @@ services:
       - "5050:80"
 
   postgres:
-    image: postgres:latest
+    image: postgres:17
     environment:
       - POSTGRES_USER=bellwoods
       - POSTGRES_PASSWORD=b3llwoods

@@ -1,62 +1,61 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
 exports[`<FeaturedJourneys /> renders correctly 1`] = `
-<ViewManagerAdapter_ExpoLinearGradient
-  colors={
-    [
-      4290891253,
-      4294436077,
-      4290891253,
-      4294567400,
-    ]
-  }
+<RCTSafeAreaView
   style={
     {
       "alignItems": "center",
+      "backgroundColor": "#fff",
       "flex": 1,
     }
   }
 >
-  <RCTSafeAreaView
+  <View
     style={
       {
-        "alignItems": "center",
-        "flex": 1,
+        "marginTop": 50,
       }
     }
   >
     <View
-      style={
+      accessibilityRole="progressbar"
+      accessibilityState={
         {
-          "marginTop": 50,
+          "busy": true,
         }
+      }
+      accessible={true}
+      style={
+        [
+          {
+            "alignItems": "center",
+            "justifyContent": "center",
+          },
+          undefined,
+        ]
       }
     >
       <View
-        accessibilityRole="progressbar"
-        accessibilityState={
-          {
-            "busy": true,
-          }
-        }
-        accessible={true}
+        collapsable={false}
         style={
-          [
-            {
-              "alignItems": "center",
-              "justifyContent": "center",
-            },
-            undefined,
-          ]
+          {
+            "height": 24,
+            "opacity": 1,
+            "width": 24,
+          }
         }
       >
         <View
           collapsable={false}
           style={
             {
-              "height": 24,
-              "opacity": 1,
-              "width": 24,
+              "alignItems": "center",
+              "bottom": 0,
+              "justifyContent": "center",
+              "left": 0,
+              "position": "absolute",
+              "right": 0,
+              "top": 0,
             }
           }
         >
@@ -64,13 +63,13 @@ exports[`<FeaturedJourneys /> renders correctly 1`] = `
             collapsable={false}
             style={
               {
-                "alignItems": "center",
-                "bottom": 0,
-                "justifyContent": "center",
-                "left": 0,
-                "position": "absolute",
-                "right": 0,
-                "top": 0,
+                "height": 24,
+                "transform": [
+                  {
+                    "rotate": "45deg",
+                  },
+                ],
+                "width": 24,
               }
             }
           >
@@ -78,12 +77,8 @@ exports[`<FeaturedJourneys /> renders correctly 1`] = `
               collapsable={false}
               style={
                 {
-                  "height": 24,
-                  "transform": [
-                    {
-                      "rotate": "45deg",
-                    },
-                  ],
+                  "height": 12,
+                  "overflow": "hidden",
                   "width": 24,
                 }
               }
@@ -92,8 +87,15 @@ exports[`<FeaturedJourneys /> renders correctly 1`] = `
                 collapsable={false}
                 style={
                   {
-                    "height": 12,
-                    "overflow": "hidden",
+                    "height": 24,
+                    "transform": [
+                      {
+                        "translateY": 0,
+                      },
+                      {
+                        "rotate": "-165deg",
+                      },
+                    ],
                     "width": 24,
                   }
                 }
@@ -102,15 +104,8 @@ exports[`<FeaturedJourneys /> renders correctly 1`] = `
                   collapsable={false}
                   style={
                     {
-                      "height": 24,
-                      "transform": [
-                        {
-                          "translateY": 0,
-                        },
-                        {
-                          "rotate": "-165deg",
-                        },
-                      ],
+                      "height": 12,
+                      "overflow": "hidden",
                       "width": 24,
                     }
                   }
@@ -119,40 +114,44 @@ exports[`<FeaturedJourneys /> renders correctly 1`] = `
                     collapsable={false}
                     style={
                       {
-                        "height": 12,
-                        "overflow": "hidden",
+                        "borderColor": "#6B3FA0",
+                        "borderRadius": 12,
+                        "borderWidth": 2.4,
+                        "height": 24,
                         "width": 24,
                       }
                     }
-                  >
-                    <View
-                      collapsable={false}
-                      style={
-                        {
-                          "borderColor": "#6200ee",
-                          "borderRadius": 12,
-                          "borderWidth": 2.4,
-                          "height": 24,
-                          "width": 24,
-                        }
-                      }
-                    />
-                  </View>
+                  />
                 </View>
               </View>
             </View>
           </View>
+        </View>
+        <View
+          collapsable={false}
+          style={
+            {
+              "alignItems": "center",
+              "bottom": 0,
+              "justifyContent": "center",
+              "left": 0,
+              "position": "absolute",
+              "right": 0,
+              "top": 0,
+            }
+          }
+        >
           <View
             collapsable={false}
             style={
               {
-                "alignItems": "center",
-                "bottom": 0,
-                "justifyContent": "center",
-                "left": 0,
-                "position": "absolute",
-                "right": 0,
-                "top": 0,
+                "height": 24,
+                "transform": [
+                  {
+                    "rotate": "45deg",
+                  },
+                ],
+                "width": 24,
               }
             }
           >
@@ -160,12 +159,9 @@ exports[`<FeaturedJourneys /> renders correctly 1`] = `
               collapsable={false}
               style={
                 {
-                  "height": 24,
-                  "transform": [
-                    {
-                      "rotate": "45deg",
-                    },
-                  ],
+                  "height": 12,
+                  "overflow": "hidden",
+                  "top": 12,
                   "width": 24,
                 }
               }
@@ -174,9 +170,15 @@ exports[`<FeaturedJourneys /> renders correctly 1`] = `
                 collapsable={false}
                 style={
                   {
-                    "height": 12,
-                    "overflow": "hidden",
-                    "top": 12,
+                    "height": 24,
+                    "transform": [
+                      {
+                        "translateY": -12,
+                      },
+                      {
+                        "rotate": "345deg",
+                      },
+                    ],
                     "width": 24,
                   }
                 }
@@ -185,15 +187,8 @@ exports[`<FeaturedJourneys /> renders correctly 1`] = `
                   collapsable={false}
                   style={
                     {
-                      "height": 24,
-                      "transform": [
-                        {
-                          "translateY": -12,
-                        },
-                        {
-                          "rotate": "345deg",
-                        },
-                      ],
+                      "height": 12,
+                      "overflow": "hidden",
                       "width": 24,
                     }
                   }
@@ -202,25 +197,14 @@ exports[`<FeaturedJourneys /> renders correctly 1`] = `
                     collapsable={false}
                     style={
                       {
-                        "height": 12,
-                        "overflow": "hidden",
+                        "borderColor": "#6B3FA0",
+                        "borderRadius": 12,
+                        "borderWidth": 2.4,
+                        "height": 24,
                         "width": 24,
                       }
                     }
-                  >
-                    <View
-                      collapsable={false}
-                      style={
-                        {
-                          "borderColor": "#6200ee",
-                          "borderRadius": 12,
-                          "borderWidth": 2.4,
-                          "height": 24,
-                          "width": 24,
-                        }
-                      }
-                    />
-                  </View>
+                  />
                 </View>
               </View>
             </View>
@@ -228,6 +212,6 @@ exports[`<FeaturedJourneys /> renders correctly 1`] = `
         </View>
       </View>
     </View>
-  </RCTSafeAreaView>
-</ViewManagerAdapter_ExpoLinearGradient>
+  </View>
+</RCTSafeAreaView>
 `;
