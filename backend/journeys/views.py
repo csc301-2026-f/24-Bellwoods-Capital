@@ -14,6 +14,7 @@ from io import StringIO
 from django.utils import timezone
 
 from django.core.files.base import ContentFile
+from django.db import transaction
 from django.shortcuts import redirect, render
 from django.db.models import Q
 from rest_framework import status, generics
@@ -408,8 +409,9 @@ def get_featured_quests(request):
     ).order_by('?')
     builtin_quests = list(builtin_quests)
     result.extend(builtin_quests)
+    result.extend(user.unlocked_quests.filter(filtering_q_object))
     random.shuffle(result)
-    quest_ids = [quest.id for quest in result if hasattr(quest, 'id')]
+    quest_ids = [quest.id for quest in builtin_quests]
     playlist_quest_ids = set()
     if quest_ids:
         playlist_quest_ids.update(
@@ -429,6 +431,11 @@ def get_featured_quests(request):
         elif isinstance(quest_data, SubmittedQuest):
             quest_serialized = SubmittedQuestSerializer(quest_data).data
             quest_serialized['is_playlist'] = quest_data.id in playlist_quest_ids
+            quest_serialized['is_user_quest'] = False
+        elif isinstance(quest_data, LockedQuest):
+            quest_serialized = LockedQuestSerializer(
+                quest_data, context={'request': request}).data
+            quest_serialized['is_playlist'] = False
             quest_serialized['is_user_quest'] = False
         else:
             continue
@@ -916,15 +923,16 @@ def update_user_journey(request, jid):
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 class LockedQuestListView(generics.ListAPIView):
-    """ Get a list of all locked quests. Serializer will add the field
-    'is_unlocked' to each quest based on the user making the request.
-    """
-    queryset = LockedQuest.objects.all()
+    """Get quests the current user has not purchased."""
     serializer_class = LockedQuestSerializer
     permission_classes = [IsAuthenticated]
 
+    def get_queryset(self):
+        return LockedQuest.objects.exclude(owners=self.request.user)
+
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def unlock_quest(request):
     """ Unlock a quest in the shop tab
     """
@@ -936,9 +944,12 @@ def unlock_quest(request):
         return Response({"response": "quest id not valid"}, status=400)
 
     try:
-        usermeta = UserMeta.objects.get(user=user)
+        usermeta = UserMeta.objects.select_for_update().get(user=user)
     except UserMeta.DoesNotExist:
         return Response({"response": "usermeta doesnt exist for some reason"}, status=400)
+
+    if user.unlocked_quests.filter(pk=quest.pk).exists():
+        return Response({"response": "quest purchased sucessfully"}, status=200)
 
     if usermeta.coins >= quest.unlock_price:
         user.unlocked_quests.add(quest)

@@ -1,5 +1,5 @@
 import "react-native-gesture-handler";
-import React, {useState, useContext} from "react";
+import React, {useState, useContext, useRef} from "react";
 import {
     StyleSheet,
     View,
@@ -12,7 +12,6 @@ import ShopQuestCard from "./ShopQuestCard";
 
 import {NetworkContext} from "../contexts/Networking";
 import {ThemeContext} from "../contexts/ThemeContext";
-import {useNavigation} from '@react-navigation/native';
 
 
 const screenWidth = Dimensions.get('window').width;
@@ -28,7 +27,7 @@ const ShopItemCard = (props) => {
 
     const context = useContext(NetworkContext);
 
-    const navigation = useNavigation();
+    const purchaseInProgress = useRef(false);
 
     const [userQuests, setUserQuests] = useState([]);
     const snackbarVisible = props.snackbarVisible;
@@ -36,15 +35,21 @@ const ShopItemCard = (props) => {
     const snackbarText = props.snackbarText;
     const setSnackbarText = props.setSnackbarText;
 
-    const handleSubmission = (quest, navigation) => {
+    const handleSubmission = (quest) => {
         Alert.alert("Warning",
             "Are you sure you would like to unlock this quest?",
             [
                 {
                     text: "Yes",
                     onPress: async () => {
-                        const response = await context.unlockQuest(quest.id);
-                        navigation.replace("Shop");
+                        if (purchaseInProgress.current) return;
+                        purchaseInProgress.current = true;
+                        try {
+                            const response = await context.unlockQuest(quest.id);
+                            if (response) props.onQuestPurchased(quest.id);
+                        } finally {
+                            purchaseInProgress.current = false;
+                        }
                     }
                 },
                 {text: "No"}
@@ -54,7 +59,6 @@ const ShopItemCard = (props) => {
     }
 
     const renderItem = ({item}) => {
-        item["is_user_quest"] = true;
         return (
             <View>
                 <ShopQuestCard
@@ -68,7 +72,7 @@ const ShopItemCard = (props) => {
                     }}
                     setSnackbarText={setSnackbarText}
                     setSnackbarVisible={setSnackbarVisible}
-                    handleUnlock={() => handleSubmission(item, navigation)}
+                    handleUnlock={() => handleSubmission(item)}
                 />
             </View>
         );
