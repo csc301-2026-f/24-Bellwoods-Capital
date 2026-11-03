@@ -1,38 +1,91 @@
-import React, {useContext, useEffect, useRef, useState} from 'react';
-import {AccessibilityInfo, Animated, Easing, StyleSheet} from 'react-native';
+import React, {useContext, useEffect, useMemo, useRef, useState} from 'react';
+import {AccessibilityInfo, Animated, Easing, Platform, StyleSheet, View} from 'react-native';
+import * as Font from 'expo-font';
 import {ThemeContext} from '../../contexts/ThemeContext';
 import {isReduceMotionOn} from './reduceMotion';
 
-// Total on-screen time is about 2.3 seconds.
-export const WELCOME_BACK_HOLD_MS = 1900;
-export const WELCOME_BACK_FADE_OUT_MS = 350;
+// Colours from the redesign ("warm paper, quiet ink"; theme/tokens.js on the
+// redesign-implementation branch), the same ones the rank-up celebration uses.
+const CREAM = '#F5F1E8';
+const INK = '#1E2420';
+const GREEN = '#4A7A57';
 
-const isLightTheme = (theme) => theme?.statusBar === 'dark-content';
+const MESSAGE = 'Welcome back';
+const LETTERS = MESSAGE.split('');
+
+// Timeline, in ms.
+export const SCREEN_IN_MS = 250; // the paper fades in over the app
+export const LETTERS_AT = 120; // the first letter starts rising
+export const LETTER_STAGGER_MS = 40; // each letter starts this long after the one before
+export const LETTER_MS = 450; // how long one letter takes to rise into place
+export const LETTERS_END_MS = LETTERS_AT + LETTER_STAGGER_MS * (LETTERS.length - 1) + LETTER_MS;
+export const LINE_AT = 650; // the green line starts drawing while the last letters land
+export const LINE_MS = 550;
+export const FADE_OUT_START_MS = 1850;
+export const FADE_OUT_MS = 400;
+export const WELCOME_BACK_TOTAL_MS = FADE_OUT_START_MS + FADE_OUT_MS;
+
+const LETTER_RISE = 16;
+const EXIT_LIFT = 8;
+const LINE_WIDTH = 56;
+
+const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+
+// Native interpolations can't take an easing function, so the curve is sampled.
+function easedRange(start, duration, from, to, ease = easeOutCubic, samples = 8) {
+    const inputRange = [];
+    const outputRange = [];
+    for (let i = 0; i <= samples; i += 1) {
+        const t = i / samples;
+        inputRange.push(start + duration * t);
+        outputRange.push(from + (to - from) * ease(t));
+    }
+    return {inputRange, outputRange, extrapolate: 'clamp'};
+}
+
+// The redesign's serif (Fraunces) once it is loaded; a system serif until then.
+const serif = () => {
+    try {
+        if (Font.isLoaded('Fraunces_400Regular')) return {fontFamily: 'Fraunces_400Regular'};
+    } catch (error) {
+        // Fall through to the system serif.
+    }
+    return {fontFamily: Platform.select({ios: 'Georgia', android: 'serif', default: undefined})};
+};
+
+// Light themes use the redesign's paper; dark themes keep the app's own colours.
+const paletteFor = (theme) => (
+    theme?.statusBar === 'light-content'
+        ? {canvas: theme.background || '#121212', text: theme.headerTitle || '#FFFFFF'}
+        : {canvas: CREAM, text: INK}
+);
 
 /**
- * A waving 👋 that bounces in with "Welcome Back!" underneath, then fades out.
- * With the phone's Reduce Motion setting on, the hand and text simply fade in.
+ * Plays once each time the user enters the app, both after logging in and
+ * when a saved session is restored. Warm paper fades in over the app, then
+ * "Welcome back" rises into place one letter at a time and a short green line
+ * draws underneath it, like the ring in the rank-up celebration. Then it all
+ * fades out into the app. About 2.3 seconds. It never blocks touches.
  *
- * Mount it on the authenticated side of the app so it plays once each time the
- * user enters the app, both after logging in and when a saved session is
- * restored. It never blocks touches.
+ * With the phone's Reduce Motion setting on, the message and line simply fade
+ * in and out together.
  *
  * Props:
  * - ready: wait until this is true before deciding whether to play.
  * - skip: when true at the moment `ready` becomes true, never play (used to stay
  *   out of the way of the first-run tutorial). Read once, so a later change of
  *   `skip` does not start the animation.
- * - onFinish: called after the animation has fully faded out.
+ * - onFinish: called after it has faded out.
  */
 export default function WelcomeBack({ready = true, skip = false, onFinish}) {
-    const {currentTheme} = useContext(ThemeContext);
+    const {currentTheme} = useContext(ThemeContext) || {};
+    const palette = paletteFor(currentTheme);
     const [phase, setPhase] = useState('waiting'); // waiting | playing | done
+    const calm = useRef(isReduceMotionOn()).current;
 
-    const overlayOpacity = useRef(new Animated.Value(0)).current;
-    const handScale = useRef(new Animated.Value(0.3)).current;
-    const handRotate = useRef(new Animated.Value(0)).current;
-    const textOpacity = useRef(new Animated.Value(0)).current;
-    const textOffset = useRef(new Animated.Value(12)).current;
+    // One clock, run on the native side, drives everything, so a busy JS
+    // thread (the app loading after login) can't stall it.
+    const clock = useRef(new Animated.Value(0)).current;
 
     useEffect(() => {
         if (phase === 'waiting' && ready) {
@@ -42,155 +95,124 @@ export default function WelcomeBack({ready = true, skip = false, onFinish}) {
 
     useEffect(() => {
         if (phase !== 'playing') return undefined;
+        AccessibilityInfo.announceForAccessibility?.('Welcome back');
 
-        AccessibilityInfo.announceForAccessibility?.('Welcome back!');
-
-        const fadeIn = (value, delay = 0) => Animated.timing(value, {
-            toValue: 1,
-            duration: 300,
-            delay,
+        const timeline = Animated.timing(clock, {
+            toValue: WELCOME_BACK_TOTAL_MS,
+            duration: WELCOME_BACK_TOTAL_MS,
+            easing: Easing.linear,
             useNativeDriver: true,
         });
-        // Reduce Motion: the hand and text just fade in, with no bounce or wave.
-        const calm = isReduceMotionOn();
-        if (calm) {
-            handScale.setValue(1);
-            textOffset.setValue(0);
-        }
-
-        const wave = (toValue) => Animated.timing(handRotate, {
-            toValue,
-            duration: 140,
-            easing: Easing.inOut(Easing.quad),
-            useNativeDriver: true,
-        });
-
-        const animation = calm ? Animated.parallel([
-            fadeIn(overlayOpacity),
-            fadeIn(textOpacity, 150),
-        ]) : Animated.parallel([
-            Animated.timing(overlayOpacity, {
-                toValue: 1,
-                duration: 200,
-                useNativeDriver: true,
-            }),
-            // Low friction gives the hand its bounce.
-            Animated.spring(handScale, {
-                toValue: 1,
-                friction: 4,
-                tension: 90,
-                useNativeDriver: true,
-            }),
-            Animated.sequence([
-                Animated.delay(250),
-                wave(1), wave(-0.5), wave(1), wave(-0.5), wave(0),
-            ]),
-            Animated.sequence([
-                Animated.delay(300),
-                Animated.parallel([
-                    Animated.timing(textOpacity, {
-                        toValue: 1,
-                        duration: 300,
-                        useNativeDriver: true,
-                    }),
-                    Animated.timing(textOffset, {
-                        toValue: 0,
-                        duration: 300,
-                        easing: Easing.out(Easing.cubic),
-                        useNativeDriver: true,
-                    }),
-                ]),
-            ]),
-        ]);
-
         let cancelled = false;
-        const fadeOut = Animated.timing(overlayOpacity, {
-            toValue: 0,
-            duration: WELCOME_BACK_FADE_OUT_MS,
-            useNativeDriver: true,
+        timeline.start(({finished}) => {
+            if (cancelled || !finished) return;
+            setPhase('done');
+            onFinish?.();
         });
-
-        animation.start();
-        // The hold is a timer, not Animated.delay, so the fade-out starts at
-        // the same moment no matter how long the spring takes to settle.
-        const holdTimer = setTimeout(() => {
-            fadeOut.start(() => {
-                if (cancelled) return;
-                setPhase('done');
-                onFinish?.();
-            });
-        }, WELCOME_BACK_HOLD_MS);
-
         return () => {
             cancelled = true;
-            clearTimeout(holdTimer);
-            animation.stop();
-            fadeOut.stop();
+            timeline.stop();
         };
         // onFinish is intentionally left out: a new callback identity on a
         // parent re-render must not restart the animation.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [phase]);
 
-    if (phase !== 'playing') return null;
+    // Built once: new interpolation nodes on a re-render would cut off the
+    // running native animation.
+    const motion = useMemo(() => ({
+        screen: clock.interpolate({
+            inputRange: [0, SCREEN_IN_MS, FADE_OUT_START_MS, WELCOME_BACK_TOTAL_MS],
+            outputRange: [0, 1, 1, 0],
+            extrapolate: 'clamp',
+        }),
+        // The message drifts up slightly as everything fades away.
+        lift: calm ? 0 : clock.interpolate(
+            easedRange(FADE_OUT_START_MS, FADE_OUT_MS, 0, -EXIT_LIFT, (t) => t * t),
+        ),
+        letters: LETTERS.map((_, i) => {
+            if (calm) return {opacity: 1, rise: 0};
+            const start = LETTERS_AT + i * LETTER_STAGGER_MS;
+            return {
+                opacity: clock.interpolate({
+                    inputRange: [start, start + LETTER_MS * 0.6],
+                    outputRange: [0, 1],
+                    extrapolate: 'clamp',
+                }),
+                rise: clock.interpolate(easedRange(start, LETTER_MS, LETTER_RISE, 0)),
+            };
+        }),
+        line: calm ? 1 : clock.interpolate(easedRange(LINE_AT, LINE_MS, 0, 1)),
+    }), [calm, clock]);
 
-    const light = isLightTheme(currentTheme);
-    const rotate = handRotate.interpolate({
-        inputRange: [-1, 1],
-        outputRange: ['-20deg', '20deg'],
-    });
+    if (phase !== 'playing') return null;
 
     return (
         <Animated.View
             testID="welcome-back-overlay"
             pointerEvents="none"
-            style={[
-                StyleSheet.absoluteFill,
-                styles.overlay,
-                {
-                    opacity: overlayOpacity,
-                    backgroundColor: light ? 'rgba(255, 255, 255, 0.92)' : 'rgba(0, 0, 0, 0.85)',
-                },
-            ]}
+            style={[StyleSheet.absoluteFill, styles.overlay, {backgroundColor: palette.canvas, opacity: motion.screen}]}
         >
-            <Animated.Text
-                accessibilityElementsHidden
-                importantForAccessibility="no"
-                style={[styles.hand, {transform: [{scale: handScale}, {rotate}]}]}
-            >
-                👋
-            </Animated.Text>
-            <Animated.Text
-                style={[
-                    styles.title,
-                    {
-                        color: currentTheme?.headerTitle ?? (light ? '#000' : '#fff'),
-                        opacity: textOpacity,
-                        transform: [{translateY: textOffset}],
-                    },
-                ]}
-            >
-                Welcome Back!
-            </Animated.Text>
+            <Animated.View testID="welcome-back-content" style={[styles.content, {transform: [{translateY: motion.lift}]}]}>
+                <View
+                    testID="welcome-back-message"
+                    accessible
+                    accessibilityRole="header"
+                    accessibilityLabel={MESSAGE}
+                    style={styles.message}
+                >
+                    {LETTERS.map((letter, i) => (
+                        <Animated.Text
+                            key={i}
+                            testID={`welcome-back-letter-${i}`}
+                            style={[
+                                styles.letter,
+                                serif(),
+                                {
+                                    color: palette.text,
+                                    opacity: motion.letters[i].opacity,
+                                    transform: [{translateY: motion.letters[i].rise}],
+                                },
+                            ]}
+                        >
+                            {letter}
+                        </Animated.Text>
+                    ))}
+                </View>
+                <Animated.View
+                    testID="welcome-back-line"
+                    style={[styles.line, {transform: [{scaleX: motion.line}]}]}
+                />
+            </Animated.View>
         </Animated.View>
     );
 }
 
 const styles = StyleSheet.create({
     overlay: {
-        alignItems: 'center',
-        justifyContent: 'center',
         zIndex: 1000,
         elevation: 1000,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
-    hand: {
-        fontSize: 88,
-        // Pivot near the wrist so the rotation reads as a wave.
-        transformOrigin: '70% 90%',
+    content: {
+        alignItems: 'center',
+        paddingHorizontal: 24,
     },
-    title: {
-        marginTop: 16,
-        fontSize: 28,
-        fontWeight: '700',
+    message: {
+        flexDirection: 'row',
+    },
+    // The redesign's display style.
+    letter: {
+        fontSize: 40,
+        lineHeight: 48,
+        fontWeight: '400',
+    },
+    line: {
+        marginTop: 14,
+        width: LINE_WIDTH,
+        height: 3,
+        borderRadius: 1.5,
+        backgroundColor: GREEN,
     },
 });
