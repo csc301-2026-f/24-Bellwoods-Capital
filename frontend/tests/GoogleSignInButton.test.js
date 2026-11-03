@@ -291,3 +291,40 @@ describe('Sign Up screen with the Google button', () => {
         expect(screen.queryByText('Continue with Google')).toBeNull();
     });
 });
+
+describe('Log In screen with the Google button', () => {
+    const LogIn = require('../screens/Authentication/LogIn').default;
+    const navigation = {navigate: jest.fn()};
+
+    beforeEach(() => {
+        jest.spyOn(console, 'log').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    function renderLogIn() {
+        return render(
+            <NetworkContext.Provider value={{signIn: jest.fn(), googleSignIn: jest.fn()}}>
+                <LogIn navigation={navigation} route={{params: ''}} />
+            </NetworkContext.Provider>
+        );
+    }
+
+    it('offers "Continue with Google" under Sign in when Google is available', () => {
+        setup();
+        const screen = renderLogIn();
+        expect(screen.getByText('Sign in')).toBeTruthy();
+        expect(screen.getByText('or')).toBeTruthy();
+        expect(screen.getByText('Continue with Google')).toBeTruthy();
+    });
+
+    it('shows only the normal login form when Google is unavailable', () => {
+        setup({google: 'missing'});
+        const screen = renderLogIn();
+        expect(screen.getByText('Sign in')).toBeTruthy();
+        expect(screen.queryByText('Continue with Google')).toBeNull();
+        expect(screen.queryByText('or')).toBeNull();
+    });
+});

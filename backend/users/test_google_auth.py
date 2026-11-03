@@ -1,10 +1,13 @@
 import os
 from unittest import mock
 
+from django.db import IntegrityError
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
+from questdata.models import QuestFeedback
 from users.models import User, UserMeta
 
 URL = "/api/auth/social-login/"
@@ -160,6 +163,90 @@ class GoogleSocialLoginTests(TestCase):
         verify.return_value = google_claims(iss="https://evil.example.com")
         response = self.post({"provider": "google", "id_token": "good-token"})
         self.assertEqual(response.status_code, 401)
+
+    @mock.patch("users.google_auth.verify_google_id_token")
+    def test_disabled_account_that_was_used_is_not_revived(self, verify):
+        user = User.objects.create_user(username="banned", email="banned@gmail.com", password="pw12345!")
+        UserMeta.objects.create(user=user, firstname="B", lastname="N", age=30, sex="M")
+        user.last_login = timezone.now()
+        user.is_active = False
+        user.save()
+        verify.return_value = google_claims(email="banned@gmail.com")
+
+        response = self.post({"provider": "google", "id_token": "good-token"})
+
+        self.assertEqual(response.status_code, 403)
+        user.refresh_from_db()
+        self.assertFalse(user.is_active)
+        self.assertTrue(user.check_password("pw12345!"))
+
+    @mock.patch("users.google_auth.verify_google_id_token")
+    def test_disabled_account_with_quest_history_is_not_revived(self, verify):
+        from journeys.models import Quest
+        user = User.objects.create_user(username="used", email="used@gmail.com", password="pw12345!")
+        user.is_active = False
+        user.save()
+        quest = Quest.objects.create(name="Q", description="d")
+        QuestFeedback.objects.create(user=user, quest=quest, answer="", quest_rating=5, feeling_rating=5)
+        verify.return_value = google_claims(email="used@gmail.com")
+
+        response = self.post({"provider": "google", "id_token": "good-token"})
+
+        self.assertEqual(response.status_code, 403)
+        user.refresh_from_db()
+        self.assertFalse(user.is_active)
+        self.assertTrue(user.has_usable_password())
+
+    @mock.patch("users.google_auth.verify_google_id_token")
+    def test_google_sign_in_records_last_login(self, verify):
+        verify.return_value = google_claims()
+        self.post({"provider": "google", "id_token": "good-token"})
+        self.assertIsNotNone(User.objects.get(email="new.person@gmail.com").last_login)
+
+    def test_returns_503_when_google_cannot_be_reached(self):
+        from google.auth.exceptions import TransportError
+        with mock.patch("users.google_auth.verify_google_id_token",
+                        side_effect=TransportError("network down")):
+            response = self.post({"provider": "google", "id_token": "x"})
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("reach Google", response.data["response"])
+
+    def test_other_google_auth_errors_are_rejected_as_401(self):
+        from google.auth.exceptions import GoogleAuthError
+        with mock.patch("users.google_auth.verify_google_id_token",
+                        side_effect=GoogleAuthError("bad cert")):
+            response = self.post({"provider": "google", "id_token": "x"})
+        self.assertEqual(response.status_code, 401)
+
+    @mock.patch("users.google_auth.verify_google_id_token")
+    def test_simultaneous_sign_up_retries_and_logs_into_the_new_account(self, verify):
+        verify.return_value = google_claims(email="race@gmail.com")
+        real = __import__("users.google_auth", fromlist=["find_or_create_google_user"]).find_or_create_google_user
+        calls = {"n": 0}
+
+        def flaky(email, claims):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                # The "other request" creates the account first, then ours collides.
+                other = User.objects.create_user(username="race", email="race@gmail.com")
+                UserMeta.objects.create(user=other, firstname="", lastname="", age=0, sex="")
+                raise IntegrityError("duplicate key")
+            return real(email, claims)
+
+        with mock.patch("users.google_auth.find_or_create_google_user", side_effect=flaky):
+            response = self.post({"provider": "google", "id_token": "good-token"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["username"], "race")
+        self.assertEqual(User.objects.filter(email__iexact="race@gmail.com").count(), 1)
+
+    @mock.patch("users.google_auth.verify_google_id_token")
+    def test_repeated_integrity_errors_return_409(self, verify):
+        verify.return_value = google_claims()
+        with mock.patch("users.google_auth.find_or_create_google_user",
+                        side_effect=IntegrityError("duplicate key")):
+            response = self.post({"provider": "google", "id_token": "good-token"})
+        self.assertEqual(response.status_code, 409)
 
     def test_missing_token_is_a_bad_request(self):
         response = self.post({"provider": "google"})
