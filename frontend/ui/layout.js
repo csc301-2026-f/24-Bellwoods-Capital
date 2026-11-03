@@ -126,12 +126,11 @@ export const StreakWeek = ({days}) => (
             <View key={i} style={{alignItems: "center", gap: 6}}>
                 <Txt variant="micro" color={d.today ? colors.ink : colors.muted}>{d.label}</Txt>
                 {d.done ? (
-                    <View style={[styles.day, {backgroundColor: colors.accent, borderColor: colors.accentDeep,
-                        borderWidth: 2, borderBottomWidth: 3}]}>
-                        <Icon name="check" size={14} color={colors.onAccent} weight="bold"/>
+                    <View style={[styles.day, {backgroundColor: colors.accent}]}>
+                        <Icon name="check" size={14} color={colors.onInk} weight="bold"/>
                     </View>
                 ) : d.today ? (
-                    <View style={[styles.day, {borderWidth: 2, borderColor: colors.accent, borderStyle: "dashed"}]}/>
+                    <View style={[styles.day, {borderWidth: 1.5, borderColor: colors.accent, borderStyle: "dashed"}]}/>
                 ) : (
                     <View style={[styles.day, {backgroundColor: colors.sunken}]}/>
                 )}
@@ -142,12 +141,11 @@ export const StreakWeek = ({days}) => (
 
 const styles = StyleSheet.create({
     nav: {height: 56, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 20},
-    sheet: {backgroundColor: colors.canvas, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 10,
+    sheet: {backgroundColor: colors.canvas, borderTopLeftRadius: 30, borderTopRightRadius: 30, paddingTop: 10,
         paddingHorizontal: space.screen, maxHeight: "92%"},
     grab: {width: 38, height: 5, borderRadius: 3, backgroundColor: colors.lineStrong, alignSelf: "center",
         marginBottom: 18},
     toast: {position: "absolute", left: space.screen, right: space.screen, flexDirection: "row", alignItems: "center",
-        gap: 10, padding: 14, paddingHorizontal: 16, borderRadius: 14, backgroundColor: colors.ink,
-        borderBottomWidth: 4, borderColor: "#24150C"},
-    day: {width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center"},
+        gap: 10, padding: 14, paddingHorizontal: 16, borderRadius: 16, backgroundColor: colors.ink},
+    day: {width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center"},
 });

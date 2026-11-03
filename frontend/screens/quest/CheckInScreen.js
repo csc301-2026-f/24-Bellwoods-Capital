@@ -85,8 +85,8 @@ const CheckInScreen = ({route, navigation}) => {
                                    accessibilityState={{selected: on}} accessibilityLabel={m.label}
                                    style={{alignItems: "center", gap: 8, width: 60}}>
                             <View style={{width: 56, height: 56, borderRadius: 28, alignItems: "center",
-                                justifyContent: "center", backgroundColor: on ? colors.ink : colors.surface,
-                                borderWidth: 2, borderBottomWidth: 3, borderColor: on ? colors.ink : colors.edge}}>
+                                justifyContent: "center", backgroundColor: on ? colors.ink : "transparent",
+                                borderWidth: on ? 0 : 1, borderColor: colors.lineStrong}}>
                                 <Icon name={m.icon} size={26} color={on ? colors.onInk : colors.ink2}/>
                             </View>
                             <Txt variant="caption" color={on ? colors.ink : colors.ink2}>{m.label}</Txt>

@@ -167,7 +167,7 @@ const Tabs = () => {
                     headerShown: false,
                     tabBarHideOnKeyboard: true,
                     tabBarLabel: tab.label,
-                    tabBarActiveTintColor: colors.accent,
+                    tabBarActiveTintColor: colors.ink,
                     tabBarInactiveTintColor: colors.muted,
                     tabBarLabelStyle: {...type.micro, letterSpacing: 0, marginTop: 2},
                     tabBarIcon: ({color, focused: on}) => (

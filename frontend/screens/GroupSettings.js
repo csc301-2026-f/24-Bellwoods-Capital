@@ -504,7 +504,7 @@ const GroupSettings = ({route}) => {
                                                         <TouchableOpacity
                                                             style={[
                                                                 styles.modalMemberCard,
-                                                                isSelected && {backgroundColor: "#E4F0CC"}
+                                                                isSelected && {backgroundColor: "#E2EADF"}
                                                             ]}
                                                             onPress={() => toggleBuddySelection(item.name)}
                                                         >
@@ -515,7 +515,7 @@ const GroupSettings = ({route}) => {
                                                                     <Ionicons
                                                                         name="person-outline"
                                                                         size={25}
-                                                                        color="#3B2416"/>
+                                                                        color="#1E2420"/>
                                                                 </View>
                                                                 <View
                                                                     style={styles.textBox}>
@@ -561,7 +561,7 @@ const GroupSettings = ({route}) => {
                                                     style={[
                                                         styles.modalButton,
                                                         {
-                                                            backgroundColor: buddiesToAdd.length > 0 ? "#3B2416" : "#3b3b3b",
+                                                            backgroundColor: buddiesToAdd.length > 0 ? "#1E2420" : "#3b3b3b",
                                                         },
                                                     ]}
                                                     onPress={handleAddParticipants}
@@ -616,7 +616,7 @@ const GroupSettings = ({route}) => {
                                                 <Text>Cancel</Text>
                                             </TouchableOpacity>
                                             <TouchableOpacity
-                                                style={[styles.modalButton, {backgroundColor: "#3B2416"}]}
+                                                style={[styles.modalButton, {backgroundColor: "#1E2420"}]}
                                                 onPress={async () => {
                                                     if (!currentUserIsAdmin) {
                                                         setRenameModalVisible(false);
@@ -984,7 +984,7 @@ const createStyles = (theme) => StyleSheet.create({
         fontSize: 24,
         fontWeight: "bold",
         marginBottom: 10,
-        color: "#3B2416",
+        color: "#1E2420",
     },
     modalInput: {
         borderWidth: 1,
@@ -1023,13 +1023,13 @@ const createStyles = (theme) => StyleSheet.create({
         height: 30,
         borderRadius: 10,
         borderWidth: 2,
-        borderColor: "#3B2416",
+        borderColor: "#1E2420",
     },
     circleFilled: {
         width: 30,
         height: 30,
         borderRadius: 10,
-        backgroundColor: "#3B2416",
+        backgroundColor: "#1E2420",
         alignItems: "center",
         justifyContent: "center",
     },

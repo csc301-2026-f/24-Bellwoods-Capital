@@ -166,14 +166,14 @@ const ContactList = ({ navigation, route }) => {
             styles.contactItemContainer,
             {
                 backgroundColor: 'white',
-                borderColor: isSelected ? '#3E7A26' : 'gray',
+                borderColor: isSelected ? '#2F5D46' : 'gray',
             },
         ]}
         onPress={() => handleSelectBuddy(item.name)} // Pass username
       >
         <Text>{`${item.name} (${item.realName})`}</Text>
         {isSelected && (
-            <Text style={{ color: '#3E7A26', fontWeight: 'bold' }}>SELECTED FOR GROUP CHAT</Text>
+            <Text style={{ color: '#2F5D46', fontWeight: 'bold' }}>SELECTED FOR GROUP CHAT</Text>
         )}
       </TouchableOpacity>
     );
@@ -405,7 +405,7 @@ export default ContactList;
 const styles = StyleSheet.create({
   title:{
     fontSize: 15,
-    color: "#3B2416",
+    color: "#1E2420",
     fontWeight: 'bold'
   },
   sectionText:{
@@ -423,7 +423,7 @@ const styles = StyleSheet.create({
   },
   moreButtonText:{
     fontSize: 13, 
-    color: "#3B2416"
+    color: "#1E2420"
   },
   input: {
     width: 200,
@@ -441,7 +441,7 @@ const styles = StyleSheet.create({
     margin: 20,
     paddingTop: 15,
     paddingBottom: 15,
-    backgroundColor: "#3B2416",
+    backgroundColor: "#1E2420",
     borderRadius: 30,
     borderWidth: 1,
     borderColor: "#efefef",
@@ -585,7 +585,7 @@ const styles = StyleSheet.create({
     marginTop: '3%',
     flex: 1,
     marginHorizontal: 5,
-    backgroundColor: "#3E7A26",
+    backgroundColor: "#2F5D46",
     padding: 10,
     borderRadius: 15,
     alignItems: 'center',

@@ -40,7 +40,7 @@ const AchievementsScreen = ({navigation}) => {
                                 return (
                                     <View key={a.title} style={{flex: 1, alignItems: "center", gap: 6, padding: 12,
                                         borderRadius: 18, backgroundColor: on ? colors.surface : "transparent",
-                                        borderWidth: on ? 2 : 0, borderBottomWidth: on ? 4 : 0, borderColor: colors.edge}}>
+                                        borderWidth: on ? 1 : 0, borderColor: colors.line}}>
                                         <View style={{width: 56, height: 56, borderRadius: 28, alignItems: "center",
                                             justifyContent: "center", backgroundColor: on ? colors.accentTint : colors.sunken}}>
                                             <Icon name={on ? a.icon : "lock-simple"} size={24}

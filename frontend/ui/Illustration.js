@@ -22,9 +22,13 @@ const xmlFor = (name) =>
         ? HERO
         : `<svg viewBox="0 0 400 240" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">${ART[name] || ART.focus}</svg>`;
 
-/** Category artwork that fills its box, cropping like CSS `cover`. */
-const Illustration = ({name = "focus", width = "100%", height = 120, radius = 0, style}) => (
-    <View style={[{width, height, borderRadius: radius, overflow: "hidden"}, style]}>
+/**
+ * Category artwork that fills its box, cropping like CSS `cover`.
+ * Pass `aspectRatio` instead of `height` for banners, so the art keeps the same crop at any width.
+ */
+const Illustration = ({name = "focus", width = "100%", height = 120, aspectRatio, radius = 0, style}) => (
+    <View style={[{width, borderRadius: radius, overflow: "hidden"},
+        aspectRatio ? {aspectRatio} : {height}, style]}>
         <SvgXml xml={xmlFor(name)} width="100%" height="100%"/>
     </View>
 );

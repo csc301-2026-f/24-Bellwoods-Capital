@@ -714,7 +714,8 @@ export class NetworkContextProvider extends React.Component {
     };
 
     // Get journeys from the server
-    getFeaturedJourneys = async () => {
+    // With quiet, a failure is only logged (the caller shows its own error state).
+    getFeaturedJourneys = async ({quiet = false} = {}) => {
         const data = {
             method: "GET",
             headers: {
@@ -731,7 +732,7 @@ export class NetworkContextProvider extends React.Component {
         } catch (e) {
             console.log("getFeaturedJourneys fails");
             console.log(e);
-            this.displayGetJourneyAlert();
+            if (!quiet) this.displayGetJourneyAlert();
         }
     };
 
@@ -904,7 +905,8 @@ export class NetworkContextProvider extends React.Component {
     };
 
     // Get progress of a particular journey with a given id
-    getJourneyProgress = async (journeyId) => {
+    // With quiet, a failure returns null without an alert.
+    getJourneyProgress = async (journeyId, {quiet = false} = {}) => {
         if (!journeyId) {
             return [];
         }
@@ -921,6 +923,7 @@ export class NetworkContextProvider extends React.Component {
             );
             if (!fetchResponse.ok) {
                 console.log("HTTP error!", fetchResponse.status);
+                if (quiet) return null;
                 this.displayNoConnectionAlert();
                 return [];
             }
@@ -929,6 +932,7 @@ export class NetworkContextProvider extends React.Component {
         } catch (e) {
             console.log("getJourneyProgress fails");
             console.log(e);
+            if (quiet) return null;
             this.displayNoConnectionAlert(e);
             return [];
         }
@@ -1034,7 +1038,8 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
-    getActiveJourneys = async () => {
+    // With quiet, a failure returns null without an alert, so the caller can tell "none" from "couldn't load".
+    getActiveJourneys = async ({quiet = false} = {}) => {
         const data = {
             method: "GET",
             headers: {
@@ -1046,10 +1051,12 @@ export class NetworkContextProvider extends React.Component {
                 url + "/api/auth/get_active_journeys/",
                 data
             );
+            if (quiet && !fetchResponse.ok) return null;
             return await fetchResponse.json();
         } catch (e) {
             console.log("getActiveJourneys fails");
             console.log(e);
+            if (quiet) return null;
             this.displayNoConnectionAlert(e);
             return [];
         }
@@ -1400,7 +1407,8 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
-    fetchQuestHistory = async () => {
+    // With quiet, a failure returns null without an alert.
+    fetchQuestHistory = async ({quiet = false} = {}) => {
         const data = {
             method: "GET",
             headers: {
@@ -1409,18 +1417,20 @@ export class NetworkContextProvider extends React.Component {
         };
         try {
             let fetchResponse = await fetch(url + "/api/questdata/getHistory/", data);
+            if (quiet && !fetchResponse.ok) return null;
             const respJson = await fetchResponse.json();
             console.log("hehehe ", respJson);
             return respJson;
         } catch (e) {
             console.log("fetchQuestHistory fails");
             console.log(e);
-            this.displayNoConnectionAlert(e);
+            if (!quiet) this.displayNoConnectionAlert(e);
             return null;
         }
     };
 
-    getFeaturedQuests = async (forceRefresh = false) => {
+    // With quiet, a failure returns null without an alert.
+    getFeaturedQuests = async (forceRefresh = false, {quiet = false} = {}) => {
         // Check if we already have quests with user data
         if (!forceRefresh && this.state.allQuests.length > 0 && this.state.allQuests[0]?.hasOwnProperty('is_playlist')) {
             return this.state.allQuests;
@@ -1437,7 +1447,7 @@ export class NetworkContextProvider extends React.Component {
 
             if (!fetchResponse.ok) {
                 console.log("getFeaturedQuests failed with status:", fetchResponse.status);
-                this.displayNoConnectionAlert();
+                if (!quiet) this.displayNoConnectionAlert();
                 return null;
             }
 
@@ -1449,7 +1459,7 @@ export class NetworkContextProvider extends React.Component {
         } catch (e) {
             console.log("getFeaturedQuests fails");
             console.log(e);
-            this.displayNoConnectionAlert(e);
+            if (!quiet) this.displayNoConnectionAlert(e);
             return null;
         }
     };

@@ -75,8 +75,8 @@ const UnlockScreen = ({navigation}) => {
                                         <Pressable onPress={() => setConfirm(q)}
                                                    accessibilityLabel={`Unlock for ${q.unlock_price} coins`}
                                                    style={{height: 36, borderRadius: 12, paddingHorizontal: 12, gap: 6,
-                                                       flexDirection: "row", alignItems: "center",
-                                                       borderWidth: 2, borderBottomWidth: 3, borderColor: colors.edge, backgroundColor: colors.surface}}>
+                                                       flexDirection: "row", alignItems: "center", borderWidth: 1,
+                                                       borderColor: colors.lineStrong}}>
                                             <Icon name={affordable ? "coin" : "lock-simple"} size={14}
                                                   color={affordable ? colors.gold : colors.muted} weight="fill"/>
                                             <Txt variant="smallStrong" color={affordable ? colors.ink : colors.muted}>
@@ -110,7 +110,7 @@ const UnlockScreen = ({navigation}) => {
             <Sheet visible={!!confirm} onClose={() => setConfirm(null)} gap={10}>
                 {confirm ? (
                     <>
-                        <Illustration name={categoryForQuest(confirm, journeyMap)} height={150} radius={18}/>
+                        <Illustration name={categoryForQuest(confirm, journeyMap)} aspectRatio={2} radius={18}/>
                         <Txt variant="heading" style={{marginTop: 6}}>Unlock {confirm.name}?</Txt>
                         <Txt variant="small" color={colors.ink2}>
                             {coins >= confirm.unlock_price

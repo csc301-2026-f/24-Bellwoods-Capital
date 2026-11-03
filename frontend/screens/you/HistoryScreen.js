@@ -93,8 +93,8 @@ const HistoryScreen = ({navigation}) => {
                                     {canRedo ? (
                                         <Pressable onPress={() => redo(item)} accessibilityLabel="Do this quest again"
                                                    style={{height: 32, borderRadius: 10, paddingHorizontal: 10, gap: 5,
-                                                       flexDirection: "row", alignItems: "center",
-                                                       borderWidth: 2, borderBottomWidth: 3, borderColor: colors.edge, backgroundColor: colors.surface}}>
+                                                       flexDirection: "row", alignItems: "center", borderWidth: 1,
+                                                       borderColor: colors.lineStrong}}>
                                             <Icon name="arrows-clockwise" size={14}/>
                                             <Txt variant="captionStrong">Redo</Txt>
                                         </Pressable>

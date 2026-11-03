@@ -1,7 +1,7 @@
 import React, {useState} from "react";
 import {ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View} from "react-native";
 import Svg, {Circle} from "react-native-svg";
-import {categories, colors, edge, radius, size, type} from "../theme/tokens";
+import {categories, colors, radius, size, type} from "../theme/tokens";
 import Icon from "./Icon";
 import Illustration from "./Illustration";
 
@@ -16,14 +16,12 @@ export const Txt = ({variant = "body", color = colors.ink, align, style, childre
 
 // ---------- Buttons ----------
 
-// Chunky buttons: a 2 px outline and a 4 px bottom edge that flattens when pressed, like a pixel-game button.
 const BUTTON_STYLES = {
-    primary: {bg: colors.accent, fg: colors.onAccent, border: colors.accentDeep},
-    accent: {bg: colors.honey, fg: colors.ink, border: colors.honeyDeep},
-    dark: {bg: colors.ink, fg: colors.onInk, border: colors.ink},
-    secondary: {bg: colors.surface, fg: colors.ink, border: colors.edge},
+    primary: {bg: colors.ink, fg: colors.onInk},
+    accent: {bg: colors.accent, fg: colors.onInk},
+    secondary: {bg: "transparent", fg: colors.ink, border: colors.lineStrong},
     ghost: {bg: "transparent", fg: colors.ink},
-    danger: {bg: colors.dangerTint, fg: colors.danger, border: "#EBB8AF"},
+    danger: {bg: colors.dangerTint, fg: colors.danger},
 };
 
 export const Button = ({
@@ -38,26 +36,21 @@ export const Button = ({
             accessibilityRole="button"
             accessibilityState={{disabled: disabled || loading}}
             onPress={disabled || loading ? undefined : onPress}
-            style={({pressed}) => {
-                const chunky = !!s.border && !disabled;
-                const down = chunky && pressed;
-                return [
-                    styles.button,
-                    {
-                        height,
-                        borderRadius: small ? 11 : radius.button,
-                        paddingHorizontal: small ? 16 : 24,
-                        backgroundColor: disabled ? colors.sunken : s.bg,
-                        borderWidth: chunky ? edge.width : 0,
-                        borderBottomWidth: chunky ? (down ? edge.pressedBottom : edge.bottom) : 0,
-                        borderColor: s.border,
-                        alignSelf: inline ? "flex-start" : "stretch",
-                        transform: [{translateY: down ? edge.bottom - edge.pressedBottom : 0}],
-                        opacity: pressed && variant === "ghost" ? 0.6 : 1,
-                    },
-                    style,
-                ];
-            }}
+            style={({pressed}) => [
+                styles.button,
+                {
+                    height,
+                    borderRadius: small ? 12 : radius.button,
+                    paddingHorizontal: small ? 16 : 24,
+                    backgroundColor: disabled ? colors.sunken : s.bg,
+                    borderWidth: s.border ? 1 : 0,
+                    borderColor: s.border,
+                    alignSelf: inline ? "flex-start" : "stretch",
+                    transform: [{scale: pressed ? 0.98 : 1}],
+                    opacity: pressed && variant === "ghost" ? 0.6 : 1,
+                },
+                style,
+            ]}
         >
             {loading ? (
                 <ActivityIndicator color={s.fg}/>
@@ -82,11 +75,10 @@ export const IconButton = ({icon, onPress, filled = false, plain = false, size: 
         hitSlop={6}
         style={({pressed}) => [
             {
-                width: s, height: s, borderRadius: radius.iconButton, alignItems: "center", justifyContent: "center",
-                borderWidth: plain ? 0 : edge.width, borderBottomWidth: plain ? 0 : pressed ? edge.width : 3,
-                borderColor: colors.edge,
-                backgroundColor: filled ? colors.canvas : plain ? "transparent" : colors.surface,
-                transform: [{translateY: !plain && pressed ? 1 : 0}],
+                width: s, height: s, borderRadius: 14, alignItems: "center", justifyContent: "center",
+                borderWidth: plain || filled ? 0 : 1, borderColor: colors.lineStrong,
+                backgroundColor: filled ? colors.canvas : "transparent",
+                opacity: pressed ? 0.6 : 1,
             },
             style,
         ]}
@@ -108,14 +100,14 @@ export const Field = React.forwardRef(({
 }, ref) => {
     const [focused, setFocused] = useState(false);
     const [hidden, setHidden] = useState(true);
-    const borderColor = error ? colors.danger : focused ? colors.accent : colors.edge;
+    const borderColor = error ? colors.danger : focused ? colors.ink : colors.lineStrong;
     return (
         <View style={[{alignSelf: "stretch"}, style]}>
             {label ? <Txt variant="small" color={colors.ink2} style={{marginBottom: 8}}>{label}</Txt> : null}
             <View
                 style={[
                     styles.input,
-                    {borderColor, borderWidth: edge.width},
+                    {borderColor, borderWidth: error || focused ? 1.5 : 1},
                     multiline && {height: undefined, minHeight: 150, alignItems: "flex-start", paddingVertical: 14},
                 ]}
             >
@@ -153,7 +145,7 @@ export const Field = React.forwardRef(({
 });
 
 export const SearchField = ({value, onChangeText, placeholder, onClear, active}) => (
-    <View style={[styles.search, active && {borderColor: colors.accent}]}>
+    <View style={[styles.search, active && {borderColor: colors.ink, borderWidth: 1.5}]}>
         <Icon name="magnifying-glass" size={18} color={colors.muted}/>
         <TextInput
             value={value}
@@ -189,8 +181,8 @@ export const Chip = ({label, selected = false, dot, small = false, onPress, test
                 height: small ? size.chipSmall : size.chip,
                 borderRadius: small ? radius.chipSmall : radius.chip,
                 paddingHorizontal: small ? 13 : 15,
-                backgroundColor: selected ? colors.ink : colors.surface,
-                borderColor: selected ? colors.ink : colors.edge,
+                backgroundColor: selected ? colors.ink : "transparent",
+                borderColor: selected ? colors.ink : colors.lineStrong,
                 opacity: pressed ? 0.75 : 1,
             },
         ]}
@@ -213,7 +205,7 @@ export const Tag = ({label, category, icon, tone}) => {
 };
 
 export const Card = ({children, style, padded = false, tint}) => (
-    <View style={[styles.card, padded && {padding: 18}, tint && {backgroundColor: tint, borderColor: "#00000014"}, style]}>
+    <View style={[styles.card, padded && {padding: 18}, tint && {backgroundColor: tint, borderWidth: 0}, style]}>
         {children}
     </View>
 );
@@ -324,7 +316,7 @@ export const Ring = ({size: d = 104, progress = 0, thickness = 5, children}) => 
 
 export const Coins = ({amount}) => (
     <View style={styles.coins}>
-        <Icon name="coin" size={16} color={colors.honeyDeep} weight="fill"/>
+        <Icon name="coin" size={16} color={colors.gold} weight="fill"/>
         <Txt variant="smallStrong">{amount ?? "–"}</Txt>
     </View>
 );
@@ -391,31 +383,34 @@ const styles = StyleSheet.create({
         borderWidth: 2, borderColor: colors.canvas,
     },
     input: {
-        height: size.input, borderRadius: radius.input, backgroundColor: colors.surface, borderBottomWidth: 3,
+        height: size.input, borderRadius: radius.input, backgroundColor: colors.surface,
         flexDirection: "row", alignItems: "center", paddingHorizontal: 16, gap: 10,
     },
     search: {
-        flex: 1, height: 48, borderRadius: radius.input, paddingHorizontal: 14, flexDirection: "row", alignItems: "center",
-        gap: 10, backgroundColor: colors.surface, borderWidth: edge.width, borderBottomWidth: 3, borderColor: colors.edge,
+        flex: 1, height: 48, borderRadius: 14, paddingHorizontal: 14, flexDirection: "row", alignItems: "center",
+        gap: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.lineStrong,
     },
     clearDot: {width: 20, height: 20, borderRadius: 10, backgroundColor: colors.muted, alignItems: "center",
         justifyContent: "center"},
-    chip: {flexDirection: "row", alignItems: "center", gap: 8, borderWidth: edge.width},
+    chip: {flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1},
     dot: {width: 8, height: 8, borderRadius: 4},
-    tag: {height: 26, borderRadius: radius.tag, paddingHorizontal: 10, flexDirection: "row", alignItems: "center", gap: 5,
+    tag: {height: 26, borderRadius: 13, paddingHorizontal: 10, flexDirection: "row", alignItems: "center", gap: 5,
         alignSelf: "flex-start"},
-    card: {backgroundColor: colors.surface, borderRadius: radius.card, borderWidth: edge.width,
-        borderBottomWidth: edge.bottom, borderColor: colors.edge, overflow: "hidden"},
-    segmented: {flexDirection: "row", backgroundColor: colors.sunken, borderRadius: radius.segmented, padding: 4, gap: 4},
-    segment: {flex: 1, height: 38, borderRadius: 9, alignItems: "center", justifyContent: "center"},
-    segmentOn: {backgroundColor: colors.surface, borderWidth: edge.width, borderBottomWidth: 3, borderColor: colors.edge},
+    card: {backgroundColor: colors.surface, borderRadius: radius.card, borderWidth: 1, borderColor: colors.line,
+        overflow: "hidden"},
+    segmented: {flexDirection: "row", backgroundColor: colors.sunken, borderRadius: 14, padding: 4, gap: 4},
+    segment: {flex: 1, height: 36, borderRadius: 11, alignItems: "center", justifyContent: "center"},
+    segmentOn: {
+        backgroundColor: colors.surface, shadowColor: "#1E2420", shadowOpacity: 0.1, shadowRadius: 2,
+        shadowOffset: {width: 0, height: 1}, elevation: 1,
+    },
     toggle: {width: 50, height: 30, borderRadius: 15, padding: 3, justifyContent: "center"},
     knob: {
-        width: 24, height: 24, borderRadius: 12, backgroundColor: colors.white, borderWidth: edge.width,
-        borderColor: "#00000022",
+        width: 24, height: 24, borderRadius: 12, backgroundColor: colors.white, shadowColor: "#000",
+        shadowOpacity: 0.18, shadowRadius: 3, shadowOffset: {width: 0, height: 1}, elevation: 2,
     },
-    coins: {height: 36, borderRadius: 12, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 6,
-        backgroundColor: colors.honeyTint, borderWidth: edge.width, borderBottomWidth: 3, borderColor: "#F2CC91"},
+    coins: {height: 34, borderRadius: 17, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 6,
+        backgroundColor: colors.goldTint},
     questRow: {flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12},
     listRow: {flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 13, minHeight: 52},
 });

@@ -7,7 +7,6 @@ import {SafeAreaProvider} from "react-native-safe-area-context";
 import {useFonts} from "expo-font";
 import {Fraunces_300Light, Fraunces_400Regular, Fraunces_400Regular_Italic} from "@expo-google-fonts/fraunces";
 import {Geist_400Regular, Geist_500Medium, Geist_600SemiBold} from "@expo-google-fonts/geist";
-import {PixelifySans_600SemiBold} from "@expo-google-fonts/pixelify-sans";
 import * as Notifications from "expo-notifications";
 import * as NavigationBar from "expo-navigation-bar";
 import LoginStackNavigator from "./navigation/LoginStackNavigator";
@@ -72,8 +71,9 @@ class AppContent extends React.Component {
 
         this.responseListener = Notifications.addNotificationResponseReceivedListener(response => {
             console.log("Notification response received:", response);
-            // Streak reminders open Today, where today's quest is.
-            if (response?.notification?.request?.content?.data?.type === "streak_reminder") {
+            // Streak reminders and "remind me later" quest reminders open Today, where today's quest is.
+            const type = response?.notification?.request?.content?.data?.type;
+            if (type === "streak_reminder" || type === "quest_reminder") {
                 this.navigationRef.current?.navigate("Tabs", {screen: "TodayTab", params: {screen: "Today"}});
             }
         });
@@ -144,7 +144,6 @@ export default function App() {
     const [fontsLoaded] = useFonts({
         Fraunces_300Light, Fraunces_400Regular, Fraunces_400Regular_Italic,
         Geist_400Regular, Geist_500Medium, Geist_600SemiBold,
-        PixelifySans_600SemiBold,
     });
     if (!fontsLoaded) {
         return null;

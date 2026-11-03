@@ -75,7 +75,7 @@ const JourneyDetailScreen = ({route, navigation}) => {
                                 accessibilityLabel={favourite ? "Remove from favourites" : "Save journey"}/>
                 </View>
                 <View style={{paddingHorizontal: 24, paddingTop: 20, gap: 10}}>
-                    <Txt variant="nameTitle">{journey.name}</Txt>
+                    <Txt variant="title">{journey.name}</Txt>
                     <View style={{flexDirection: "row", gap: 16, flexWrap: "wrap"}}>
                         <Meta icon="calendar-blank" text={`${quests.length} quests`}/>
                         {perDay ? <Meta icon="clock" text={`About ${perDay} min a day`}/> : null}
