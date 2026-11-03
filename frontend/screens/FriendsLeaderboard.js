@@ -13,7 +13,7 @@ import { Avatar } from 'react-native-paper';
 import { NetworkContext } from '../contexts/Networking';
 import { ThemeContext } from '../contexts/ThemeContext';
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
-import { RankUpProvider, RankUpRow, useRankUp } from '../components/animations/RankUp';
+import { RankUpProvider, RankUpRow, useFocusGuard, useRankUp } from '../components/animations/RankUp';
 import RankUpCelebration from '../components/animations/RankUpCelebration';
 
 const VISIBLE_COUNT = 50;
@@ -77,6 +77,7 @@ export default function FriendsLeaderboard() {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const rankUpState = useRankUp(netContext.username, { visibleCount: VISIBLE_COUNT, board: 'friends' });
+    const focusGuard = useFocusGuard();
 
     // Monthly reset countdown state
     const [resetTime, setResetTime] = useState(getTimeUntilNextMonth());
@@ -93,6 +94,8 @@ export default function FriendsLeaderboard() {
     // animate: opening the board or pulling to refresh can play the rank-up
     // animation; switching between this month and last month does not.
     const fetchLeaderboard = async ({ animate = false } = {}) => {
+        // Stops counting once the user leaves this board.
+        const isActive = focusGuard.begin();
         try {
             // Use what getUserMeta returns: netContext.userInfo comes from the
             // last render, so it would be one refresh behind and hide rank-ups.
@@ -112,7 +115,7 @@ export default function FriendsLeaderboard() {
             const xpField = selectedPeriod === 'current' ? 'monthly_xp' : 'last_month_xp';
             const sorted = allUsers.sort((a, b) => (b[xpField] || 0) - (a[xpField] || 0));
             // Compare the full ranking, so moving into the top 50 still counts.
-            await rankUpState.recordRanking(sorted, selectedPeriod, { animate });
+            await rankUpState.recordRanking(sorted, selectedPeriod, { animate, isActive });
             setLeaderboardData(sorted.slice(0, VISIBLE_COUNT));
         } catch (error) {
             console.error('Error fetching leaderboard:', error);
@@ -129,12 +132,16 @@ export default function FriendsLeaderboard() {
     // without this a climb earned elsewhere would only show after a pull.
     const latestFetch = useRef(fetchLeaderboard);
     latestFetch.current = fetchLeaderboard;
+    // Leaving the board cancels any fetch still on its way, so it can't open
+    // a celebration over another screen.
     useFocusEffect(useCallback(() => {
+        const onBlur = focusGuard.onFocus();
         (async () => {
             await latestFetch.current({ animate: true });
             setLoading(false);
         })();
-    }, []));
+        return onBlur;
+    }, [focusGuard]));
 
     useEffect(() => {
         if (!loading) {

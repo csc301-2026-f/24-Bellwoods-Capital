@@ -17,7 +17,7 @@ import {
     siftWindow,
     slotsToTravel,
 } from './rankChange';
-import {readSeenRank, saveSeenRank, seenRankKey} from './seenRank';
+import {monthTag, readSeenRank, saveSeenRank, seenRankKey} from './seenRank';
 import {isReduceMotionOn} from './reduceMotion';
 
 export const RankUpContext = createContext(null);
@@ -33,7 +33,10 @@ const SIFT_OVERLAP = 0.35;
  * down to the visible rows. When `animate` is true and the user moved up, a
  * rank-up starts. "Moved up" compares against the last ranking on this screen
  * or, on a fresh load, the rank last seen on this phone this month (when
- * `board` is given), so climbs earned elsewhere in the app still count:
+ * `board` is given), so climbs earned elsewhere in the app still count. A
+ * ranking from an earlier month is never compared with, since XP resets.
+ * Pass `isActive` (from `useFocusGuard().begin()`) so a ranking that arrives
+ * after the user has left the board is ignored and counted on their return:
  *
  * 1. `rankUp.celebrating` is true: <RankUpCelebration> covers the screen. The
  *    list is already in its new order, but every row is held at its old spot.
@@ -53,7 +56,7 @@ const SIFT_OVERLAP = 0.35;
  */
 export function useRankUp(username, {visibleCount = Infinity, board} = {}) {
     const [rankUp, setRankUp] = useState(null);
-    const previous = useRef(null); // {period, usernames}
+    const previous = useRef(null); // {period, month, usernames}
     const nextId = useRef(0);
     const rowHeight = useRef(0);
     const listRef = useRef(null);
@@ -61,20 +64,27 @@ export function useRankUp(username, {visibleCount = Infinity, board} = {}) {
     const pendingScroll = useRef(null); // index to scroll to once the list is there
     const siftProgress = useRef(new Animated.Value(0)).current;
 
-    const recordRanking = useCallback(async (sortedUsers, period, {animate = false} = {}) => {
+    const recordRanking = useCallback(async (sortedUsers, period, {animate = false, isActive = () => true} = {}) => {
         const users = sortedUsers || [];
         const usernames = users.map((user) => user?.username);
-        const before = previous.current;
-        previous.current = {period, usernames};
+        // XP resets monthly, so a ranking only compares with one from the same month.
+        const month = monthTag();
 
         const key = seenRankKey(board, username, period);
-        const seenIndex = await readSeenRank(key);
+        const seenIndex = await readSeenRank(key, month);
+        // The user left the board while this was loading: leave the last
+        // ranking and the saved rank alone, so the climb is celebrated when
+        // they come back instead of over another screen.
+        if (!isActive()) return null;
+
+        const before = previous.current;
+        previous.current = {period, month, usernames};
         const newIndex = usernames.indexOf(username);
-        if (newIndex !== -1) saveSeenRank(key, newIndex);
+        if (newIndex !== -1) saveSeenRank(key, newIndex, month);
         if (!animate) return null;
 
         let change = null;
-        if (before && before.period === period) {
+        if (before && before.period === period && before.month === month) {
             change = computeRankChange(before.usernames, usernames, username);
         } else if (seenIndex !== null && newIndex !== -1 && newIndex < seenIndex) {
             // First load: compare with the rank they last saw here.
@@ -192,6 +202,29 @@ export function useRankUp(username, {visibleCount = Infinity, board} = {}) {
         () => ({rankUp, recordRanking, finishCelebration, clearRankUp, listProps, rowHeight, siftProgress}),
         [rankUp, recordRanking, finishCelebration, clearRankUp, listProps, siftProgress],
     );
+}
+
+/**
+ * Tracks whether a leaderboard screen is focused, so a request that finishes
+ * after the user has left can tell it is no longer wanted.
+ *
+ * - `onFocus()`: call from useFocusEffect; returns the blur cleanup.
+ * - `begin()`: call when a request starts; returns `isActive()`, which stays
+ *   true only while the screen is still in the same focus it started in.
+ */
+export function useFocusGuard() {
+    const state = useRef({focused: false, visit: 0});
+    const onFocus = useCallback(() => {
+        state.current = {focused: true, visit: state.current.visit + 1};
+        return () => {
+            state.current = {focused: false, visit: state.current.visit + 1};
+        };
+    }, []);
+    const begin = useCallback(() => {
+        const {visit} = state.current;
+        return () => state.current.focused && state.current.visit === visit;
+    }, []);
+    return useMemo(() => ({onFocus, begin}), [onFocus, begin]);
 }
 
 export function RankUpProvider({value, children}) {

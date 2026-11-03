@@ -21,11 +21,29 @@ import {
 } from '../components/animations/rankChange';
 import {monthTag, readSeenRank, saveSeenRank, seenRankKey} from '../components/animations/seenRank';
 
+// Whether the leaderboard tab is focused. Screens start focused; setFocused
+// switches tabs away and back.
+let mockFocused = true;
+const mockFocusListeners = new Set();
 jest.mock('@react-navigation/native', () => ({
     useNavigation: () => ({navigate: jest.fn()}),
-    // The screen counts as focused once, when it mounts.
-    useFocusEffect: (effect) => require('react').useEffect(effect, [effect]),
+    useFocusEffect: (effect) => {
+        const React = require('react');
+        const [focused, setFocused] = React.useState(mockFocused);
+        React.useEffect(() => {
+            mockFocusListeners.add(setFocused);
+            return () => mockFocusListeners.delete(setFocused);
+        }, []);
+        React.useEffect(() => (focused ? effect() : undefined), [effect, focused]);
+    },
 }));
+
+const setFocused = async (focused) => {
+    mockFocused = focused;
+    await act(async () => {
+        mockFocusListeners.forEach((listener) => listener(focused));
+    });
+};
 
 // The phone's Reduce Motion setting, switched per test.
 let mockReduceMotion = false;
@@ -36,6 +54,7 @@ jest.mock('../components/animations/reduceMotion', () => ({
 
 beforeEach(async () => {
     mockReduceMotion = false;
+    mockFocused = true;
     await AsyncStorage.clear();
 });
 
@@ -314,6 +333,51 @@ describe('<FriendsLeaderboard /> rank-up', () => {
         advance(500);
         expect(screen.queryByTestId('rank-up-celebration')).toBeNull();
         expect(screen.queryByTestId('rank-up-moving-row')).toBeNull();
+    });
+
+    it('starts fresh in a new month, even if the board stayed open', async () => {
+        jest.setSystemTime(new Date(2026, 9, 31, 23, 50));
+        renderWithContexts(<FriendsLeaderboard/>, netContext);
+        await flush(); // 4th in October
+
+        jest.setSystemTime(new Date(2026, 10, 1, 0, 10));
+        myXp = 40; // 2nd, but only because November started over
+        await pullToRefresh();
+        expect(screen.queryByTestId('rank-up-celebration')).toBeNull();
+
+        // November's first ranking is the new baseline: a real climb still counts.
+        myXp = 60;
+        await pullToRefresh();
+        expect(screen.getByText('You went up 1 place · Friends')).toBeTruthy();
+    });
+
+    it('does not celebrate over another tab when a fetch finishes late', async () => {
+        renderWithContexts(<FriendsLeaderboard/>, netContext);
+        await flush(); // 4th
+
+        // A refresh starts, then the user switches tabs before it comes back.
+        let respond;
+        netContext.fetchBuddy.mockImplementationOnce(() => new Promise((resolve) => {
+            respond = resolve;
+        }));
+        myXp = 40;
+        const list = screen.UNSAFE_getByType(FlatList);
+        let refreshing;
+        await act(async () => {
+            refreshing = list.props.refreshControl.props.onRefresh();
+        });
+        await setFocused(false);
+        await act(async () => {
+            respond([friend(1, 'alex', 50), friend(2, 'blair', 30), friend(3, 'casey', 20)]);
+            await refreshing;
+        });
+        await flush();
+        expect(screen.queryByTestId('rank-up-celebration')).toBeNull();
+
+        // The climb wasn't used up: coming back to the board celebrates it.
+        await setFocused(true);
+        await flush();
+        expect(screen.getByText('You went up 2 places · Friends')).toBeTruthy();
     });
 
     it('does not animate when the user drops', async () => {
