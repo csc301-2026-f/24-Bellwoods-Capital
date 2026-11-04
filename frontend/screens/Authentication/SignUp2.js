@@ -9,6 +9,8 @@ import {
     Alert,
     ScrollView,
     Keyboard,
+    TouchableOpacity,
+    Text,
 } from "react-native";
 import DropDownPicker from 'react-native-dropdown-picker';
 
@@ -19,12 +21,13 @@ import {NetworkContext} from "../../contexts/Networking";
 import {ThemeContext} from "../../contexts/ThemeContext";
 import PasswordStrengthMeterBar from "react-native-password-strength-meter-bar";
 import {
-    Text,
     Button,
     Provider as PaperProvider,
 } from "react-native-paper";
 import {LinearGradient} from "expo-linear-gradient";
 import ScreenWrapper from "../../components/ScreenWrapper";
+import GoogleSignInButton from "../../components/GoogleSignInButton";
+import AppleSignInButton from "../../components/AppleSignInButton";
 
 export default class SignUp2 extends React.Component {
     static contextType = NetworkContext;
@@ -288,7 +291,7 @@ export default class SignUp2 extends React.Component {
                                             setItems={this.setItems}
                                             value={this.state.value}
                                             setValue={this.setValue}
-                                            containerStyle={{width: 300, marginTop: 15}}
+                                            containerStyle={{width: 300, marginTop: 8}}
                                             style={{
                                                 backgroundColor: currentTheme.cardBackground,
                                                 borderRadius: 10,
@@ -313,8 +316,22 @@ export default class SignUp2 extends React.Component {
                                             mode="contained"
                                             onPress={this.checkNewUserData}
                                             disabled={this.state.SignUpIsDisabled}>
-                                            <Text style={styles.buttonText2}>Sign Up!</Text>
+                                            <Text style={styles.buttonText2}>Sign up</Text>
                                         </Button>
+                                    </View>
+
+                                    {/* Social sign-in controls keep their native provider styling and availability. */}
+                                    <GoogleSignInButton showDivider />
+                                    <AppleSignInButton />
+
+                                    <View style={styles.signInPrompt}>
+                                        <Text style={styles.promptText}>Already have an account? </Text>
+                                        <TouchableOpacity
+                                            accessibilityRole="button"
+                                            onPress={() => this.props.navigation.navigate('LogIn')}
+                                        >
+                                            <Text style={styles.linkText}>Sign in</Text>
+                                        </TouchableOpacity>
                                     </View>
                                 </View>
                             </ScrollView>
@@ -335,7 +352,7 @@ const createStyles = (theme) => StyleSheet.create({
         paddingVertical: 10,
         paddingHorizontal: 15,
         borderRadius: 10,
-        marginTop: 15,
+        marginTop: 8,
         fontSize: 16,
         // marginTop: 40,
     },
@@ -390,15 +407,37 @@ const createStyles = (theme) => StyleSheet.create({
         flexDirection: "column",
         justifyContent: "center",
         alignItems: "center",
-        marginTop: 20,
+        marginTop: 10,
     },
     button2: {
         backgroundColor: theme.headerTitle,
+        width: 300,
+        height: 44,
+        borderRadius: 22,
+        justifyContent: "center",
     },
     buttonText2: {
         color: theme.background,
+        fontSize: 16,
+        fontWeight: "600",
         alignItems: "center",
         justifyContent: "center",
+    },
+    signInPrompt: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        marginTop: 24,
+        marginBottom: 20,
+    },
+    promptText: {
+        fontSize: 14,
+        color: theme.text,
+    },
+    linkText: {
+        fontSize: 14,
+        fontWeight: "600",
+        color: theme.headerTitle,
     },
     baseText: {
         fontSize: 40,
