@@ -370,3 +370,11 @@ class BioTest(TestCase):
     def test_get_is_not_allowed(self) -> None:
         response = self.client.get(reverse("set-user-bio"))
         self.assertEqual(response.status_code, 405)
+
+    def test_other_users_can_see_bio(self) -> None:
+        self.set_bio({"bio": "I love hiking"})
+        viewer = User.objects.create_user(username="viewer", email="viewer@example.com", password="pass12345")
+        self.client.force_authenticate(user=viewer)
+        response = self.client.post(reverse("api-fetch-user-by-username"), {"username": "biouser"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["user"]["bio"], "I love hiking")

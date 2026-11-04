@@ -32,6 +32,9 @@ import Achievements from "./Achievements";
 import ProfilePicture from "../components/ProfilePicture";
 import Icon from "react-native-vector-icons/FontAwesome5";
 
+// Must match with the MAX_BIO_LENGTH in backend/users/views.py above set_user_bio function
+const MAX_BIO_LENGTH = 150;
+
 export default class Profile extends React.Component {
     static contextType = NetworkContext;
 
@@ -281,17 +284,13 @@ export default class Profile extends React.Component {
     };
 
     saveBio = async () => {
-        try {
-            const result = await this.context.setBio(this.state.bioInput);
-            if (result?.error) {
-                Alert.alert("Error", result.error);
-            } else {
-                this.context.getUserMeta();
-                this.setState({isBioModalVisible: false});
-            }
-        } catch (e) {
-            console.error("Error saving bio:", e);
-            Alert.alert("Error", "Something went wrong. Please try again.");
+        const result = await this.context.setBio(this.state.bioInput);
+        if (!result) {
+            Alert.alert("Error", "Couldn't save your bio. Please check your connection and try again.");
+        } else if (result.error) {
+            Alert.alert("Error", result.error);
+        } else {
+            this.context.getUserMeta();
         }
     };
 
@@ -418,6 +417,11 @@ export default class Profile extends React.Component {
                                                     style={styles.info}>@{friendProfile.username}</Text>
                                                 <Text
                                                     style={styles.info}>Level {friendProfile.level}</Text>
+                                                {friendProfile.bio ? (
+                                                    <Text style={[styles.info, { marginTop: 10}]}>
+                                                        {friendProfile.bio}
+                                                    </Text>
+                                                ) : null}                                        
                                             </View>
                                         </View>
 
@@ -714,13 +718,18 @@ export default class Profile extends React.Component {
                         value={this.state.bioInput}
                         onChangeText={(text) => this.setState({bioInput: text})}
                         selectionColor={theme.headerTitle}
-                        placeholder="Tell us about yourself..."
+                        placeholder="Add a bio..."
                         placeholderTextColor={theme.text + "99"}
                         style={createStyles(theme).modalBioInput}
                         textColor={theme.text}
                         multiline={true}
                         numberOfLines={4}
+                        maxLength={MAX_BIO_LENGTH}
+                        accessibilityLabel="Bio"
                     />
+                    <Text style={{color: theme.text, alignSelf: "flex-end", marginTop: 4}}>
+                        {this.state.bioInput.length}/{MAX_BIO_LENGTH}
+                    </Text>
                     <Text style={createStyles(theme).modalSubtitle}>Edit Phone
                         Number</Text>
                     <TextInput

@@ -508,6 +508,7 @@ def fetch_user_by_username(request):
             level = getattr(meta, "level", None)
             xp_carryover = getattr(meta, "xp_carryover", None)
             level_xp_requirement = meta.get_level_xp_requirement() if hasattr(meta, "get_level_xp_requirement") else None
+            bio = meta.bio or ""
         else:
             profile_picture = None
             firstname = user.first_name or ""
@@ -515,6 +516,7 @@ def fetch_user_by_username(request):
             level = None
             xp_carryover = None
             level_xp_requirement = None
+            bio = ""
         user_data = {
             "username": user.username,
             "firstname": firstname,
@@ -523,6 +525,7 @@ def fetch_user_by_username(request):
             "level": level,
             "xp_carryover": xp_carryover,
             "level_xp_requirement": level_xp_requirement,
+            "bio": bio,
         }
         return Response({"user": user_data})
     except Exception as e:
