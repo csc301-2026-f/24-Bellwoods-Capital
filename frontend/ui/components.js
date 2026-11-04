@@ -67,7 +67,7 @@ export const Button = ({
 };
 
 export const IconButton = ({icon, onPress, filled = false, plain = false, size: s = 42, iconSize = 20,
-                               color = colors.ink, accessibilityLabel, badge, style}) => (
+                               color = colors.ink, weight = "regular", accessibilityLabel, badge, style}) => (
     <Pressable
         onPress={onPress}
         accessibilityRole="button"
@@ -83,7 +83,7 @@ export const IconButton = ({icon, onPress, filled = false, plain = false, size: 
             style,
         ]}
     >
-        <Icon name={icon} size={iconSize} color={color}/>
+        <Icon name={icon} size={iconSize} color={color} weight={weight}/>
         {badge ? (
             <View style={styles.badge}>
                 <Txt variant="micro" color={colors.onInk}>{badge}</Txt>

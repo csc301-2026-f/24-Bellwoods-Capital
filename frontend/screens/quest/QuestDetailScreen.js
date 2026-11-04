@@ -74,7 +74,7 @@ const QuestDetailScreen = ({route, navigation}) => {
                     <IconButton icon="share-network" filled onPress={() => setShareOpen(true)}
                                 accessibilityLabel="Share with a buddy"/>
                     <IconButton icon="heart" filled onPress={toggleFavourite}
-                                color={favourite ? colors.danger : colors.ink}
+                                color={favourite ? colors.danger : colors.ink} weight={favourite ? "fill" : "regular"}
                                 accessibilityLabel={favourite ? "Remove from favourites" : "Save to favourites"}/>
                 </View>
                 <View style={{paddingHorizontal: 24, paddingTop: 22, gap: 10}}>

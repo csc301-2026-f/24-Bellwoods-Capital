@@ -29,7 +29,7 @@ import {Splash} from "../screens/onboarding/AuthScreens";
 
 // Existing screens, restyled through the theme and default header
 import Profile from "../screens/Profile";
-import LibraryScreen from "../screens/LibraryScreen";
+import LibraryScreen from "../screens/you/LibraryScreen";
 import CreateQuest from "../screens/CreateQuest";
 import CreateJourney from "../screens/CreateJourney";
 import EditQuest from "../screens/EditQuest";
@@ -127,7 +127,7 @@ const YouStackNavigator = () => (
         <YouStack.Screen name="You" component={YouScreen} options={NO_HEADER}/>
         <YouStack.Screen name="History" component={HistoryScreen} options={NO_HEADER}/>
         <YouStack.Screen name="Achievements" component={AchievementsScreen} options={NO_HEADER}/>
-        <YouStack.Screen name="Library" component={LibraryScreen} options={{title: "Your library"}}/>
+        <YouStack.Screen name="Library" component={LibraryScreen} options={NO_HEADER}/>
         <YouStack.Screen name="UserStatistics" component={UserStatistics} options={{title: "Statistics"}}/>
         <YouStack.Screen name="Create Quest" component={CreateQuest} options={{title: "New quest"}}/>
         <YouStack.Screen name="NewQuest" component={CreateQuest} options={{title: "New quest"}}/>

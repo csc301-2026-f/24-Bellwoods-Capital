@@ -97,10 +97,10 @@ const YouScreen = ({navigation}) => {
 
             <Card style={{paddingHorizontal: 16}}>
                 <ListRow icon="bookmark-simple" title="Saved" value={stats.favourites ?? ""}
-                         onPress={() => navigation.navigate("Library")}/>
+                         onPress={() => navigation.navigate("Library", {tab: "Saved"})}/>
                 <Divider/>
                 <ListRow icon="pencil-simple" title="Created by you" value={stats.created ?? ""}
-                         onPress={() => navigation.navigate("Library")}/>
+                         onPress={() => navigation.navigate("Library", {tab: "Created"})}/>
                 <Divider/>
                 <ListRow icon="clock" title="History" value={stats.history.length}
                          onPress={() => navigation.navigate("History")}/>
