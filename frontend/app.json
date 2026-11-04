@@ -20,7 +20,8 @@
           "iosUrlScheme": "com.googleusercontent.apps.346983328244-04pvl33g2rqm6ue3u80h21p0mc2o78op"
         }
       ],
-      "./plugins/withFmtCxx17"
+      "./plugins/withFmtCxx17",
+      "expo-apple-authentication"
     ],
     "splash": {
       "image": "./assets/splash.png",
@@ -44,6 +45,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.bellwoods.HappinessApp",
+      "usesAppleSignIn": true,
       "infoPlist": {
         "UIUserInterfaceStyle": "Light",
         "ITSAppUsesNonExemptEncryption": false
