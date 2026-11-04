@@ -92,7 +92,7 @@ export default function GlobalLeaderboard() {
     // animate: opening the board or pulling to refresh can play the rank-up
     // animation; switching between this month and last month does not.
     const fetchLeaderboard = async ({ animate = false } = {}) => {
-        // Stops counting once the user leaves this board.
+        // Stops counting once the user leaves or a newer request starts.
         const isActive = focusGuard.begin();
         try {
             const allUsers = await netContext.fetchAllUsers();
@@ -100,6 +100,8 @@ export default function GlobalLeaderboard() {
             const sorted = allUsers.sort((a, b) => (b[xpField] || 0) - (a[xpField] || 0));
             // Compare the full ranking, so moving into the top 50 still counts.
             await rankUpState.recordRanking(sorted, selectedPeriod, { animate, isActive });
+            // Outdated (the user left, or a newer request started): ignore it.
+            if (!isActive()) return;
             setLeaderboardData(sorted.slice(0, VISIBLE_COUNT));
         } catch (error) {
             console.error('Error fetching leaderboard:', error);

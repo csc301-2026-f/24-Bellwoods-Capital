@@ -24,6 +24,8 @@ beforeEach(() => {
 
 const PLAY_TIME = WELCOME_BACK_TOTAL_MS + 200;
 const LAST_LETTER = 'Welcome back'.length - 1;
+// Every letter except the space between the words.
+const LETTER_INDICES = [...'Welcome back'].map((c, i) => (c === ' ' ? -1 : i)).filter((i) => i >= 0);
 
 const advance = (ms) => {
     act(() => {
@@ -73,10 +75,19 @@ describe('<WelcomeBack />', () => {
         expect(styleOf(`welcome-back-letter-${LAST_LETTER}`).opacity).toBe(0);
 
         advance(LETTERS_END_MS);
-        for (let i = 0; i <= LAST_LETTER; i += 1) {
+        LETTER_INDICES.forEach((i) => {
             expect(rise(i)).toBe(0);
             expect(styleOf(`welcome-back-letter-${i}`).opacity).toBe(1);
-        }
+        });
+    });
+
+    it('can wrap onto two lines by word on small screens or with large text', () => {
+        render(<WelcomeBack ready/>);
+        const message = styleOf('welcome-back-message');
+        expect(message.flexDirection).toBe('row');
+        expect(message.flexWrap).toBe('wrap');
+        // Letters grow with the text size setting, but only so far.
+        expect(screen.getByTestId('welcome-back-letter-0').props.maxFontSizeMultiplier).toBeGreaterThan(1);
     });
 
     it('draws the green line under the message', () => {

@@ -94,7 +94,7 @@ export default function FriendsLeaderboard() {
     // animate: opening the board or pulling to refresh can play the rank-up
     // animation; switching between this month and last month does not.
     const fetchLeaderboard = async ({ animate = false } = {}) => {
-        // Stops counting once the user leaves this board.
+        // Stops counting once the user leaves or a newer request starts.
         const isActive = focusGuard.begin();
         try {
             // Use what getUserMeta returns: netContext.userInfo comes from the
@@ -111,11 +111,13 @@ export default function FriendsLeaderboard() {
             };
 
             const allUsers = [normalizedMainUser, ...(friends || [])];
-            totalUsers = allUsers.length;
             const xpField = selectedPeriod === 'current' ? 'monthly_xp' : 'last_month_xp';
             const sorted = allUsers.sort((a, b) => (b[xpField] || 0) - (a[xpField] || 0));
             // Compare the full ranking, so moving into the top 50 still counts.
             await rankUpState.recordRanking(sorted, selectedPeriod, { animate, isActive });
+            // Outdated (the user left, or a newer request started): ignore it.
+            if (!isActive()) return;
+            totalUsers = allUsers.length;
             setLeaderboardData(sorted.slice(0, VISIBLE_COUNT));
         } catch (error) {
             console.error('Error fetching leaderboard:', error);

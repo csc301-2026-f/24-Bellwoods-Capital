@@ -109,6 +109,11 @@ const FOOTER_BOTTOM = 48;
 const FOOTER_HEIGHT = BUTTON_HEIGHT + FOOTER_BOTTOM;
 const SIDE = 24;
 
+// Large text settings: the caption stays on one line in its fixed-height slot,
+// shrinking to fit if it has to, and the button label grows only so far.
+const CAPTION_FIT = {numberOfLines: 1, adjustsFontSizeToFit: true, maxFontSizeMultiplier: 1.3};
+const BUTTON_TEXT_MAX_SCALE = 1.4;
+
 const easeOut = Easing.bezier(0.22, 1, 0.36, 1);
 const clamp01 = (x) => Math.min(Math.max(x, 0), 1);
 
@@ -311,6 +316,8 @@ function Celebration({rankUp, boardName, onLeave, onExited}) {
 
     const numeral = (color, hidden) => (
         <Text
+            // Already display-sized, and its slot has a fixed height.
+            allowFontScaling={false}
             style={[styles.numeral, serif('light'), {color}]}
             accessibilityElementsHidden={hidden}
             importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
@@ -373,7 +380,7 @@ function Celebration({rankUp, boardName, onLeave, onExited}) {
                             {profilePicture ? (
                                 <Image source={{uri: profilePicture}} style={styles.avatarImage}/>
                             ) : (
-                                <Text style={[styles.initials, serif('regular'), {color: palette.initials}]}>
+                                <Text maxFontSizeMultiplier={1.4} style={[styles.initials, serif('regular'), {color: palette.initials}]}>
                                     {initials}
                                 </Text>
                             )}
@@ -393,11 +400,13 @@ function Celebration({rankUp, boardName, onLeave, onExited}) {
                         <Animated.Text
                             accessibilityElementsHidden
                             importantForAccessibility="no-hide-descendants"
+                            {...CAPTION_FIT}
                             style={[styles.caption, styles.layer, {color: palette.text2, opacity: captionSwap.before}]}
                         >
                             {captionText}
                         </Animated.Text>
                         <Animated.Text
+                            {...CAPTION_FIT}
                             style={[styles.caption, styles.layer, {color: 'rgba(245, 241, 232, 0.85)', opacity: captionSwap.after}]}
                         >
                             {captionText}
@@ -414,6 +423,7 @@ function Celebration({rankUp, boardName, onLeave, onExited}) {
                     >
                         <Animated.View style={[styles.buttonFace, {backgroundColor: palette.button, opacity: buttonSwap.before}]}>
                             <Text
+                                maxFontSizeMultiplier={BUTTON_TEXT_MAX_SCALE}
                                 style={[styles.buttonText, {color: palette.onButton}]}
                                 accessibilityElementsHidden
                                 importantForAccessibility="no-hide-descendants"
@@ -422,7 +432,7 @@ function Celebration({rankUp, boardName, onLeave, onExited}) {
                             </Text>
                         </Animated.View>
                         <Animated.View style={[styles.buttonFace, {backgroundColor: CREAM, opacity: buttonSwap.after}]}>
-                            <Text style={[styles.buttonText, {color: DEEP_GREEN}]}>Continue</Text>
+                            <Text maxFontSizeMultiplier={BUTTON_TEXT_MAX_SCALE} style={[styles.buttonText, {color: DEEP_GREEN}]}>Continue</Text>
                         </Animated.View>
                     </Pressable>
                 </View>

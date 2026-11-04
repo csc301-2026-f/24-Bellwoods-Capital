@@ -380,6 +380,61 @@ describe('<FriendsLeaderboard /> rank-up', () => {
         expect(screen.getByText('You went up 2 places · Friends')).toBeTruthy();
     });
 
+    // Starts a pull-to-refresh whose friends list only arrives when `respond` is called.
+    const startSlowRefresh = async () => {
+        let respond;
+        netContext.fetchBuddy.mockImplementationOnce(() => new Promise((resolve) => {
+            respond = resolve;
+        }));
+        const list = screen.UNSAFE_getByType(FlatList);
+        let refreshing;
+        await act(async () => {
+            refreshing = list.props.refreshControl.props.onRefresh();
+        });
+        return async (friends) => {
+            await act(async () => {
+                respond(friends);
+                await refreshing;
+            });
+            await flush();
+        };
+    };
+
+    it('ignores an old refresh that finishes after a newer load', async () => {
+        renderWithContexts(<FriendsLeaderboard/>, netContext);
+        await flush();
+
+        // Refresh, leave, and come back before the refresh returns.
+        const finishOldRefresh = await startSlowRefresh();
+        await setFocused(false);
+        netContext.fetchBuddy.mockImplementation(async () => [friend(1, 'alex', 50), friend(4, 'drew', 45)]);
+        await setFocused(true);
+        await flush();
+        expect(screen.getByText('@drew')).toBeTruthy();
+
+        // The old response (with blair, no drew) arrives last but changes nothing.
+        await finishOldRefresh([friend(1, 'alex', 50), friend(2, 'blair', 30)]);
+        expect(screen.getByText('@drew')).toBeTruthy();
+        expect(screen.queryByText('@blair')).toBeNull();
+    });
+
+    it('does not show a this-month celebration after switching to last month', async () => {
+        renderWithContexts(<FriendsLeaderboard/>, netContext);
+        await flush(); // 4th this month
+
+        myXp = 40; // a climb this month...
+        const finishRefresh = await startSlowRefresh();
+        // ...but the user switches to last month before it comes back.
+        await act(async () => {
+            fireEvent.press(screen.getByText('This Month'));
+        });
+        await flush();
+        expect(screen.getByText('Last Month')).toBeTruthy();
+
+        await finishRefresh([friend(1, 'alex', 50), friend(2, 'blair', 30), friend(3, 'casey', 20)]);
+        expect(screen.queryByTestId('rank-up-celebration')).toBeNull();
+    });
+
     it('does not animate when the user drops', async () => {
         myXp = 40;
         renderWithContexts(<FriendsLeaderboard/>, netContext);

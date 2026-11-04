@@ -205,24 +205,26 @@ export function useRankUp(username, {visibleCount = Infinity, board} = {}) {
 }
 
 /**
- * Tracks whether a leaderboard screen is focused, so a request that finishes
- * after the user has left can tell it is no longer wanted.
+ * Tracks whether a leaderboard request is still wanted, so a late response
+ * can't overwrite newer rankings or open a celebration over another screen.
  *
  * - `onFocus()`: call from useFocusEffect; returns the blur cleanup.
  * - `begin()`: call when a request starts; returns `isActive()`, which stays
- *   true only while the screen is still in the same focus it started in.
+ *   true only while the screen is still focused and no newer request (a
+ *   refresh, a return to the board, a switch of month) has started since.
  */
 export function useFocusGuard() {
-    const state = useRef({focused: false, visit: 0});
+    const state = useRef({focused: false, latest: 0});
     const onFocus = useCallback(() => {
-        state.current = {focused: true, visit: state.current.visit + 1};
+        state.current = {focused: true, latest: state.current.latest + 1};
         return () => {
-            state.current = {focused: false, visit: state.current.visit + 1};
+            state.current = {focused: false, latest: state.current.latest + 1};
         };
     }, []);
     const begin = useCallback(() => {
-        const {visit} = state.current;
-        return () => state.current.focused && state.current.visit === visit;
+        state.current.latest += 1;
+        const request = state.current.latest;
+        return () => state.current.focused && state.current.latest === request;
     }, []);
     return useMemo(() => ({onFocus, begin}), [onFocus, begin]);
 }

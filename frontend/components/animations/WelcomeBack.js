@@ -12,6 +12,13 @@ const GREEN = '#4A7A57';
 
 const MESSAGE = 'Welcome back';
 const LETTERS = MESSAGE.split('');
+// Each word's letters, with their index in LETTERS. Words wrap onto separate
+// lines when one line won't fit (small screens, large text settings).
+const WORDS = MESSAGE.split(' ').reduce((words, word) => {
+    const start = words.length ? words[words.length - 1].end + 1 : 0;
+    const letters = word.split('').map((letter, i) => ({letter, index: start + i}));
+    return [...words, {letters, end: start + word.length}];
+}, []);
 
 // Timeline, in ms.
 export const SCREEN_IN_MS = 250; // the paper fades in over the app
@@ -161,22 +168,27 @@ export default function WelcomeBack({ready = true, skip = false, onFinish}) {
                     accessibilityLabel={MESSAGE}
                     style={styles.message}
                 >
-                    {LETTERS.map((letter, i) => (
-                        <Animated.Text
-                            key={i}
-                            testID={`welcome-back-letter-${i}`}
-                            style={[
-                                styles.letter,
-                                serif(),
-                                {
-                                    color: palette.text,
-                                    opacity: motion.letters[i].opacity,
-                                    transform: [{translateY: motion.letters[i].rise}],
-                                },
-                            ]}
-                        >
-                            {letter}
-                        </Animated.Text>
+                    {WORDS.map((word, w) => (
+                        <View key={w} style={styles.word}>
+                            {word.letters.map(({letter, index}) => (
+                                <Animated.Text
+                                    key={index}
+                                    testID={`welcome-back-letter-${index}`}
+                                    maxFontSizeMultiplier={1.5}
+                                    style={[
+                                        styles.letter,
+                                        serif(),
+                                        {
+                                            color: palette.text,
+                                            opacity: motion.letters[index].opacity,
+                                            transform: [{translateY: motion.letters[index].rise}],
+                                        },
+                                    ]}
+                                >
+                                    {letter}
+                                </Animated.Text>
+                            ))}
+                        </View>
                     ))}
                 </View>
                 <Animated.View
@@ -200,6 +212,12 @@ const styles = StyleSheet.create({
         paddingHorizontal: 24,
     },
     message: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        justifyContent: 'center',
+        columnGap: 11, // a space at this size
+    },
+    word: {
         flexDirection: 'row',
     },
     // The redesign's display style.
