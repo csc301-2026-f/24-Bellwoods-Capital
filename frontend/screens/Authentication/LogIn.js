@@ -32,6 +32,8 @@ export default class SignIn extends React.Component {
     state = {
         loginIdentifier: "",
         password: "",
+        // Controls whether the password input displays its value.
+        showPassword: false,
         // Remember the last successful sign-in identifier by default.
         rememberMe: true,
     };
@@ -141,18 +143,32 @@ export default class SignIn extends React.Component {
                                     value={this.state.loginIdentifier}
                                     onChangeText={(val) => this.onChangeText("loginIdentifier", val)}
                                 />
-                                <TextInput
-                                    style={styles.input}
-                                    textAlign="left"
-                                    placeholder="Password"
-                                    placeholderTextColor={currentTheme.inactiveTint + "99"}
-                                    selectionColor={currentTheme.headerTitle}
-                                    autoCapitalize="none"
-                                    autoCorrect={false}
-                                    secureTextEntry={true}
-                                    value={this.state.password}
-                                    onChangeText={(val) => this.onChangeText("password", val)}
-                                />
+                                <View style={styles.passwordContainer}>
+                                    <TextInput
+                                        style={[styles.input, styles.passwordInput]}
+                                        textAlign="left"
+                                        placeholder="Password"
+                                        placeholderTextColor={currentTheme.inactiveTint + "99"}
+                                        selectionColor={currentTheme.headerTitle}
+                                        autoCapitalize="none"
+                                        autoCorrect={false}
+                                        secureTextEntry={!this.state.showPassword}
+                                        value={this.state.password}
+                                        onChangeText={(val) => this.onChangeText("password", val)}
+                                    />
+                                    <TouchableOpacity
+                                        accessibilityRole="button"
+                                        accessibilityLabel={this.state.showPassword ? "Hide password" : "Show password"}
+                                        onPress={() => this.setState({showPassword: !this.state.showPassword})}
+                                        style={styles.passwordVisibilityButton}
+                                    >
+                                        <Ionicons
+                                            name={this.state.showPassword ? "eye-off-outline" : "eye-outline"}
+                                            size={20}
+                                            color={currentTheme.inactiveTint}
+                                        />
+                                    </TouchableOpacity>
+                                </View>
                                 <View style={styles.checkboxContainer}>
                                     <CheckBox
                                         style={styles.checkbox}
@@ -223,6 +239,14 @@ export default class SignIn extends React.Component {
 }
 
 const createStyles = (theme) => StyleSheet.create({
+    passwordContainer: {
+        width: 300,
+        flexDirection: "row",
+        alignItems: "center",
+        marginTop: 8,
+        backgroundColor: theme.cardBackground,
+        borderRadius: 10,
+    },
     input: {
         width: 300,
         height: 40,
@@ -234,6 +258,18 @@ const createStyles = (theme) => StyleSheet.create({
         marginTop: 8,
         fontSize: 16,
         // marginTop: 40,
+    },
+    passwordInput: {
+        flex: 1,
+        width: undefined,
+        marginTop: 0,
+        paddingRight: 4,
+    },
+    passwordVisibilityButton: {
+        height: 40,
+        paddingHorizontal: 12,
+        justifyContent: "center",
+        alignItems: "center",
     },
 
     opacity: {
