@@ -1,4 +1,4 @@
-import React, {useEffect, useRef} from "react";
+import React, {useEffect, useRef, useState} from "react";
 import {
     Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View,
 } from "react-native";
@@ -6,6 +6,7 @@ import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {colors, space} from "../theme/tokens";
 import Icon from "./Icon";
 import {IconButton, Txt} from "./components";
+import {useReduceMotion} from "./motion";
 
 /**
  * A full screen on the canvas background.
@@ -79,15 +80,31 @@ export const TitleRow = ({title, right}) => (
 /** Bottom sheet over a scrim. Tapping the scrim closes it. */
 export const Sheet = ({visible, onClose, children, gap = 14}) => {
     const insets = useSafeAreaInsets();
+    const reduce = useReduceMotion();
+    const [mounted, setMounted] = useState(visible);
+    const t = useRef(new Animated.Value(0)).current;
+    useEffect(() => {
+        if (visible) {
+            setMounted(true);
+            Animated.spring(t, {toValue: 1, useNativeDriver: true, speed: 16, bounciness: reduce ? 0 : 3}).start();
+        } else if (mounted) {
+            Animated.timing(t, {toValue: 0, duration: reduce ? 0 : 180, useNativeDriver: true})
+                .start(() => setMounted(false));
+        }
+    }, [visible]);
+    if (!mounted) return null;
     return (
-        <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+        <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
             <View style={{flex: 1, justifyContent: "flex-end"}}>
-                <Pressable style={[StyleSheet.absoluteFill, {backgroundColor: colors.scrim}]} onPress={onClose}
-                           accessibilityLabel="Close"/>
-                <View style={[styles.sheet, {paddingBottom: Math.max(insets.bottom, 16) + 8}]}>
+                <Animated.View style={[StyleSheet.absoluteFill, {backgroundColor: colors.scrim, opacity: t}]}>
+                    <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close"/>
+                </Animated.View>
+                <Animated.View style={[styles.sheet, {paddingBottom: Math.max(insets.bottom, 16) + 8,
+                    opacity: reduce ? t : 1,
+                    transform: [{translateY: t.interpolate({inputRange: [0, 1], outputRange: [reduce ? 0 : 420, 0]})}]}]}>
                     <View style={styles.grab}/>
                     <View style={{gap}}>{children}</View>
-                </View>
+                </Animated.View>
             </View>
         </Modal>
     );
@@ -107,7 +124,8 @@ export const Toast = ({visible, text, onHide, duration, bottom = 24, action}) =>
     }, [visible, text]);
     if (!visible) return null;
     return (
-        <Animated.View pointerEvents={action ? "box-none" : "none"} style={[styles.toast, {bottom, opacity}]}>
+        <Animated.View pointerEvents={action ? "box-none" : "none"} style={[styles.toast, {bottom, opacity,
+            transform: [{translateY: opacity.interpolate({inputRange: [0, 1], outputRange: [12, 0]})}]}]}>
             <Icon name="check-circle" size={20} color={colors.accentTint} weight="fill"/>
             <Txt variant="small" color={colors.onInk} style={{flex: 1}}>{text}</Txt>
             {action ? (

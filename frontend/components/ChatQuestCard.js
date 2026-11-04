@@ -1,102 +1,27 @@
-import React from "react";
-import {
-    StyleSheet,
-    View,
-    Text
-} from "react-native";
-import {Title, Paragraph, Button} from "react-native-paper";
-import {ThemeContext} from "../contexts/ThemeContext";
-import {Ionicons} from "@expo/vector-icons";
+import React, {useContext} from "react";
+import {View} from "react-native";
 import {useNavigation} from "@react-navigation/native";
+import {NetworkContext} from "../contexts/Networking";
+import {Button, Illustration, Txt, colors, radius} from "../ui";
+import {categoryForQuest, journeyByQuestId, questMeta} from "../utils/questHelpers";
 
-let ChatQuestCard;
-export default ChatQuestCard = ({item, props}) => {
+/** A quest shared in a chat (Figma: 05 Buddies → Chat, shared quest card). */
+const ChatQuestCard = ({item}) => {
     const navigation = useNavigation();
-
+    const context = useContext(NetworkContext);
+    const journeyMap = journeyByQuestId(context.journeys);
     return (
-        <ThemeContext.Consumer>
-            {({ currentTheme }) => {
-                const styles = createStyles(currentTheme);
-                const cardStyles = createCardStyles(currentTheme);
-                return (
-                    <View style={[cardStyles.cardContainer]}>
-                        <Text style={styles.title}>{item.name}</Text>
-                        <View style={{flexDirection: "row"}}>
-                            <View style={{flexDirection: "row", marginTop: 5}}>
-                                <Ionicons name="time-outline" size={18}
-                                          color={currentTheme.text}
-                                          style={{marginRight: 4}}/>
-                                <Text style={{color: currentTheme.text, fontSize: 13}}>
-                                    {item.estimated_time ? `${item.estimated_time} min` : "Unknown"}
-                                </Text>
-                            </View>
-                            <View style={{
-                                flexDirection: "row",
-                                marginTop: 5,
-                                marginLeft: 10
-                            }}>
-                                <Ionicons name="star-outline" size={18}
-                                          color={currentTheme.text}
-                                          style={{marginRight: 4}}/>
-                                <Text style={{color: currentTheme.text, fontSize: 13}}>
-                                    {item.estimated_time ? `${item.difficulty}` : "Unknown"}
-                                </Text>
-                            </View>
-                        </View>
-                        <Paragraph style={styles.paragraph}
-                                   numberOfLines={3}>{item.description}</Paragraph>
-                        <Button
-                            style={styles.startQuestButton}
-                            mode="elevated"
-                            onPress={() =>
-                                navigation.navigate("Quest Details", {
-                                    quest: item,
-                                    journey: null,
-                                })
-                            }
-                        >
-                            <Text style={{color: currentTheme.background}}>START QUEST</Text>
-                        </Button>
-                    </View>
-                );
-            }}
-        </ThemeContext.Consumer>
-    )
-}
+        <View style={{width: 250, borderRadius: radius.card, overflow: "hidden", backgroundColor: colors.surface,
+            borderWidth: 1, borderColor: colors.line}}>
+            <Illustration name={categoryForQuest(item, journeyMap)} height={104}/>
+            <View style={{padding: 14, gap: 4}}>
+                <Txt variant="bodyStrong" numberOfLines={2}>{item.name}</Txt>
+                <Txt variant="caption" color={colors.ink2}>{questMeta(item, journeyMap)}</Txt>
+                <Button small title="Start quest" style={{marginTop: 8}}
+                        onPress={() => navigation.navigate("Quest Details", {quest: item, journey: null})}/>
+            </View>
+        </View>
+    );
+};
 
-const createStyles = (theme) => StyleSheet.create({
-    title: {
-        fontSize: 18,
-        color: theme.headerTitle,
-        fontWeight: 'bold',
-        flexWrap: 'wrap',
-    },
-    paragraph: {
-        color: theme.text,
-        fontSize: 12,
-        flexWrap: 'wrap',
-        maxWidth: '100%',
-    },
-    icon: {
-        marginTop: 5,
-    },
-    startQuestButton: {
-        backgroundColor: theme.headerTitle,
-        width: "100%",
-        marginTop: 5,
-        alignSelf: 'center',
-    },
-});
-
-const createCardStyles = (theme) => StyleSheet.create({
-    cardContainer: {
-        margin: 10,
-        padding: 10,
-        shadowRadius: 12,
-        backgroundColor: theme.progressCardBackground,
-        borderRadius: 12,
-        alignSelf: 'center',
-        maxWidth: '90%',
-        width: '90%',
-    },
-});
+export default ChatQuestCard;

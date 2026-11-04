@@ -1,4 +1,5 @@
 import React, {useContext, useEffect, useState} from "react";
+import {cancelReminder} from "../../utils/questReminder";
 import {View} from "react-native";
 import {NetworkContext} from "../../contexts/Networking";
 import {Button, Card, Icon, Illustration, Loading, Ring, Screen, Txt, colors} from "../../ui";
@@ -17,6 +18,7 @@ const QuestCompleteScreen = ({route, navigation}) => {
     const [next, setNext] = useState(null);
 
     useEffect(() => {
+        cancelReminder(context.username, quest?.id);
         navigation.setOptions({gestureEnabled: false});
         (async () => {
             const [m, c] = await Promise.all([context.getUserMeta(), context.getCoins(), context.getStreak()]);

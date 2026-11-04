@@ -96,7 +96,7 @@ const TodayScreen = ({navigation}) => {
                     <Txt variant="caption" color={colors.ink2}>{longDate()}</Txt>
                     <Txt variant="title" numberOfLines={1}>{greeting()}{first ? `, ${first}` : ""}</Txt>
                 </View>
-                <IconButton icon="bell" accessibilityLabel="Reminder settings"
+                <IconButton icon="gear-six" accessibilityLabel="Settings"
                             onPress={() => navigation.navigate("Settings")}/>
             </View>
 

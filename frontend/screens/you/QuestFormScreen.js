@@ -1,0 +1,117 @@
+import React, {useContext, useRef, useState} from "react";
+import {View} from "react-native";
+import Slider from "@react-native-community/slider";
+import {NetworkContext} from "../../contexts/Networking";
+import {Button, Card, Field, NavBar, Screen, Txt, colors, type} from "../../ui";
+import {AccessPicker, CoverPicker, FormLabel} from "../../components/FormBits";
+
+// Create or edit a quest (Figma: 06 You → Create quest). Same fields and checks as before; only the look changed.
+// "Edit Quest" passes {quest}; "Create Quest" passes nothing.
+
+const QuestFormScreen = ({navigation, route}) => {
+    const context = useContext(NetworkContext);
+    const existing = route.params?.quest;
+    const [name, setName] = useState(existing?.name || "");
+    const [explanation, setExplanation] = useState(existing?.explanation || "");
+    const [instructions, setInstructions] = useState(existing?.instructions || "");
+    const [minutes, setMinutes] = useState(existing?.estimated_time?.toString() || "");
+    const [survey, setSurvey] = useState(existing?.survey_question || "");
+    const [numericDescription, setNumericDescription] = useState(existing?.numeric_description || "");
+    const [numericUnit, setNumericUnit] = useState(existing?.numeric_unit || "");
+    const [difficulty, setDifficulty] = useState(existing?.difficulty || 0);
+    const [image, setImage] = useState(existing?.media ? {uri: existing.media} : null);
+    const [access, setAccess] = useState(existing?.access || 3);
+    const [errors, setErrors] = useState({});
+    const [busy, setBusy] = useState(false);
+    const scrollRef = useRef(null);
+
+    const submit = async () => {
+        if (busy) return;
+        const e = {};
+        if (!name.trim()) e.name = "Give your quest a title.";
+        if (!instructions.trim()) e.instructions = "Say how to do this quest.";
+        if (!explanation.trim()) e.explanation = "Say why this quest is worth doing.";
+        if (numericUnit && !numericDescription) e.numericDescription = "Add what you’re counting.";
+        if (minutes && isNaN(parseInt(minutes, 10))) e.minutes = "Use a number of minutes.";
+        setErrors(e);
+        if (Object.keys(e).length) {
+            scrollRef.current?.scrollTo?.({y: 0, animated: true});
+            return;
+        }
+
+        setBusy(true);
+        try {
+            let result;
+            if (existing) {
+                result = await context.updateQuest(existing.id, name, survey, minutes, difficulty, image,
+                    numericDescription, numericUnit, instructions, explanation, access);
+            } else {
+                const email = await context.getUserEmail();
+                result = await context.newQuest(name, "description", context.username, email, survey, minutes, difficulty,
+                    image, "", numericDescription, numericUnit, instructions, explanation, access, true);
+            }
+            if (!result || result.length === 0) return;
+            navigation.goBack();
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const multi = {multiline: true, inputStyle: type.body};
+    return (
+        <Screen
+            scroll
+            scrollRef={scrollRef}
+            keyboard
+            header={<NavBar title={existing ? "Edit quest" : "New quest"} backIcon="x" onBack={() => navigation.goBack()}/>}
+            footer={<Button title={existing ? "Save changes" : "Create quest"} loading={busy} onPress={submit}/>}
+            contentStyle={{gap: 16}}
+        >
+            <CoverPicker image={image} onChange={setImage}/>
+            <Field label="Title" value={name} onChangeText={setName} placeholder="Evening gratitude walk" error={errors.name}/>
+            <Field label="Why do this quest?" value={explanation} onChangeText={setExplanation} {...multi}
+                   placeholder="How does this quest help?" error={errors.explanation}/>
+            <Field label="Instructions" value={instructions} onChangeText={setInstructions} {...multi}
+                   placeholder="How to complete this quest" error={errors.instructions}/>
+            <Field label="Estimated time" value={minutes} onChangeText={setMinutes} keyboardType="number-pad"
+                   placeholder="Minutes" error={errors.minutes}
+                   trailing={<Txt variant="small" color={colors.ink2}>min</Txt>}/>
+
+            <View style={{gap: 8}}>
+                <FormLabel>Who can see this</FormLabel>
+                <AccessPicker value={access} onChange={setAccess}/>
+            </View>
+
+            <Txt variant="captionStrong" color={colors.muted} style={{marginTop: 8}}>OPTIONAL</Txt>
+            <Field label="Reflection question" value={survey} onChangeText={setSurvey}
+                   placeholder="What do you want people to reflect on?"
+                   helper="Shown after someone finishes the quest."/>
+            <View style={{gap: 8}}>
+                <FormLabel>Something to count</FormLabel>
+                <View style={{flexDirection: "row", gap: 10}}>
+                    <Field value={numericDescription} onChangeText={setNumericDescription} placeholder="Push ups"
+                           error={errors.numericDescription} style={{flex: 3}}/>
+                    <Field value={numericUnit} onChangeText={setNumericUnit} placeholder="Unit" style={{flex: 2}}/>
+                </View>
+                <Txt variant="caption" color={colors.ink2}>
+                    People will log “{numericDescription || "Push ups"}: 7 {numericUnit || "times"}”.
+                </Txt>
+            </View>
+            <Card padded style={{gap: 6}}>
+                <View style={{flexDirection: "row", alignItems: "center"}}>
+                    <Txt variant="bodyStrong" style={{flex: 1}}>Difficulty</Txt>
+                    <Txt variant="small" color={colors.ink2}>{difficulty ? `${difficulty} of 10` : "Not set"}</Txt>
+                </View>
+                <Slider minimumValue={1} maximumValue={10} step={1} value={difficulty || 1} onValueChange={setDifficulty}
+                        minimumTrackTintColor={colors.accent} maximumTrackTintColor={colors.lineStrong}
+                        thumbTintColor={colors.accent} accessibilityLabel="Difficulty"/>
+                <View style={{flexDirection: "row", justifyContent: "space-between"}}>
+                    <Txt variant="caption" color={colors.muted}>Easy</Txt>
+                    <Txt variant="caption" color={colors.muted}>Hard</Txt>
+                </View>
+            </Card>
+        </Screen>
+    );
+};
+
+export default QuestFormScreen;

@@ -150,7 +150,7 @@ const ExploreScreen = ({navigation, route}) => {
             showToast("Removed from favourites");
         } else {
             await context.addToPlaylist(quest.id);
-            showToast("Saved to favourites");
+            showToast("Added to favourites");
         }
         quest.is_playlist = !fav;
     };
@@ -467,7 +467,7 @@ const ExploreScreen = ({navigation, route}) => {
                                 setOptions(null);
                             }},
                             {icon: "heart", title: options.is_playlist === true || options.is_playlist === "True"
-                                    ? "Remove from favourites" : "Save to favourites",
+                                    ? "Remove from favourites" : "Add to favourites",
                                 run: () => toggleFavourite(options)},
                             {icon: "eye-slash", title: "Hide this quest",
                                 subtitle: "It moves to Hidden quests. Restore it any time.", run: () => {

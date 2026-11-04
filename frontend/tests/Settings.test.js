@@ -1,20 +1,20 @@
-import React from "react";
-import { render, fireEvent } from "@testing-library/react-native";
-import QuestCard from "../components/QuestCard";
-import { NetworkContext } from "../contexts/Networking";
+import {fireEvent, waitFor} from "@testing-library/react-native";
+import SettingsScreen from "../screens/you/SettingsScreen";
+import {renderScreen} from "./helpers/renderScreen";
 
+jest.mock("@react-navigation/native", () => require("./helpers/renderScreen").mockNavigation());
+jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
+jest.mock("@react-native-community/datetimepicker", () => () => null);
+jest.useRealTimers();
 
-describe("<Settings />", () => {
-
-    it("renders correctly", () => {
-    });
-
-    // i("deletes the user successfully", async () => {
-    //     const MockDeleteUser = jest.fn();
-    //     const { getByTestId } = render(
-    //         <NetworkContext.Provider value={{ deleteUser: MockDeleteUser }}>
-    //             <Settings />
-    //         </NetworkContext.Provider>
-    //     );
-    // });
+it("turns streak reminders on through the server settings", async () => {
+    const network = {
+        getStreakReminderSettings: jest.fn().mockResolvedValue({enabled: false, time: "19:30:00"}),
+        setStreakReminderSettings: jest.fn().mockResolvedValue({enabled: true, time: "19:30:00"}),
+        getUserEmail: jest.fn().mockResolvedValue("me@example.com"),
+    };
+    const {findByText, getByLabelText} = renderScreen(SettingsScreen, {network});
+    expect(await findByText("me@example.com")).toBeTruthy();
+    fireEvent.press(getByLabelText("Streak reminders"));
+    await waitFor(() => expect(network.setStreakReminderSettings).toHaveBeenCalledWith({enabled: true}));
 });

@@ -96,8 +96,8 @@ const YouScreen = ({navigation}) => {
             ) : null}
 
             <Card style={{paddingHorizontal: 16}}>
-                <ListRow icon="bookmark-simple" title="Saved" value={stats.favourites ?? ""}
-                         onPress={() => navigation.navigate("Library", {tab: "Saved"})}/>
+                <ListRow icon="heart" title="Favourites" value={stats.favourites ?? ""}
+                         onPress={() => navigation.navigate("Library", {tab: "Favourites"})}/>
                 <Divider/>
                 <ListRow icon="pencil-simple" title="Created by you" value={stats.created ?? ""}
                          onPress={() => navigation.navigate("Library", {tab: "Created"})}/>
@@ -108,7 +108,7 @@ const YouScreen = ({navigation}) => {
                 <ListRow icon="eye-slash" title="Hidden quests" value={stats.hidden ?? ""}
                          onPress={() => navigation.navigate("Hidden Quests")}/>
                 <Divider/>
-                <ListRow icon="plus" title="Create a quest" onPress={() => navigation.navigate("Create Quest")}/>
+                <ListRow icon="chart-bar" title="Statistics" onPress={() => navigation.navigate("UserStatistics")}/>
             </Card>
         </Screen>
     );

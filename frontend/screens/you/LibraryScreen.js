@@ -12,12 +12,12 @@ import {categoryForQuest, journeyByQuestId, questMeta} from "../../utils/questHe
 // Your library: quests and journeys you saved, made, or were sent by buddies.
 // Replaces the old Library (Created / Shared / Favourites / History). History lives on its own screen.
 
-const TABS = ["Saved", "Created", "Shared"];
+const TABS = ["Favourites", "Created", "Shared"];
 const KIND = ["Quests", "Journeys"];
 
 const EMPTY = {
-    "Saved-Quests": {icon: "heart", title: "No saved quests", body: "Tap the heart on a quest to keep it here."},
-    "Saved-Journeys": {icon: "heart", title: "No saved journeys", body: "Save a journey from its page to keep it here."},
+    "Favourites-Quests": {icon: "heart", title: "No favourite quests", body: "Tap the heart on a quest to keep it here."},
+    "Favourites-Journeys": {icon: "heart", title: "No favourite journeys", body: "Favourite a journey from its page to keep it here."},
     "Created-Quests": {icon: "pencil-simple", title: "No quests yet", body: "Make your own quest to do or share with buddies."},
     "Created-Journeys": {icon: "path", title: "No journeys yet", body: "Group your quests into a journey of your own."},
     "Shared-Quests": {icon: "paper-plane-tilt", title: "Nothing shared yet", body: "Quests your buddies send you show up here."},
@@ -40,7 +40,7 @@ const LibraryScreen = ({navigation, route}) => {
             context.getCreatedJourneys(), context.getSharedQuests(),
         ]);
         setData({
-            "Saved-Quests": list(saved), "Saved-Journeys": list(savedJourneys),
+            "Favourites-Quests": list(saved), "Favourites-Journeys": list(savedJourneys),
             "Created-Quests": list(created), "Created-Journeys": list(createdJourneys),
             "Shared-Quests": list(shared),
         });
@@ -68,14 +68,14 @@ const LibraryScreen = ({navigation, route}) => {
     };
 
     const actionsFor = ({item, type}) => {
-        if (type === "Saved-Quests") {
-            return [{icon: "heart", title: "Remove from saved",
-                run: () => run(() => context.removeFromPlaylist(item.id, !!item.is_user_quest), "Removed from saved")}];
+        if (type === "Favourites-Quests") {
+            return [{icon: "heart", title: "Remove from favourites",
+                run: () => run(() => context.removeFromPlaylist(item.id, !!item.is_user_quest), "Removed from favourites")}];
         }
-        if (type === "Saved-Journeys") {
-            return [{icon: "heart", title: "Remove from saved",
+        if (type === "Favourites-Journeys") {
+            return [{icon: "heart", title: "Remove from favourites",
                 run: () => run(() => context.removeFromFavouriteJourneys(item.id, !!item.is_user_journey),
-                    "Removed from saved")}];
+                    "Removed from favourites")}];
         }
         if (type === "Shared-Quests") {
             return [{icon: "x", title: "Remove from shared",

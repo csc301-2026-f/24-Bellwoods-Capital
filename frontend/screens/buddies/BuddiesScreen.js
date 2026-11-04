@@ -21,7 +21,7 @@ const BuddiesScreen = ({navigation}) => {
     const [chats, setChats] = useState(null);
     const [requests, setRequests] = useState([]);
     const [refreshing, setRefreshing] = useState(false);
-    const [scope, setScope] = useState("buddies");
+    const [scope, setScope] = useState("everyone");
     const [board, setBoard] = useState(null);
 
     const loadChats = useCallback(async () => {
@@ -101,8 +101,8 @@ const BuddiesScreen = ({navigation}) => {
     }, [tab, scope]);
 
     const openChat = (chat) => navigation.navigate("Chat", {
-        chat_id: chat.chat_id, name: chat.rawName, chat_members: chat.members, chat_admins: chat.admins,
-        profile_picture: chat.picture,
+        chat_id: chat.chat_id, name: chat.rawName, title: chat.displayName, chat_members: chat.members,
+        chat_admins: chat.admins, profile_picture: chat.picture,
     });
 
     const header = (
@@ -159,7 +159,7 @@ const BuddiesScreen = ({navigation}) => {
             renderItem={({item}) => (
                 <ChatRow
                     avatar={<Avatar uri={item.picture} initials={item.initials} size={48}
-                                    category={tintFor(item.displayName)}/>}
+                                    category={tintFor(item.isGroup ? item.displayName : item.handle || item.displayName)}/>}
                     title={item.displayName}
                     subtitle={item.unread
                         ? `${item.unread} new ${item.unread === 1 ? "message" : "messages"}`
@@ -188,9 +188,9 @@ const BuddiesScreen = ({navigation}) => {
             ListHeaderComponent={(
                 <View style={{gap: 14, paddingTop: 14, paddingBottom: 10}}>
                     <View style={{flexDirection: "row", alignItems: "center", gap: 8}}>
-                        <Chip small label="Buddies" selected={scope === "buddies"} onPress={() => setScope("buddies")}
-                              accessibilityRole="radio"/>
                         <Chip small label="Everyone" selected={scope === "everyone"} onPress={() => setScope("everyone")}
+                              accessibilityRole="radio"/>
+                        <Chip small label="Buddies" selected={scope === "buddies"} onPress={() => setScope("buddies")}
                               accessibilityRole="radio"/>
                         <View style={{flex: 1}}/>
                         <Icon name="clock" size={14} color={colors.ink2}/>

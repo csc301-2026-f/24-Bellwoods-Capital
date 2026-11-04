@@ -71,8 +71,8 @@ const JourneyDetailScreen = ({route, navigation}) => {
                     <IconButton icon="arrow-left" filled onPress={() => navigation.goBack()} accessibilityLabel="Back"/>
                     <View style={{flex: 1}}/>
                     <IconButton icon="heart" filled onPress={toggleFavourite}
-                                color={favourite ? colors.danger : colors.ink}
-                                accessibilityLabel={favourite ? "Remove from favourites" : "Save journey"}/>
+                                color={favourite ? colors.danger : colors.ink} weight={favourite ? "fill" : "regular"}
+                                accessibilityLabel={favourite ? "Remove from favourites" : "Add to favourites"}/>
                 </View>
                 <View style={{paddingHorizontal: 24, paddingTop: 20, gap: 10}}>
                     <Txt variant="title">{journey.name}</Txt>

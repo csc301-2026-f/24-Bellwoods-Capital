@@ -1,9 +1,10 @@
-import React, {useState} from "react";
-import {ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View} from "react-native";
+import React, {useEffect, useRef, useState} from "react";
+import {ActivityIndicator, Animated, Image, Pressable, StyleSheet, Text, TextInput, View} from "react-native";
 import Svg, {Circle} from "react-native-svg";
 import {categories, colors, radius, size, type} from "../theme/tokens";
 import Icon from "./Icon";
 import Illustration from "./Illustration";
+import {PressScale, motion, usePop, useReduceMotion} from "./motion";
 
 // ---------- Text ----------
 
@@ -31,12 +32,15 @@ export const Button = ({
     const s = BUTTON_STYLES[variant];
     const height = small ? size.buttonSmall : size.button;
     return (
-        <Pressable
+        <PressScale
             testID={testID}
             accessibilityRole="button"
             accessibilityState={{disabled: disabled || loading}}
             onPress={disabled || loading ? undefined : onPress}
-            style={({pressed}) => [
+            disabled={disabled || loading}
+            scaleTo={0.97}
+            style={[{alignSelf: inline ? "flex-start" : "stretch"}, style]}
+            contentStyle={({pressed}) => [
                 styles.button,
                 {
                     height,
@@ -45,11 +49,8 @@ export const Button = ({
                     backgroundColor: disabled ? colors.sunken : s.bg,
                     borderWidth: s.border ? 1 : 0,
                     borderColor: s.border,
-                    alignSelf: inline ? "flex-start" : "stretch",
-                    transform: [{scale: pressed ? 0.98 : 1}],
                     opacity: pressed && variant === "ghost" ? 0.6 : 1,
                 },
-                style,
             ]}
         >
             {loading ? (
@@ -62,35 +63,40 @@ export const Button = ({
                     </Txt>
                 </>
             )}
-        </Pressable>
+        </PressScale>
     );
 };
 
 export const IconButton = ({icon, onPress, filled = false, plain = false, size: s = 42, iconSize = 20,
-                               color = colors.ink, weight = "regular", accessibilityLabel, badge, style}) => (
-    <Pressable
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel || icon}
-        hitSlop={6}
-        style={({pressed}) => [
-            {
-                width: s, height: s, borderRadius: 14, alignItems: "center", justifyContent: "center",
+                               color = colors.ink, weight = "regular", accessibilityLabel, badge, style, radius = 14}) => {
+    // Filling an icon (a heart, a bell) gives it a small pop.
+    const pop = usePop(weight === "fill");
+    return (
+        <PressScale
+            onPress={onPress}
+            accessibilityRole="button"
+            accessibilityLabel={accessibilityLabel || icon}
+            hitSlop={6}
+            scaleTo={0.9}
+            style={style}
+            contentStyle={({pressed}) => ({
+                width: s, height: s, borderRadius: radius, alignItems: "center", justifyContent: "center",
                 borderWidth: plain || filled ? 0 : 1, borderColor: colors.lineStrong,
                 backgroundColor: filled ? colors.canvas : "transparent",
-                opacity: pressed ? 0.6 : 1,
-            },
-            style,
-        ]}
-    >
-        <Icon name={icon} size={iconSize} color={color} weight={weight}/>
-        {badge ? (
-            <View style={styles.badge}>
-                <Txt variant="micro" color={colors.onInk}>{badge}</Txt>
-            </View>
-        ) : null}
-    </Pressable>
-);
+                opacity: pressed ? 0.7 : 1,
+            })}
+        >
+            <Animated.View style={{transform: [{scale: pop}]}}>
+                <Icon name={icon} size={iconSize} color={color} weight={weight}/>
+            </Animated.View>
+            {badge ? (
+                <View style={styles.badge}>
+                    <Txt variant="micro" color={colors.onInk}>{badge}</Txt>
+                </View>
+            ) : null}
+        </PressScale>
+    );
+};
 
 // ---------- Inputs ----------
 
@@ -170,12 +176,13 @@ export const SearchField = ({value, onChangeText, placeholder, onClear, active})
 const dotColor = (dot) => (categories[dot] ? categories[dot].dot : dot);
 
 export const Chip = ({label, selected = false, dot, small = false, onPress, testID, accessibilityRole = "checkbox"}) => (
-    <Pressable
+    <PressScale
         testID={testID}
         onPress={onPress}
         accessibilityRole={accessibilityRole}
         accessibilityState={{checked: selected}}
-        style={({pressed}) => [
+        scaleTo={0.94}
+        contentStyle={({pressed}) => [
             styles.chip,
             {
                 height: small ? size.chipSmall : size.chip,
@@ -183,13 +190,13 @@ export const Chip = ({label, selected = false, dot, small = false, onPress, test
                 paddingHorizontal: small ? 13 : 15,
                 backgroundColor: selected ? colors.ink : "transparent",
                 borderColor: selected ? colors.ink : colors.lineStrong,
-                opacity: pressed ? 0.75 : 1,
+                opacity: pressed ? 0.8 : 1,
             },
         ]}
     >
         {dot ? <View style={[styles.dot, {backgroundColor: dotColor(dot)}]}/> : null}
         <Txt variant={small ? "small" : "body"} color={selected ? colors.onInk : colors.ink}>{label}</Txt>
-    </Pressable>
+    </PressScale>
 );
 
 export const Tag = ({label, category, icon, tone}) => {
@@ -212,51 +219,85 @@ export const Card = ({children, style, padded = false, tint}) => (
 
 export const Divider = ({style}) => <View style={[{height: 1, backgroundColor: colors.line, alignSelf: "stretch"}, style]}/>;
 
-export const Segmented = ({options, value, onChange}) => (
-    <View style={styles.segmented} accessibilityRole="tablist">
-        {options.map((option, i) => {
-            const on = i === value;
-            return (
-                <Pressable
-                    key={option}
-                    onPress={() => onChange(i)}
-                    accessibilityRole="tab"
-                    accessibilityState={{selected: on}}
-                    style={[styles.segment, on && styles.segmentOn]}
-                >
-                    <Txt variant={on ? "smallStrong" : "small"} color={on ? colors.ink : colors.ink2}>{option}</Txt>
-                </Pressable>
-            );
-        })}
-    </View>
-);
+/** Segmented control. The white pill slides to the chosen option. */
+export const Segmented = ({options, value, onChange}) => {
+    const [width, setWidth] = useState(0);
+    const x = useRef(new Animated.Value(value)).current;
+    const reduce = useReduceMotion();
+    useEffect(() => {
+        if (reduce) x.setValue(value);
+        else Animated.spring(x, {toValue: value, useNativeDriver: true, speed: 22, bounciness: 4}).start();
+    }, [value, reduce]);
+    const segment = width ? (width - 8 - 4 * (options.length - 1)) / options.length : 0;
+    return (
+        <View style={styles.segmented} accessibilityRole="tablist" onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+            {segment ? (
+                <Animated.View pointerEvents="none" style={[styles.segment, styles.segmentOn, {
+                    position: "absolute", top: 4, left: 4, width: segment,
+                    transform: [{translateX: Animated.multiply(x, segment + 4)}],
+                }]}/>
+            ) : null}
+            {options.map((option, i) => {
+                const on = i === value;
+                return (
+                    <Pressable
+                        key={option}
+                        onPress={() => onChange(i)}
+                        accessibilityRole="tab"
+                        accessibilityState={{selected: on}}
+                        style={[styles.segment, on && !segment && styles.segmentOn]}
+                    >
+                        <Txt variant={on ? "smallStrong" : "small"} color={on ? colors.ink : colors.ink2}>{option}</Txt>
+                    </Pressable>
+                );
+            })}
+        </View>
+    );
+};
 
-export const Toggle = ({value, onValueChange, accessibilityLabel}) => (
-    <Pressable
-        onPress={() => onValueChange(!value)}
-        accessibilityRole="switch"
-        accessibilityLabel={accessibilityLabel}
-        accessibilityState={{checked: value}}
-        hitSlop={8}
-        style={[styles.toggle, {backgroundColor: value ? colors.accent : colors.lineStrong,
-            alignItems: value ? "flex-end" : "flex-start"}]}
-    >
-        <View style={styles.knob}/>
-    </Pressable>
-);
+/** On/off switch. The knob slides and the track colour fades between grey and green. */
+export const Toggle = ({value, onValueChange, accessibilityLabel}) => {
+    const t = useRef(new Animated.Value(value ? 1 : 0)).current;
+    const reduce = useReduceMotion();
+    useEffect(() => {
+        if (reduce) t.setValue(value ? 1 : 0);
+        else Animated.timing(t, {toValue: value ? 1 : 0, duration: motion.fast, easing: motion.ease,
+            useNativeDriver: false}).start();
+    }, [value, reduce]);
+    return (
+        <Pressable
+            onPress={() => onValueChange(!value)}
+            accessibilityRole="switch"
+            accessibilityLabel={accessibilityLabel}
+            accessibilityState={{checked: value}}
+            hitSlop={8}
+        >
+            <Animated.View style={[styles.toggle, {
+                backgroundColor: t.interpolate({inputRange: [0, 1], outputRange: [colors.lineStrong, colors.accent]}),
+            }]}>
+                <Animated.View style={[styles.knob, {
+                    transform: [{translateX: t.interpolate({inputRange: [0, 1], outputRange: [0, 20]})}],
+                }]}/>
+            </Animated.View>
+        </Pressable>
+    );
+};
 
 export const Radio = ({selected}) => (
     <View style={{width: 22, height: 22, borderRadius: 11, backgroundColor: colors.surface,
         borderWidth: selected ? 6.5 : 1.5, borderColor: selected ? colors.ink : colors.lineStrong}}/>
 );
 
-export const Checkbox = ({checked}) => (
-    <View style={{width: 24, height: 24, borderRadius: 8, alignItems: "center", justifyContent: "center",
-        backgroundColor: checked ? colors.accent : "transparent", borderWidth: checked ? 0 : 1.5,
-        borderColor: colors.lineStrong}}>
-        {checked ? <Icon name="check" size={14} color={colors.onInk}/> : null}
-    </View>
-);
+export const Checkbox = ({checked}) => {
+    const pop = usePop(checked, 1.15);
+    return (
+        <Animated.View style={{width: 24, height: 24, borderRadius: 8, alignItems: "center", justifyContent: "center",
+            backgroundColor: checked ? colors.accent : "transparent", borderWidth: checked ? 0 : 1.5,
+            borderColor: colors.lineStrong, transform: [{scale: pop}]}}>
+            {checked ? <Icon name="check" size={14} color={colors.onInk}/> : null}
+        </Animated.View>
+    );
+};
 
 export const initialsFor = (first = "", last = "", fallback = "") =>
     (`${(first || "")[0] || ""}${(last || "")[0] || ""}` || (fallback || "?").slice(0, 2)).toUpperCase();
@@ -281,12 +322,22 @@ const AVATAR_TINTS = ["kindness", "mindfulness", "optimism", "movement", "relati
 export const tintFor = (name = "") =>
     AVATAR_TINTS[[...name].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % AVATAR_TINTS.length];
 
-export const ProgressBar = ({progress = 0, height = 6, style}) => (
-    <View style={[{height, borderRadius: height / 2, backgroundColor: colors.line, overflow: "hidden"}, style]}>
-        <View style={{width: `${Math.max(0, Math.min(1, progress)) * 100}%`, height, borderRadius: height / 2,
-            backgroundColor: colors.accent}}/>
-    </View>
-);
+/** Progress bar. The fill grows smoothly to its new value. */
+export const ProgressBar = ({progress = 0, height = 6, style}) => {
+    const target = Math.max(0, Math.min(1, progress));
+    const fill = useRef(new Animated.Value(target)).current;
+    const reduce = useReduceMotion();
+    useEffect(() => {
+        if (reduce) fill.setValue(target);
+        else Animated.timing(fill, {toValue: target, duration: 500, easing: motion.ease, useNativeDriver: false}).start();
+    }, [target, reduce]);
+    return (
+        <View style={[{height, borderRadius: height / 2, backgroundColor: colors.line, overflow: "hidden"}, style]}>
+            <Animated.View style={{height, borderRadius: height / 2, backgroundColor: colors.accent,
+                width: fill.interpolate({inputRange: [0, 1], outputRange: ["0%", "100%"]})}}/>
+        </View>
+    );
+};
 
 export const Steps = ({current, of}) => (
     <View style={{flexDirection: "row", gap: 6, flex: 1}}>
@@ -330,12 +381,14 @@ export const IconWell = ({icon, color = colors.ink2, bg = colors.sunken, size: d
 
 /** One row in a quest list: category thumbnail, title, meta line, and a trailing element. */
 export const QuestRow = ({title, meta, category = "focus", onPress, onLongPress, right, titleColor, testID}) => (
-    <Pressable
+    <PressScale
         testID={testID}
         onPress={onPress}
         onLongPress={onLongPress}
         delayLongPress={350}
-        style={({pressed}) => [styles.questRow, {opacity: pressed ? 0.7 : 1}]}
+        disabled={!onPress && !onLongPress}
+        scaleTo={0.98}
+        contentStyle={({pressed}) => [styles.questRow, {opacity: pressed ? 0.75 : 1}]}
     >
         <Illustration name={category} width={56} height={56} radius={radius.thumb}/>
         <View style={{flex: 1, gap: 2}}>
@@ -343,13 +396,13 @@ export const QuestRow = ({title, meta, category = "focus", onPress, onLongPress,
             {meta ? <Txt variant="caption" color={colors.ink2} numberOfLines={1}>{meta}</Txt> : null}
         </View>
         {right === undefined ? <Icon name="caret-right" size={20} color={colors.muted}/> : right}
-    </Pressable>
+    </PressScale>
 );
 
 /** Settings-style row inside a grouped Card. */
 export const ListRow = ({icon, title, value, onPress, right, color = colors.ink, subtitle}) => (
-    <Pressable onPress={onPress} disabled={!onPress}
-               style={({pressed}) => [styles.listRow, {opacity: pressed ? 0.6 : 1}]}>
+    <PressScale onPress={onPress} disabled={!onPress} scaleTo={0.98}
+                contentStyle={({pressed}) => [styles.listRow, {opacity: pressed ? 0.65 : 1}]}>
         {icon ? <IconWell icon={icon} size={36}/> : null}
         <View style={{flex: 1}}>
             <Txt color={color}>{title}</Txt>
@@ -357,7 +410,7 @@ export const ListRow = ({icon, title, value, onPress, right, color = colors.ink,
         </View>
         {value !== undefined && value !== null ? <Txt variant="small" color={colors.ink2}>{value}</Txt> : null}
         {right === undefined ? (onPress ? <Icon name="caret-right" size={18} color={colors.muted}/> : null) : right}
-    </Pressable>
+    </PressScale>
 );
 
 export const EmptyState = ({icon = "sparkle", title, body, action}) => (

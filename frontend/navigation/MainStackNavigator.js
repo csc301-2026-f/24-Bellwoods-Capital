@@ -2,12 +2,14 @@ import "react-native-gesture-handler";
 import React, {useContext, useEffect, useState} from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {createBottomTabNavigator} from "@react-navigation/bottom-tabs";
-import {createStackNavigator} from "@react-navigation/stack";
-import {getFocusedRouteNameFromRoute} from "@react-navigation/native";
+import {CardStyleInterpolators, TransitionPresets, createStackNavigator} from "@react-navigation/stack";
+import {getFocusedRouteNameFromRoute, useIsFocused} from "@react-navigation/native";
+import {Animated} from "react-native";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 
 import {NetworkContext} from "../contexts/Networking";
 import {Icon, colors, type} from "../ui";
+import {isReduceMotion, motion} from "../ui/motion";
 
 // Redesigned screens
 import TodayScreen from "../screens/today/TodayScreen";
@@ -27,24 +29,20 @@ import AchievementsScreen from "../screens/you/AchievementsScreen";
 import {Interests, Ready, StreakReminderSetup, setupKey} from "../screens/onboarding/SetupScreens";
 import {Splash} from "../screens/onboarding/AuthScreens";
 
-// Existing screens, restyled through the theme and default header
-import Profile from "../screens/Profile";
 import LibraryScreen from "../screens/you/LibraryScreen";
-import CreateQuest from "../screens/CreateQuest";
-import CreateJourney from "../screens/CreateJourney";
-import EditQuest from "../screens/EditQuest";
-import EditJourney from "../screens/EditJourney";
-import QuestSelection from "../screens/QuestSelection";
-import UserStatistics from "../screens/UserStatisticsScreen";
-import ShareQuest from "../screens/shareQuest";
-import Chat from "../screens/Messaging/Chat";
-import NewChat from "../screens/NewChat";
-import CreateGroupChat from "../screens/CreateGroupChat";
-import GroupSettings from "../screens/GroupSettings";
-import AddBuddy from "../screens/addBuddy";
-import SeeBuddyRequest from "../screens/seeBuddyRequest";
-import ContactList from "../screens/ContactList";
+import QuestFormScreen from "../screens/you/QuestFormScreen";
+import JourneyFormScreen from "../screens/you/JourneyFormScreen";
+import QuestPickerScreen from "../screens/you/QuestPickerScreen";
+import StatisticsScreen from "../screens/you/StatisticsScreen";
+import ShareQuestScreen from "../screens/quest/ShareQuestScreen";
+import ProfileScreen from "../screens/buddies/ProfileScreen";
+import ChatScreen from "../screens/buddies/ChatScreen";
+import NewChatScreen from "../screens/buddies/NewChatScreen";
+import GroupSettingsScreen from "../screens/buddies/GroupSettingsScreen";
+import AddBuddiesScreen from "../screens/buddies/AddBuddiesScreen";
+import BuddyRequestsScreen from "../screens/buddies/BuddyRequestsScreen";
 import GuideScreen from "../screens/buddies/GuideScreen";
+// Admin-only journey tools, unreachable from the app's own screens: left in their old look.
 import CreateJourneyScreen from "../screens/JourneyManagement/CreateJourneyScreen";
 import CreateQuestScreen from "../screens/JourneyManagement/CreateQuestScreen";
 import ManageAllJourneysScreen from "../screens/JourneyManagement/ManageAllJourneysScreen";
@@ -53,7 +51,14 @@ import ManageQuestScreen from "../screens/JourneyManagement/ManageQuestScreen";
 
 const NO_HEADER = {headerShown: false};
 
-// Header for the existing screens that still draw their content under a stack header.
+// Screens closed with an "x" (forms, new chat, share) slide up from the bottom; everything else slides in from the right.
+const SHEET = {
+    ...NO_HEADER,
+    ...TransitionPresets.ModalSlideFromBottomIOS,
+    gestureDirection: "vertical",
+};
+
+// Header for the admin-only screens that still draw their content under a stack header.
 const stackOptions = {
     headerStyle: {backgroundColor: colors.canvas, shadowColor: "transparent", elevation: 0},
     headerTitleAlign: "center",
@@ -61,6 +66,34 @@ const stackOptions = {
     headerTintColor: colors.ink,
     headerBackTitleVisible: false,
     cardStyle: {backgroundColor: colors.canvas},
+    ...TransitionPresets.SlideFromRightIOS,
+    gestureEnabled: true,
+};
+
+/** Stack screen options, with transitions turned into a quick fade when Reduce Motion is on. */
+const screenOptions = () => (isReduceMotion()
+    ? {...stackOptions, cardStyleInterpolator: CardStyleInterpolators.forFadeFromCenter,
+        transitionSpec: {open: {animation: "timing", config: {duration: 150}},
+            close: {animation: "timing", config: {duration: 150}}}}
+    : stackOptions);
+
+/** Fades a tab's content in when you switch to it. */
+const withTabFade = (Component) => {
+    const Faded = (props) => {
+        const focused = useIsFocused();
+        const opacity = React.useRef(new Animated.Value(1)).current;
+        React.useEffect(() => {
+            if (!focused || isReduceMotion()) return;
+            opacity.setValue(0.4);
+            Animated.timing(opacity, {toValue: 1, duration: motion.base, easing: motion.ease, useNativeDriver: true}).start();
+        }, [focused]);
+        return (
+            <Animated.View style={{flex: 1, opacity}}>
+                <Component {...props}/>
+            </Animated.View>
+        );
+    };
+    return Faded;
 };
 
 /** Routes every tab can open: the quest flow, journeys, profiles and settings. */
@@ -73,18 +106,21 @@ const sharedScreens = (Stack) => (
         <Stack.Screen name="Quest Response" component={QuestResponseScreen} options={NO_HEADER}/>
         <Stack.Screen name="Feedback" component={CheckInScreen} options={NO_HEADER}/>
         <Stack.Screen name="XP" component={QuestCompleteScreen} options={{...NO_HEADER, gestureEnabled: false}}/>
-        <Stack.Screen name="Share Quest" component={ShareQuest} options={{title: "Share"}}/>
+        <Stack.Screen name="Share Quest" component={ShareQuestScreen} options={{...SHEET, gestureEnabled: false}}/>
         <Stack.Screen name="Journey Details" component={JourneyDetailScreen} options={NO_HEADER}/>
         <Stack.Screen name="Shop" component={UnlockScreen} options={NO_HEADER}/>
         <Stack.Screen name="Hidden Quests" component={HiddenQuestsScreen} options={NO_HEADER}/>
         <Stack.Screen name="Settings" component={SettingsScreen} options={NO_HEADER}/>
-        <Stack.Screen name="Profile" component={Profile}/>
+        <Stack.Screen name="Profile" component={ProfileScreen} options={NO_HEADER}/>
+        <Stack.Screen name="Chat" component={ChatScreen} options={NO_HEADER}/>
+        <Stack.Screen name="chat" component={ChatScreen} options={NO_HEADER}/>
+        <Stack.Screen name="Group Settings" component={GroupSettingsScreen} options={NO_HEADER}/>
     </Stack.Group>
 );
 
 const TodayStack = createStackNavigator();
 const TodayStackNavigator = () => (
-    <TodayStack.Navigator screenOptions={stackOptions}>
+    <TodayStack.Navigator screenOptions={screenOptions}>
         <TodayStack.Screen name="Today" component={TodayScreen} options={NO_HEADER}/>
         {sharedScreens(TodayStack)}
     </TodayStack.Navigator>
@@ -92,7 +128,7 @@ const TodayStackNavigator = () => (
 
 const ExploreStack = createStackNavigator();
 const ExploreStackNavigator = () => (
-    <ExploreStack.Navigator screenOptions={stackOptions}>
+    <ExploreStack.Navigator screenOptions={screenOptions}>
         <ExploreStack.Screen name="Explore" component={ExploreScreen} options={NO_HEADER}/>
         {sharedScreens(ExploreStack)}
     </ExploreStack.Navigator>
@@ -100,20 +136,17 @@ const ExploreStackNavigator = () => (
 
 const BuddiesStack = createStackNavigator();
 const BuddiesStackNavigator = () => (
-    <BuddiesStack.Navigator screenOptions={stackOptions}>
+    <BuddiesStack.Navigator screenOptions={screenOptions}>
         <BuddiesStack.Screen name="Buddies" component={BuddiesScreen} options={NO_HEADER}/>
-        <BuddiesStack.Screen name="Chat" component={Chat}/>
-        <BuddiesStack.Screen name="chat" component={Chat} options={{title: "Chat"}}/>
-        <BuddiesStack.Screen name="NewChat" component={NewChat} options={{title: "New chat"}}/>
-        <BuddiesStack.Screen name="Create Group Chat" component={CreateGroupChat} options={{title: "New group"}}/>
-        <BuddiesStack.Screen name="CreateGroupChat" component={CreateGroupChat} options={{title: "New group"}}/>
-        <BuddiesStack.Screen name="Group Settings" component={GroupSettings} options={{title: "Group"}}/>
-        <BuddiesStack.Screen name="AddBuddy" component={AddBuddy} options={{title: "Add buddies"}}/>
-        <BuddiesStack.Screen name="addBuddy" component={AddBuddy} options={{title: "Add buddies"}}/>
-        <BuddiesStack.Screen name="Add Buddy" component={AddBuddy} options={{title: "Add buddies"}}/>
-        <BuddiesStack.Screen name="SeeBuddyRequest" component={SeeBuddyRequest} options={{title: "Buddy requests"}}/>
-        <BuddiesStack.Screen name="seeBuddyRequest" component={SeeBuddyRequest} options={{title: "Buddy requests"}}/>
-        <BuddiesStack.Screen name="ContactList" component={ContactList} options={{title: "Contacts"}}/>
+        <BuddiesStack.Screen name="NewChat" component={NewChatScreen} options={SHEET}/>
+        <BuddiesStack.Screen name="Create Group Chat" component={NewChatScreen} options={SHEET}/>
+        <BuddiesStack.Screen name="CreateGroupChat" component={NewChatScreen} options={SHEET}/>
+        <BuddiesStack.Screen name="AddBuddy" component={AddBuddiesScreen} options={NO_HEADER}/>
+        <BuddiesStack.Screen name="addBuddy" component={AddBuddiesScreen} options={NO_HEADER}/>
+        <BuddiesStack.Screen name="Add Buddy" component={AddBuddiesScreen} options={NO_HEADER}/>
+        <BuddiesStack.Screen name="ContactList" component={AddBuddiesScreen} options={NO_HEADER}/>
+        <BuddiesStack.Screen name="SeeBuddyRequest" component={BuddyRequestsScreen} options={NO_HEADER}/>
+        <BuddiesStack.Screen name="seeBuddyRequest" component={BuddyRequestsScreen} options={NO_HEADER}/>
         <BuddiesStack.Screen name="AI Chatbot" component={GuideScreen} options={NO_HEADER}/>
         <BuddiesStack.Screen name="Chats" component={BuddiesScreen} options={NO_HEADER}/>
         <BuddiesStack.Screen name="Friends" component={BuddiesScreen} options={NO_HEADER}/>
@@ -123,18 +156,18 @@ const BuddiesStackNavigator = () => (
 
 const YouStack = createStackNavigator();
 const YouStackNavigator = () => (
-    <YouStack.Navigator screenOptions={stackOptions}>
+    <YouStack.Navigator screenOptions={screenOptions}>
         <YouStack.Screen name="You" component={YouScreen} options={NO_HEADER}/>
         <YouStack.Screen name="History" component={HistoryScreen} options={NO_HEADER}/>
         <YouStack.Screen name="Achievements" component={AchievementsScreen} options={NO_HEADER}/>
         <YouStack.Screen name="Library" component={LibraryScreen} options={NO_HEADER}/>
-        <YouStack.Screen name="UserStatistics" component={UserStatistics} options={{title: "Statistics"}}/>
-        <YouStack.Screen name="Create Quest" component={CreateQuest} options={{title: "New quest"}}/>
-        <YouStack.Screen name="NewQuest" component={CreateQuest} options={{title: "New quest"}}/>
-        <YouStack.Screen name="Create Journey" component={CreateJourney} options={{title: "New journey"}}/>
-        <YouStack.Screen name="Edit Quest" component={EditQuest} options={{title: "Edit quest"}}/>
-        <YouStack.Screen name="Edit Journey" component={EditJourney} options={{title: "Edit journey"}}/>
-        <YouStack.Screen name="Quest Selection" component={QuestSelection} options={{title: "Pick quests"}}/>
+        <YouStack.Screen name="UserStatistics" component={StatisticsScreen} options={NO_HEADER}/>
+        <YouStack.Screen name="Create Quest" component={QuestFormScreen} options={SHEET}/>
+        <YouStack.Screen name="NewQuest" component={QuestFormScreen} options={SHEET}/>
+        <YouStack.Screen name="Edit Quest" component={QuestFormScreen} options={SHEET}/>
+        <YouStack.Screen name="Create Journey" component={JourneyFormScreen} options={SHEET}/>
+        <YouStack.Screen name="Edit Journey" component={JourneyFormScreen} options={SHEET}/>
+        <YouStack.Screen name="Quest Selection" component={QuestPickerScreen} options={NO_HEADER}/>
         <YouStack.Screen name="CreateJourney" component={CreateJourneyScreen} options={{title: "New journey"}}/>
         <YouStack.Screen name="CreateQuest" component={CreateQuestScreen} options={{title: "New quest"}}
                          initialParams={{journeys: []}}/>
@@ -155,6 +188,7 @@ const TABS = {
 };
 
 const Tab = createBottomTabNavigator();
+const FADED = Object.fromEntries(Object.entries(TABS).map(([name, tab]) => [name, withTabFade(tab.component)]));
 const Tabs = () => {
     const insets = useSafeAreaInsets();
     return (
@@ -186,7 +220,7 @@ const Tabs = () => {
             }}
         >
             {Object.entries(TABS).map(([name, tab]) => (
-                <Tab.Screen key={name} name={name} component={tab.component}/>
+                <Tab.Screen key={name} name={name} component={FADED[name]}/>
             ))}
         </Tab.Navigator>
     );

@@ -1,224 +1,95 @@
-import React, {useState, useContext, useEffect} from "react";
-import {
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View
-} from "react-native";
-import {IconButton, Modal, Portal, Avatar} from "react-native-paper";
+import React, {useContext, useEffect, useState} from "react";
+import {Pressable, ScrollView, View} from "react-native";
 import {NetworkContext} from "../contexts/Networking";
-import {ThemeContext} from "../contexts/ThemeContext";
-import {Ionicons} from "@expo/vector-icons";
+import {Avatar, Divider, Icon, Loading, Sheet, Txt, colors, initialsFor, tintFor} from "../ui";
 
-export const ChatSelectModal = ({
-                                    onPressChatRoom,
-                                    title,
-                                    visible,
-                                    setVisible
-                                }) => {
-    const netContext = useContext(NetworkContext);
-    const {currentTheme} = useContext(ThemeContext);
-    const [chats, setChats] = useState([]);
+// "Share with…" sheet: lists your chats; tapping one calls onPressChatRoom(chat). Same props and chat list as before,
+// now drawn as a bottom sheet in the redesign style.
 
-    const styles = createStyles(currentTheme);
-
-    const processChatsForDisplay = async (chats, metadata) => {
-        const validChats = [];
-        for (const chat of chats) {
-            chat.admins = chat.admins || [];
-            const meta = metadata[chat.chat_id];
-            if (chat.members.length === 1) continue;
-            if (chat.name && chat.name.includes(netContext.username)) {
-                const members = chat.name.split(", ").filter(member => member !== netContext.username);
-                chat.name = members.join(", ");
-            }
-            chat.profile_picture = chat.profile_picture || chat.members[0]?.avatar;
-
-            if (chat.members.length === 2) {
-                const buddy = await netContext.fetchUserByUsername(chat.name);
-                chat.profile_picture = buddy.profile_picture;
-                chat.name = buddy.firstname + " " + buddy.lastname;
-            }
-
-            chat.time = meta?.latest_message_time !== -1
-                ? new Date(meta.latest_message_time).getTime()
-                : 0;
-            chat.numUnreadMessages = meta?.num_unread_messages || 0;
-            validChats.push(chat);
+const processChats = async (context, chats, metadata) => {
+    const list = [];
+    for (const chat of chats || []) {
+        chat.admins = chat.admins || [];
+        if (chat.members.length === 1) continue;
+        if (chat.name && chat.name.includes(context.username)) {
+            chat.name = chat.name.split(", ").filter((m) => m !== context.username).join(", ");
         }
-        validChats.sort((a, b) => b.time - a.time);
-        return validChats;
-    };
+        chat.profile_picture = chat.profile_picture || chat.members[0]?.avatar;
+        if (chat.members.length === 2) {
+            const username = chat.name;
+            const buddy = context.fetchUserByUsername ? await context.fetchUserByUsername(username) : null;
+            if (buddy) {
+                chat.profile_picture = buddy.profile_picture;
+                chat.name = `${buddy.firstname || ""} ${buddy.lastname || ""}`.trim() || username;
+            }
+            chat.username = username;
+        }
+        const meta = metadata?.[chat.chat_id];
+        chat.time = meta && meta.latest_message_time !== -1 ? new Date(meta.latest_message_time).getTime() : 0;
+        chat.numUnreadMessages = meta?.num_unread_messages || 0;
+        list.push(chat);
+    }
+    return list.sort((a, b) => b.time - a.time);
+};
+
+export const ChatSelectModal = ({onPressChatRoom, title, visible, setVisible}) => {
+    const context = useContext(NetworkContext);
+    const [chats, setChats] = useState(null);
 
     useEffect(() => {
-        const getChats = async () => {
+        if (!visible) return;
+        setChats(null);
+        (async () => {
             try {
-                const fetchedChats = await netContext.getChats();
-                const metadata = await netContext.getAllChatMetadata();
-
-                const processedChats = await processChatsForDisplay(fetchedChats, metadata);
-                setChats(processedChats);
-            } catch (error) {
-                console.error("Error fetching chats:", error);
-                const validChats = fetchedChats.filter(chat => chat.members.length > 1);
-
-                for (const chat of validChats) {
-                    if (chat.name && chat.name.includes(netContext.username)) {
-                        const members = chat.members.filter(
-                            (member) =>
-                                member.username.trim().length > 0 &&
-                                member.username !== netContext.username
-                        );
-                        chat.name = members.map(m => m.username).join(", ");
-                    }
-                    if (chat.members.length === 2) {
-                        const buddy = await netContext.fetchUserByUsername(chat.name);
-                        chat.profile_picture = buddy.profile_picture;
-                        chat.name = buddy.firstname + " " + buddy.lastname;
-                    } else {
-                        chat.profile_picture = chat.profile_picture || chat.members[0]?.avatar;
-                    }
-                }
-                validChats.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
-                setChats(validChats);
+                const [fetched, metadata] = await Promise.all([context.getChats(), context.getAllChatMetadata()]);
+                setChats(await processChats(context, fetched, metadata));
+            } catch (e) {
+                console.error("Error fetching chats:", e);
+                setChats([]);
             }
-        };
-
-        if (visible) {
-            getChats();
-        }
+        })();
     }, [visible]);
 
     return (
-        <Portal>
-            <Modal visible={visible} onDismiss={() => setVisible(false)}
-                   contentContainerStyle={styles.containerStyle}>
-                <View>
-                    <View style={{alignItems: "flex-end"}}>
-                        <IconButton style={{margin: 0}} icon={"close-circle"}
-                                    iconColor={currentTheme.text}
-                                    onPress={() => {
-                                        setVisible(false)
-                                    }} size={20}/>
-                    </View>
-                    <Text style={styles.title}>{title}</Text>
-                </View>
-                <ScrollView>
-                    {
-                        chats.map((chat, i) => {
-                            return (
-                                <ChatRoom
-                                    testID={"chat" + i}
-                                    key={chat.chat_id || i}
-                                    name={chat.name}
-                                    onPress={() => onPressChatRoom(chat)}
-                                    theme={currentTheme}
-                                    profilePicture={chat.profile_picture}
-                                    isGroupChat={chat.members.length > 2}
-                                />
-                            );
-                        })
-                    }
+        <Sheet visible={!!visible} onClose={() => setVisible(false)}>
+            <View style={{flexDirection: "row", alignItems: "flex-start", gap: 12}}>
+                <Txt variant="cardTitle" style={{flex: 1}}>{title || "Share with"}</Txt>
+                <Pressable hitSlop={12} onPress={() => setVisible(false)} accessibilityRole="button" accessibilityLabel="Close">
+                    <Icon name="x" size={20} color={colors.ink2}/>
+                </Pressable>
+            </View>
+            {chats === null ? <View style={{height: 120}}><Loading/></View> : chats.length ? (
+                <ScrollView style={{maxHeight: 380}}>
+                    {chats.map((chat, i) => {
+                        const group = chat.members.length > 2;
+                        const name = chat.name || "Chat";
+                        return (
+                            <View key={chat.chat_id || i}>
+                                {i ? <Divider/> : null}
+                                <Pressable testID={"chat" + i} onPress={() => onPressChatRoom(chat)} accessibilityRole="button"
+                                           accessibilityLabel={`Send to ${name}`}
+                                           style={({pressed}) => ({flexDirection: "row", alignItems: "center", gap: 12,
+                                               paddingVertical: 11, opacity: pressed ? 0.7 : 1})}>
+                                    <Avatar uri={chat.profile_picture} size={44} category={tintFor(chat.username || name)}
+                                            initials={initialsFor("", "", name)}/>
+                                    <View style={{flex: 1}}>
+                                        <Txt variant="bodyStrong" numberOfLines={1}>{name}</Txt>
+                                        {group ? <Txt variant="caption" color={colors.ink2}>{chat.members.length} members</Txt> : null}
+                                    </View>
+                                    <View style={{width: 36, height: 36, borderRadius: 18, backgroundColor: colors.accentTint,
+                                        alignItems: "center", justifyContent: "center"}}>
+                                        <Icon name="paper-plane-tilt" size={17} color={colors.accent}/>
+                                    </View>
+                                </Pressable>
+                            </View>
+                        );
+                    })}
                 </ScrollView>
-            </Modal>
-        </Portal>
+            ) : (
+                <Txt variant="small" color={colors.ink2} style={{paddingBottom: 8}}>
+                    You don’t have any chats yet. Add a buddy to share quests with them.
+                </Txt>
+            )}
+        </Sheet>
     );
 };
-
-const ChatRoom = ({
-                      testID,
-                      name,
-                      onPress,
-                      theme,
-                      profilePicture,
-                      isGroupChat
-                  }) => {
-    const styles = createStyles(theme);
-    let chatName = name.split(' ').filter(word => word.trim() !== '');
-    const initials = chatName.length >= 2 ? (chatName[0][0] + chatName[1][0]).toUpperCase() : chatName[0][0].toUpperCase();
-    return (
-        <View testID={testID} style={styles.chat}>
-            <View style={styles.friend}>
-                <View style={styles.avatar}>
-                    {profilePicture ? (
-                        <Avatar.Image
-                            size={48}
-                            source={{uri: profilePicture}}
-                            style={styles.avatarImage}
-                        />
-                    ) : (
-                        <Avatar.Text
-                            size={48}
-                            label={initials}
-                            labelStyle={{
-                                color: theme.headerTitle,
-                                textAlign: 'center',
-                                textAlignVertical: 'center',
-                                bottom: 2
-                            }}
-                            style={{
-                                backgroundColor: theme.cardBackground,
-                                borderWidth: 2,
-                                borderColor: theme.text + "99",
-                            }}
-                        />
-                    )}
-                </View>
-                <View style={styles.textBox}>
-                    <Text style={styles.name}>
-                        {name.length > 40 ? name.substring(0, 40) + "..." : name}
-                    </Text>
-                </View>
-                <TouchableOpacity onPress={onPress}>
-                    <Ionicons name="send" size={20} color={theme.headerTitle}/>
-                </TouchableOpacity>
-            </View>
-        </View>
-    );
-}
-
-const createStyles = (theme) => StyleSheet.create({
-    containerStyle: {
-        backgroundColor: theme.progressCardBackground,
-        padding: 20,
-        margin: 20,
-        borderRadius: 10,
-        maxHeight: '80%',
-    },
-    chat: {
-        backgroundColor: theme.progressCardBackground,
-        display: "flex",
-        alignContent: "center",
-    },
-    friend: {
-        padding: 15,
-        flexDirection: "row",
-        alignItems: "center",
-    },
-    name: {
-        fontSize: 16,
-        color: theme.text,
-        fontWeight: "bold",
-    },
-    avatar: {
-        borderRadius: 25,
-        overflow: 'hidden',
-    },
-    avatarImage: {
-        backgroundColor: 'transparent',
-    },
-    title: {
-        marginBottom: 10,
-        fontSize: 24,
-        alignItems: "center",
-        textAlign: "center",
-        color: theme.headerTitle,
-        fontWeight: "bold",
-    },
-    textBox: {
-        paddingLeft: 10,
-        flex: 1,
-        justifyContent: "center",
-    },
-});
