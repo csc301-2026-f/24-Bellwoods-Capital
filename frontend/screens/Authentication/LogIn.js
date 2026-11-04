@@ -171,7 +171,8 @@ export default class SignIn extends React.Component {
                                         />
                                     </TouchableOpacity>
                                 </View>
-                                <View style={styles.checkboxContainer}>
+                                {/* Keep account options together directly below the password field. */}
+                                <View style={styles.accountOptions}>
                                     <CheckBox
                                         style={styles.checkbox}
                                         value={this.state.rememberMe}
@@ -181,13 +182,13 @@ export default class SignIn extends React.Component {
                                         color={this.state.rememberMe ? currentTheme.headerTitle : undefined}
                                         testID="rememberMeCheckBox"
                                     />
-                                    <Text style={styles.label}>Remember my sign-in</Text>
+                                    <Text style={styles.label}>Remember me</Text>
                                     <TouchableOpacity
                                         accessibilityRole="button"
-                                        accessibilityLabel="About Remember my sign-in"
+                                        accessibilityLabel="About Remember me"
                                         onPress={() => Alert.alert(
-                                            "Remember my sign-in",
-                                            "We’ll fill in your username or email next time.",
+                                            "Remember me",
+                                            "We’ll remember your username or email on this device.",
                                             [{text: "Got it", style: "cancel"}]
                                         )}
                                         style={styles.infoButton}
@@ -195,9 +196,16 @@ export default class SignIn extends React.Component {
                                     >
                                         <Ionicons
                                             name="information-circle-outline"
-                                            size={20}
+                                            size={18}
                                             color={currentTheme.inactiveTint}
                                         />
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        accessibilityRole="button"
+                                        onPress={() => navigate("ForgotPassword")}
+                                        style={styles.forgot}
+                                    >
+                                        <Text style={styles.linkText}>Forgot password?</Text>
                                     </TouchableOpacity>
                                 </View>
                                 <View style={styles.buttonContainer}>
@@ -213,25 +221,19 @@ export default class SignIn extends React.Component {
                                     </Button>
                                 </View>
 
-                                {/* Sign in with Google. Hides itself if Google sign-in isn't available. */}
+                                {/* Social sign-in controls keep their native provider styling and availability. */}
                                 <GoogleSignInButton showDivider />
+                                {Platform.OS === "ios" && <AppleSignInButton />}
 
-                                <View style={styles.bottom}>
-                                    <TouchableOpacity style={styles.signUp}
-                                                      onPress={() => navigate("SignUp1")}>
-                                        <View style={styles.appButtonContainer}>
-                                            <Text style={styles.signInText}>Sign Up!</Text>
-                                        </View>
-                                    </TouchableOpacity>
-
-                                    {/*<TouchableOpacity style={styles.forgot} onPress={() => Linking.openURL("https://thriveapp.pythonanywhere.com/api/auth/reset_password/")}>*/}
-                                    <TouchableOpacity style={styles.forgot} onPress={() => navigate("ForgotPassword")}>
-                                        <View style={styles.appButtonContainer}>
-                                            <Text style={styles.signInText}>Forgot password?</Text>
-                                        </View>
+                                <View style={styles.signUpPrompt}>
+                                    <Text style={styles.promptText}>Don’t have an account? </Text>
+                                    <TouchableOpacity
+                                        accessibilityRole="button"
+                                        onPress={() => navigate("SignUp1")}
+                                    >
+                                        <Text style={styles.linkText}>Sign up</Text>
                                     </TouchableOpacity>
                                 </View>
-                                {Platform.OS === "ios" && <AppleSignInButton />}
                             </View>
                         </ScreenWrapper>
                     );
@@ -279,15 +281,34 @@ const createStyles = (theme) => StyleSheet.create({
         marginTop: 6,
     },
 
-    bottom: {
-        marginTop: 50,
-        flexDirection: "row"
+    accountOptions: {
+        width: 300,
+        flexDirection: "row",
+        alignItems: "center",
+        marginTop: 10,
     },
 
-    signUp: {},
-
     forgot: {
-        marginLeft: 60
+        marginLeft: "auto",
+        paddingVertical: 8,
+    },
+
+    linkText: {
+        fontSize: 14,
+        fontWeight: "600",
+        color: theme.headerTitle,
+    },
+
+    signUpPrompt: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        marginTop: 24,
+    },
+
+    promptText: {
+        fontSize: 14,
+        color: theme.text,
     },
 
     row: {
@@ -319,11 +340,6 @@ const createStyles = (theme) => StyleSheet.create({
         backgroundColor: '#d7e0df',
 
     },
-    checkboxContainer: {
-        flexDirection: "row",
-        alignItems: "center",
-        marginTop: 10,
-    },
     buttoncontainer: {
         borderColor: "#000000",
         backgroundColor: "white"
@@ -339,9 +355,9 @@ const createStyles = (theme) => StyleSheet.create({
         alignSelf: "center",
     },
     label: {
-        marginLeft: 10,
-        marginVertical: 12,
+        marginLeft: 8,
         color: theme.text,
+        fontSize: 14,
     },
     infoButton: {
         padding: 6,
@@ -369,14 +385,17 @@ const createStyles = (theme) => StyleSheet.create({
     },
     button2: {
         backgroundColor: theme.headerTitle,
+        width: 300,
+        height: 44,
+        borderRadius: 22,
+        justifyContent: "center",
     },
     buttonText2: {
         color: theme.background,
+        fontSize: 16,
+        fontWeight: "600",
         alignItems: "center",
         justifyContent: "center",
-    },
-    appButtonContainer: {
-        // Add any additional styling needed for the button containers
     },
 });
 
