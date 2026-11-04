@@ -56,7 +56,7 @@ describe("insertHiddenQuestInPlace", () => {
         expect(provider.state.allQuests).not.toBe(oldList);
         expect(oldList).toEqual([questA, questB, questD]);
     });
-        it("does not add a quest that is already in the list", () => {
+    it("does not add a quest that is already in the list", () => {
         provider.insertHiddenQuestInPlace(questB, 0);
         expect(provider.state.allQuests).toEqual([questA, questB, questD]);
     });
