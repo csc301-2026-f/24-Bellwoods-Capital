@@ -292,10 +292,10 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
-    // Send username/password to the server, get a token
+    // Send a username or email and password to the server, then load the signed-in account.
     signIn = async (login, password) => {
         const version = ++this.authVersion;
-        console.log("Username:" + login);
+        const identifier = login.trim();
         // Check that the user has activated their account before trying to sign in
         const data = {
             method: "GET",
@@ -307,14 +307,14 @@ export class NetworkContextProvider extends React.Component {
         };
         try {
             let fetchResponse = await fetch(
-                url + "/api/auth/is_active/?username=" + login,
+                url + "/api/auth/is_active/?identifier=" + encodeURIComponent(identifier),
                 data
             );
             let respJson = await fetchResponse.json();
             if (respJson.active === false) {
                 this.notActivatedAlert();
                 return false;
-            } else if (respJson.active === "Unsuccessful") {
+            } else if (respJson.active === "Unsuccessful" || respJson.active !== true) {
                 this.WrongPasswordAlert();
                 return false;
             }
@@ -332,7 +332,7 @@ export class NetworkContextProvider extends React.Component {
                 Authorization: null,
             },
             body: JSON.stringify({
-                username: login,
+                identifier,
                 password: password,
             }),
         };
@@ -341,22 +341,23 @@ export class NetworkContextProvider extends React.Component {
             let respJson = await fetchResponse.json();
 
             if (version !== this.authVersion) return false;
-            if (respJson.token) {
+            if (fetchResponse.ok && respJson.token && respJson.username) {
                 console.log("Authenticated!");
                 const token = respJson.token;
+                const username = respJson.username;
                 this.setState({
                     token: token,
                     isAuthenticated: true,
-                    username: login,
+                    username,
                 }, () => {
                     // Push setup runs independently once React commits the login.
                     if (version === this.authVersion) {
-                        void this.registerPushToken(token, login);
+                        void this.registerPushToken(token, username);
                         void syncStreakReminderTimezone(token);
                     }
                 });
                 await this.setToken(token);
-                await AsyncStorage.setItem("username", login);
+                await AsyncStorage.setItem("username", username);
                 if (version !== this.authVersion) return false;
                 await this.checkIfAdmin();
                 await this.getUserMeta(token);

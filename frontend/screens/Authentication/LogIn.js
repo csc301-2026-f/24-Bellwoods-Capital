@@ -30,7 +30,7 @@ export default class SignIn extends React.Component {
 
     // state to keep track of email and password data
     state = {
-        username: "",
+        loginIdentifier: "",
         password: "",
         // Remember the last successful sign-in identifier by default.
         rememberMe: true,
@@ -43,18 +43,19 @@ export default class SignIn extends React.Component {
     // Check the input before sending data to the server
     checkInput = async () => {
         // i.e. check if the email (unless using login) is valid etc
-        const {username, password} = this.state;
-        if (this.state.username === "" || this.state.password === "") {
+        const {loginIdentifier, password} = this.state;
+        const normalizedIdentifier = loginIdentifier.trim();
+        if (normalizedIdentifier === "" || password === "") {
             this.displayEmptyFieldsAlert();
             return;
         }
         // Only remember an identifier after the server confirms sign-in succeeded.
-        const signedIn = await this.context.signIn(username, password);
+        const signedIn = await this.context.signIn(normalizedIdentifier, password);
         if (!signedIn) return;
 
         try {
             if (this.state.rememberMe) {
-                await AsyncStorage.setItem(REMEMBERED_SIGN_IN_KEY, username);
+                await AsyncStorage.setItem(REMEMBERED_SIGN_IN_KEY, normalizedIdentifier);
             } else {
                 await AsyncStorage.removeItem(REMEMBERED_SIGN_IN_KEY);
             }
@@ -99,7 +100,7 @@ export default class SignIn extends React.Component {
 
             // Retire the old keys after migration.
             await AsyncStorage.multiRemove([LEGACY_USERNAME_KEY, LEGACY_REMEMBER_OPTION_KEY]);
-            this.setState({username: rememberedSignIn || "", rememberMe: true});
+            this.setState({loginIdentifier: rememberedSignIn || "", rememberMe: true});
         } catch (error) {
             console.warn("Could not load remembered sign-in:", error?.message ?? "Unknown error");
         }
@@ -109,9 +110,9 @@ export default class SignIn extends React.Component {
         // Method to update the username and password if we have route parameters
         // This is only the case after signup is completed.
         if (this.props.route?.params && this.props.route.params != prevProps.route.params) {
-            const {username = '', password = ''} = this.props.route.params;
+            const {username = '', email = '', password = ''} = this.props.route.params;
             this.setState({
-                username: username,
+                loginIdentifier: email || username,
                 password: password,
             });
         }
@@ -132,13 +133,13 @@ export default class SignIn extends React.Component {
                                 <TextInput
                                     style={styles.input}
                                     textAlign="left"
-                                    placeholder="Username"
+                                    placeholder="Username or email"
                                     placeholderTextColor={currentTheme.inactiveTint + "99"}
                                     selectionColor={currentTheme.headerTitle}
                                     autoCapitalize="none"
                                     autoCorrect={false}
-                                    value={this.state.username}
-                                    onChangeText={(val) => this.onChangeText("username", val)}
+                                    value={this.state.loginIdentifier}
+                                    onChangeText={(val) => this.onChangeText("loginIdentifier", val)}
                                 />
                                 <TextInput
                                     style={styles.input}

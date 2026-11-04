@@ -1,11 +1,10 @@
 from django.urls import path
-from rest_framework.authtoken.views import obtain_auth_token
 from django.contrib.auth import views as auth_views
 from .views import *
 from .google_auth import social_login
 
 urlpatterns = [
-    path('login/', obtain_auth_token, name="api-user-login"),
+    path('login/', UsernameOrEmailTokenView.as_view(), name="api-user-login"),
     path('register/', register, name="api-user-register"),
     path('social-login/', social_login, name="api-user-social-login"),
     path('is_admin/', is_admin, name="api-user-is-admin"),

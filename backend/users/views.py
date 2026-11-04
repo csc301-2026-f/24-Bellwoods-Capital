@@ -23,6 +23,7 @@ from rest_framework.authtoken.models import Token
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.authtoken.views import ObtainAuthToken
 from taggit.managers import TaggableManager
 from taggit.models import Tag
 import pytz
@@ -53,11 +54,39 @@ def is_valid_token(request):
 @api_view(['GET'])
 @permission_classes([])
 def is_active(request):
-    name = request.GET.get('username')
-    user = User.objects.filter(username=name).first()
+    # Check account activation using the username or email entered at sign-in.
+    identifier = request.GET.get('identifier') or request.GET.get('username')
+    user = None
+    if identifier:
+        user = User.objects.filter(username__iexact=identifier).first()
+        if user is None:
+            user = User.objects.filter(email__iexact=identifier).first()
     if user:
         return Response({'active': user.is_active})
     return Response({'active': 'Unsuccessful'})
+
+
+class UsernameOrEmailTokenView(ObtainAuthToken):
+    """Authenticate by username or email, then return the account's token."""
+
+    def post(self, request, *args, **kwargs):
+        # Resolve email addresses to the stored username expected by Django authentication.
+        identifier = request.data.get('identifier') or request.data.get('username')
+        password = request.data.get('password')
+        user = None
+        if identifier and password:
+            user = User.objects.filter(username__iexact=identifier).first()
+            if user is None:
+                user = User.objects.filter(email__iexact=identifier).first()
+            if user is not None:
+                credentials = request.data.copy()
+                credentials['username'] = user.username
+                request._full_data = credentials
+
+        response = super().post(request, *args, **kwargs)
+        if response.status_code == status.HTTP_200_OK and user is not None:
+            response.data['username'] = user.username
+        return response
 
 @api_view(['POST'])
 @permission_classes([])
