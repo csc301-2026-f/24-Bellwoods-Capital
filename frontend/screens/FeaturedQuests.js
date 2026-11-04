@@ -293,7 +293,9 @@ export default class FeaturedQuests extends React.Component {
         if (!questToHide || this.hideInProgress) return;
         this.hideInProgress = true;
         this.dismissHideConfirmation();
-        const originalIndex = this.props.allQuests.findIndex((quest) => quest.id === questToHide.id);
+        const originalIndex = this.props.allQuests.findIndex(
+            (quest) => !quest.is_unlocked && quest.id === questToHide.id
+        );
         try {
             const result = await this.context.hideQuest(questToHide.id);
             if (result) {

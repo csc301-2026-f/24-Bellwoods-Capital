@@ -60,6 +60,12 @@ describe("insertHiddenQuestInPlace", () => {
         provider.insertHiddenQuestInPlace(questB, 0);
         expect(provider.state.allQuests).toEqual([questA, questB, questD]);
     });
+    it("restores a quest even if a purchased quest has the same id", () => {
+        const purchasedQuest = {id: 3, name: "Purchased Quest", is_unlocked: true};
+        provider.state = {...provider.state, allQuests: [questA, purchasedQuest, questB, questD]};
+        provider.insertHiddenQuestInPlace(questC, 3);
+        expect(provider.state.allQuests).toEqual([questA, purchasedQuest, questB, questC, questD]);
+    });
 });
 
 describe("FeaturedQuests hide and Undo", () => {
@@ -152,5 +158,11 @@ describe("FeaturedQuests hide and Undo", () => {
         await Promise.all([screen.undoHideQuest(questC), screen.undoHideQuest(questC)]);
         expect(context.unhideQuest).toHaveBeenCalledTimes(1);
         expect(context.insertHiddenQuestInPlace).toHaveBeenCalledTimes(1);
+    });
+    it("saves the hidden quest's position, not a purchased quest with the same id", async () => {
+        const purchasedQuest = {id: 3, name: "Purchased Quest", is_unlocked: true};
+        screen.props = {...screen.props, allQuests: [purchasedQuest, questA, questB, questC, questD]};
+        await hide(questC);
+        expect(screen.state.undoableHiddenIndex).toBe(3);
     });
 });

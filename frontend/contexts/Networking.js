@@ -1515,7 +1515,7 @@ export class NetworkContextProvider extends React.Component {
 
     insertHiddenQuestInPlace = (quest, index) => {
         this.setState((prevState) => {
-            if (prevState.allQuests.some((q) => q.id === quest.id)) {
+            if (prevState.allQuests.some((q) => !q.is_unlocked && q.id === quest.id)) {
                 return null;
             }
             const updatedQuests = [...prevState.allQuests];
