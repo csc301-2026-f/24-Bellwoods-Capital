@@ -313,16 +313,16 @@ export class NetworkContextProvider extends React.Component {
             let respJson = await fetchResponse.json();
             if (respJson.active === false) {
                 this.notActivatedAlert();
-                return;
+                return false;
             } else if (respJson.active === "Unsuccessful") {
                 this.WrongPasswordAlert();
-                return;
+                return false;
             }
         } catch (e) {
             console.log("Activation check failed");
             console.log(e);
             this.displayNoConnectionAlert(e);
-            return;
+            return false;
         }
         const data2 = {
             method: "POST",
@@ -340,7 +340,7 @@ export class NetworkContextProvider extends React.Component {
             let fetchResponse = await fetch(url + "/api/auth/login/", data2);
             let respJson = await fetchResponse.json();
 
-            if (version !== this.authVersion) return;
+            if (version !== this.authVersion) return false;
             if (respJson.token) {
                 console.log("Authenticated!");
                 const token = respJson.token;
@@ -357,12 +357,14 @@ export class NetworkContextProvider extends React.Component {
                 });
                 await this.setToken(token);
                 await AsyncStorage.setItem("username", login);
-                if (version !== this.authVersion) return;
+                if (version !== this.authVersion) return false;
                 await this.checkIfAdmin();
                 await this.getUserMeta(token);
+                return true;
             } else {
                 console.log("Authentication Failed!");
                 this.WrongPasswordAlert();
+                return false;
                 // await this.fetchBuddy();
                 // await this.fetchBuddyRequest();
             }
@@ -370,6 +372,7 @@ export class NetworkContextProvider extends React.Component {
             console.log("signIn failed");
             console.log(e);
             this.displayNoConnectionAlert(e);
+            return false;
         }
     };
 

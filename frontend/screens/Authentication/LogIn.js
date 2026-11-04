@@ -17,6 +17,12 @@ import {_Button} from 'react-native-elements';
 import ScreenWrapper from "../../components/ScreenWrapper";
 import GoogleSignInButton from "../../components/GoogleSignInButton";
 import {Button} from "react-native-paper";
+import {Ionicons} from "@expo/vector-icons";
+
+const REMEMBERED_SIGN_IN_KEY = "rememberedSignIn";
+const LEGACY_USERNAME_KEY = "user";
+const LEGACY_PASSWORD_KEY = "pw";
+const LEGACY_REMEMBER_OPTION_KEY = "option";
 
 
 export default class SignIn extends React.Component {
@@ -26,7 +32,8 @@ export default class SignIn extends React.Component {
     state = {
         username: "",
         password: "",
-        rememberMe: false,
+        // Remember the last successful sign-in identifier by default.
+        rememberMe: true,
     };
 
     onChangeText = (key, value) => {
@@ -41,16 +48,19 @@ export default class SignIn extends React.Component {
             this.displayEmptyFieldsAlert();
             return;
         }
-        if (this.state.rememberMe) {
-            AsyncStorage.setItem("user", this.state.username);
-            AsyncStorage.setItem("pw", this.state.password);
-            AsyncStorage.setItem("option", "true");
-        } else {
-            AsyncStorage.removeItem("user");
-            AsyncStorage.removeItem("pw");
-            AsyncStorage.setItem("option", "false");
+        // Only remember an identifier after the server confirms sign-in succeeded.
+        const signedIn = await this.context.signIn(username, password);
+        if (!signedIn) return;
+
+        try {
+            if (this.state.rememberMe) {
+                await AsyncStorage.setItem(REMEMBERED_SIGN_IN_KEY, username);
+            } else {
+                await AsyncStorage.removeItem(REMEMBERED_SIGN_IN_KEY);
+            }
+        } catch (error) {
+            console.warn("Could not update remembered sign-in:", error?.message ?? "Unknown error");
         }
-        await this.context.signIn(username, password);
     };
 
     displayEmptyFieldsAlert = () => {
@@ -67,50 +77,31 @@ export default class SignIn extends React.Component {
     };
 
     async componentDidMount() {
-        const username = await this.getRememberedUser();
-        const password = await this.getRememberedPassword();
-        const remember = await this.getRememberedOption();
-        this.setState({
-            username: username,
-            password: password,
-        });
-        if (remember === "true") {
-            this.setState({
-                rememberMe: true,
-            });
-        }
+        await this.loadRememberedSignIn();
         // if (username != "" && password != "" ) {
         //   this.checkInput();
         // }
     }
 
-    getRememberedUser = async () => {
+    loadRememberedSignIn = async () => {
         try {
-            const username = await AsyncStorage.getItem("user");
-            if (username !== null) {
-                return username;
-            }
-        } catch (error) {
-        }
-    };
+            // Remove passwords saved by older app versions.
+            await AsyncStorage.removeItem(LEGACY_PASSWORD_KEY);
 
-    getRememberedPassword = async () => {
-        try {
-            const password = await AsyncStorage.getItem("pw");
-            if (password !== null) {
-                return password;
+            let rememberedSignIn = await AsyncStorage.getItem(REMEMBERED_SIGN_IN_KEY);
+            if (rememberedSignIn === null) {
+                // Migrate the old remembered username so existing users keep the convenience.
+                rememberedSignIn = await AsyncStorage.getItem(LEGACY_USERNAME_KEY);
+                if (rememberedSignIn !== null) {
+                    await AsyncStorage.setItem(REMEMBERED_SIGN_IN_KEY, rememberedSignIn);
+                }
             }
-        } catch (error) {
-        }
-    };
 
-    getRememberedOption = async () => {
-        try {
-            const option = await AsyncStorage.getItem("option");
-            if (option !== null) {
-                return option;
-            }
+            // Retire the old keys after migration.
+            await AsyncStorage.multiRemove([LEGACY_USERNAME_KEY, LEGACY_REMEMBER_OPTION_KEY]);
+            this.setState({username: rememberedSignIn || "", rememberMe: true});
         } catch (error) {
+            console.warn("Could not load remembered sign-in:", error?.message ?? "Unknown error");
         }
     };
 
@@ -171,7 +162,24 @@ export default class SignIn extends React.Component {
                                         color={this.state.rememberMe ? currentTheme.headerTitle : undefined}
                                         testID="rememberMeCheckBox"
                                     />
-                                    <Text style={styles.label}>Remember Me</Text>
+                                    <Text style={styles.label}>Remember my sign-in</Text>
+                                    <TouchableOpacity
+                                        accessibilityRole="button"
+                                        accessibilityLabel="About Remember my sign-in"
+                                        onPress={() => Alert.alert(
+                                            "Remember my sign-in",
+                                            "We’ll fill in your username or email next time.",
+                                            [{text: "Got it", style: "cancel"}]
+                                        )}
+                                        style={styles.infoButton}
+                                        testID="rememberSignInInfo"
+                                    >
+                                        <Ionicons
+                                            name="information-circle-outline"
+                                            size={20}
+                                            color={currentTheme.inactiveTint}
+                                        />
+                                    </TouchableOpacity>
                                 </View>
                                 <View style={styles.buttonContainer}>
                                     <Button
@@ -273,6 +281,7 @@ const createStyles = (theme) => StyleSheet.create({
     },
     checkboxContainer: {
         flexDirection: "row",
+        alignItems: "center",
         marginTop: 10,
     },
     buttoncontainer: {
@@ -290,8 +299,14 @@ const createStyles = (theme) => StyleSheet.create({
         alignSelf: "center",
     },
     label: {
-        margin: 12,
+        marginLeft: 10,
+        marginVertical: 12,
         color: theme.text,
+    },
+    infoButton: {
+        padding: 6,
+        justifyContent: "center",
+        alignItems: "center",
     },
     linearGradient: {
         flex: 1,
