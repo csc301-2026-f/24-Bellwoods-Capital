@@ -1,7 +1,9 @@
 import React, {useContext, useState} from "react";
-import {TextInput, View} from "react-native";
+import {StyleSheet, TextInput, View} from "react-native";
 import {NetworkContext} from "../../contexts/Networking";
-import {Button, Field, IconButton, Screen, Txt, colors, type} from "../../ui";
+import {Button, Field, IconButton, Screen, Txt, colors, radius, size, type} from "../../ui";
+
+const sentenceCase = (t = "") => t.charAt(0).toUpperCase() + t.slice(1);
 
 /**
  * Doing the quest (Figma: 03 Quest, written reflection). Collects the written answer and, for
@@ -14,6 +16,7 @@ const QuestResponseScreen = ({route, navigation}) => {
     const [numericField, setNumericField] = useState("");
     const [busy, setBusy] = useState(false);
     const numeric = quest.numeric_description && quest.numeric_description !== "None";
+    const unit = quest.numeric_unit && quest.numeric_unit !== "None" ? quest.numeric_unit : "";
 
     const finish = async () => {
         if (busy) return;
@@ -62,24 +65,35 @@ const QuestResponseScreen = ({route, navigation}) => {
             />
             <Txt variant="caption" color={colors.muted} align="right">{answer.length} / 500</Txt>
             {numeric ? (
-                <View style={{flexDirection: "row", alignItems: "center", gap: 10, marginTop: 8}}>
-                    <Txt style={{flexShrink: 1}}>I completed {quest.numeric_description}</Txt>
-                    <TextInput
-                        value={numericField}
-                        onChangeText={(v) => setNumericField(v.replace(/[^0-9]/g, ""))}
-                        keyboardType="number-pad"
-                        placeholder="0"
-                        placeholderTextColor={colors.muted}
-                        selectionColor={colors.accent}
-                        style={[type.bodyStrong, {minWidth: 64, height: 44, borderRadius: 12, borderWidth: 1,
-                            borderColor: colors.lineStrong, backgroundColor: colors.surface, textAlign: "center",
-                            color: colors.ink}]}
-                    />
-                    {quest.numeric_unit && quest.numeric_unit !== "None" ? <Txt>{quest.numeric_unit}</Txt> : null}
+                <View style={{gap: 8, marginTop: 14}}>
+                    {/* The quest's own label for the number, e.g. "Time spent meditating". */}
+                    <Txt variant="small" color={colors.ink2}>{sentenceCase(quest.numeric_description)}</Txt>
+                    <View style={styles.numberField}>
+                        <TextInput
+                            value={numericField}
+                            onChangeText={(v) => setNumericField(v.replace(/[^0-9]/g, ""))}
+                            keyboardType="number-pad"
+                            placeholder="0"
+                            placeholderTextColor={colors.muted}
+                            selectionColor={colors.accent}
+                            maxLength={5}
+                            accessibilityLabel={`${quest.numeric_description}${unit ? ` in ${unit}` : ""}`}
+                            style={[type.body, {flex: 1, color: colors.ink, paddingVertical: 0}]}
+                        />
+                        {unit ? <Txt color={colors.ink2}>{unit.toLowerCase()}</Txt> : null}
+                    </View>
+                    <Txt variant="caption" color={colors.ink2}>Optional</Txt>
                 </View>
             ) : null}
         </Screen>
     );
 };
+
+const styles = StyleSheet.create({
+    numberField: {
+        height: size.input, borderRadius: radius.input, backgroundColor: colors.surface, borderWidth: 1,
+        borderColor: colors.lineStrong, flexDirection: "row", alignItems: "center", paddingHorizontal: 16, gap: 10,
+    },
+});
 
 export default QuestResponseScreen;
