@@ -1,12 +1,14 @@
 from django.urls import path
 from django.contrib.auth import views as auth_views
 from .views import *
+from .apple_auth import apple_sign_in
 from .google_auth import social_login
 
 urlpatterns = [
     path('login/', UsernameOrEmailTokenView.as_view(), name="api-user-login"),
     path('register/', register, name="api-user-register"),
     path('social-login/', social_login, name="api-user-social-login"),
+    path('apple/', apple_sign_in, name="api-user-apple-sign-in"),
     path('is_admin/', is_admin, name="api-user-is-admin"),
     path('is_valid_token/', is_valid_token, name="api-user-is-valid-token"),
     path('is_active/', is_active, name="api-user-is-active"),
