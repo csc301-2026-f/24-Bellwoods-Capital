@@ -1,9 +1,10 @@
 import "react-native-gesture-handler";
-import React, {useState, useContext} from "react";
+import React, {useState, useContext, useRef} from "react";
 import {
     StyleSheet,
     View,
     ScrollView,
+    Alert,
 } from "react-native";
 import {
     Text,
@@ -25,11 +26,9 @@ export default QuestFeedbackScreen = ({route, navigation}) => {
     const [questRating, setQuestRating] = useState(5);
     const [surveyAnswer, setSurveyAnswer] = useState("");
     const [submitButtonTapped, setSubmitButtonTapped] = useState(false);
+    const submitting = useRef(false);
 
-    const onSubmit = async () => {
-        if (submitButtonTapped) return;
-        setSubmitButtonTapped(true);
-
+    const submitFeedback = async () => {
         const oldXpData = await netContext.getUserMeta();
         const oldLevel = oldXpData.level;
         const oldXp = oldXpData.xp_carryover;
@@ -37,8 +36,9 @@ export default QuestFeedbackScreen = ({route, navigation}) => {
 
         const oldAchievemenents = await netContext.getAllAchievements();
 
+        let journeyCompleted = false;
         if (journey != null) {
-            await netContext.completeQuest(
+            const completion = await netContext.completeQuest(
                 journey.id,
                 quest.id,
                 answer,
@@ -47,6 +47,10 @@ export default QuestFeedbackScreen = ({route, navigation}) => {
                 surveyAnswer,
                 numericField
             );
+            if (completion?.Success !== "Success") {
+                throw new Error("Quest completion was not confirmed");
+            }
+            journeyCompleted = completion.journeyCompleted === true;
         } else if (quest.email !== undefined || (quest.is_user_quest !== undefined && quest.is_user_quest)) {
             console.log("Completing submitted quest with ID:", quest?.id);
             await netContext.completeSubmittedQuest(
@@ -85,14 +89,29 @@ export default QuestFeedbackScreen = ({route, navigation}) => {
             answer,
             oldXp,
             oldLevel,
-            oldXpRequirement
+            oldXpRequirement,
+            journeyCompleted,
         });
 
-        setSubmitButtonTapped(false);
         netContext.getStreak();
 
         const newAchievements = await netContext.getAllAchievements();
         notifyOfNewlyCompletedAchievements(oldAchievemenents, newAchievements);
+    };
+
+    const onSubmit = async () => {
+        // A ref also blocks two taps before React commits the disabled button.
+        if (submitting.current) return;
+        submitting.current = true;
+        setSubmitButtonTapped(true);
+        try {
+            await submitFeedback();
+        } catch (error) {
+            Alert.alert("Unable to submit feedback", "Please try again when you have a connection.");
+        } finally {
+            submitting.current = false;
+            setSubmitButtonTapped(false);
+        }
     };
 
     return (
@@ -185,6 +204,8 @@ export default QuestFeedbackScreen = ({route, navigation}) => {
                                 style={styles.submitButton}
                                 mode="contained"
                                 onPress={onSubmit}
+                                disabled={submitButtonTapped}
+                                loading={submitButtonTapped}
                             >
                                 <Text
                                     style={styles.submitButtonText}> Submit </Text>
