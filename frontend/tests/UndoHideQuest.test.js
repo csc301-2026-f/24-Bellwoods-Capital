@@ -56,6 +56,10 @@ describe("insertHiddenQuestInPlace", () => {
         expect(provider.state.allQuests).not.toBe(oldList);
         expect(oldList).toEqual([questA, questB, questD]);
     });
+        it("does not add a quest that is already in the list", () => {
+        provider.insertHiddenQuestInPlace(questB, 0);
+        expect(provider.state.allQuests).toEqual([questA, questB, questD]);
+    });
 });
 
 describe("FeaturedQuests hide and Undo", () => {
@@ -142,5 +146,11 @@ describe("FeaturedQuests hide and Undo", () => {
         await screen.dismissUndoPrompt();
         expect(screen.state.undoableHiddenQuest).toBeNull();
         expect(screen.state.undoableHiddenIndex).toBeNull();
+    });
+        it("pressing Undo twice quickly only restores the quest once", async () => {
+        await hide(questC);
+        await Promise.all([screen.undoHideQuest(questC), screen.undoHideQuest(questC)]);
+        expect(context.unhideQuest).toHaveBeenCalledTimes(1);
+        expect(context.insertHiddenQuestInPlace).toHaveBeenCalledTimes(1);
     });
 });

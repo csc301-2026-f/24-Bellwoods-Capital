@@ -38,6 +38,7 @@ export default class FeaturedQuests extends React.Component {
     };
 
     hideInProgress = false;
+    undoInProgress = false;
 
     componentDidMount = async () => {
         this.loadLastCompleted();
@@ -304,14 +305,19 @@ export default class FeaturedQuests extends React.Component {
     };
 
     undoHideQuest = async (quest) => {
-        if (!quest) {
+        if (!quest || this.undoInProgress) {
             return;
         }
+        this.undoInProgress = true;
         const {undoableHiddenIndex} = this.state;
         this.setState({undoableHiddenQuest: null, undoableHiddenIndex: null});
-        const result = await this.context.unhideQuest(quest.id);
-        if (result) {
-            this.context.insertHiddenQuestInPlace(quest, undoableHiddenIndex);
+        try {
+            const result = await this.context.unhideQuest(quest.id);
+            if (result) {
+                this.context.insertHiddenQuestInPlace(quest, undoableHiddenIndex);
+            }
+        } finally {
+            this.undoInProgress = false;
         }
     };
 

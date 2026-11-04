@@ -1515,6 +1515,9 @@ export class NetworkContextProvider extends React.Component {
 
     insertHiddenQuestInPlace = (quest, index) => {
         this.setState((prevState) => {
+            if (prevState.allQuests.some((q) => q.id === quest.id)) {
+                return null;
+            }
             const updatedQuests = [...prevState.allQuests];
             const insertAt = index === -1 ? updatedQuests.length : index;
             updatedQuests.splice(insertAt, 0, quest);
