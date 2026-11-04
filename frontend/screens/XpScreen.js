@@ -9,6 +9,7 @@ import { Text, Button, ActivityIndicator, ProgressBar } from "react-native-paper
 import * as Progress from 'react-native-progress';
 import { NetworkContext } from "../contexts/Networking";
 import { ThemeContext } from "../contexts/ThemeContext";
+import QuestCompletionCelebration from "../components/QuestCompletionCelebration";
 
 export default XpScreen = ({ route, navigation }) => {
     const netContext = useContext(NetworkContext);
@@ -161,6 +162,7 @@ export default XpScreen = ({ route, navigation }) => {
                                     <Text style={styles.submitButtonText}> Continue </Text>
                                 </Button>
                             </View>
+                            <QuestCompletionCelebration />
                         </SafeAreaView>
                     );
                 }}
