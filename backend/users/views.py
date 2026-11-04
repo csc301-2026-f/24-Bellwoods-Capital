@@ -1235,22 +1235,29 @@ def confirm_email_change(request, uidb64, token):
     else:
         return render(request, 'expired_confirm.html')
 
+MAX_BIO_LENGTH = 150
 """
 Endpoint to create or update the user's bio.
 """
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def set_user_bio(request):
-    # haven't tested this because my backend is not working
-    # however, the follow is simple so it should work: 
-    # 1. get the user
-    # 2. get the bio 
-    # 3. update the bio
-    # 4. save the bio
-    user = request.user
-    bio = request.data.get('bio', '').strip()
-    meta = UserMeta.objects.get(user=user)
+    bio = request.data.get('bio', '')
+    if not isinstance(bio, str):
+        return Response({"error": "Bio must be text."}, status=status.HTTP_400_BAD_REQUEST)
+
+    # case of empty bio is not as issue same as deleting a bio so no need to check "  " etc
+    bio = bio.rstrip()
+    if len(bio) > MAX_BIO_LENGTH:
+        return Response({"error": f"Bio must be {MAX_BIO_LENGTH} characters or fewer."},
+                        status=status.HTTP_400_BAD_REQUEST)
+
+    meta = UserMeta.objects.filter(user=request.user).first()
+    if meta is None:
+        return Response({"error": "User profile not found."}, status=status.HTTP_404_NOT_FOUND)
+
     meta.bio = bio
     meta.save()
-    return Response({"message": "bio updated"})
+    return Response({"bio": meta.bio}, status=status.HTTP_200_OK)
+
 
