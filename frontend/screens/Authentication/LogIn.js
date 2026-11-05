@@ -38,6 +38,8 @@ export default class SignIn extends React.Component {
         showPassword: false,
         // Remember the last successful sign-in identifier by default.
         rememberMe: true,
+        // Prevent duplicate requests and show progress while signing in.
+        signingIn: false,
     };
 
     onChangeText = (key, value) => {
@@ -46,6 +48,9 @@ export default class SignIn extends React.Component {
 
     // Check the input before sending data to the server
     checkInput = async () => {
+        // Ignore another press if the previous sign-in request is still running.
+        if (this.state.signingIn) return;
+
         // i.e. check if the email (unless using login) is valid etc
         const {loginIdentifier, password} = this.state;
         const normalizedIdentifier = loginIdentifier.trim();
@@ -53,11 +58,12 @@ export default class SignIn extends React.Component {
             this.displayEmptyFieldsAlert();
             return;
         }
-        // Only remember an identifier after the server confirms sign-in succeeded.
-        const signedIn = await this.context.signIn(normalizedIdentifier, password);
-        if (!signedIn) return;
-
+        this.setState({signingIn: true});
         try {
+            // Only remember an identifier after the server confirms sign-in succeeded.
+            const signedIn = await this.context.signIn(normalizedIdentifier, password);
+            if (!signedIn) return;
+
             if (this.state.rememberMe) {
                 await AsyncStorage.setItem(REMEMBERED_SIGN_IN_KEY, normalizedIdentifier);
             } else {
@@ -65,6 +71,8 @@ export default class SignIn extends React.Component {
             }
         } catch (error) {
             console.warn("Could not update remembered sign-in:", error?.message ?? "Unknown error");
+        } finally {
+            this.setState({signingIn: false});
         }
     };
 
@@ -214,6 +222,8 @@ export default class SignIn extends React.Component {
                                         style={styles.button2}
                                         mode="contained"
                                         onPress={this.checkInput}
+                                        loading={this.state.signingIn}
+                                        disabled={this.state.signingIn}
                                     >
                                         <Text style={styles.buttonText2}>
                                             Sign in
