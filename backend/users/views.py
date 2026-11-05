@@ -74,19 +74,23 @@ class UsernameOrEmailTokenView(ObtainAuthToken):
         identifier = request.data.get('identifier') or request.data.get('username')
         password = request.data.get('password')
         user = None
-        if identifier and password:
+        if identifier:
             user = User.objects.filter(username__iexact=identifier).first()
             if user is None:
                 user = User.objects.filter(email__iexact=identifier).first()
-            if user is not None:
-                credentials = request.data.copy()
-                credentials['username'] = user.username
-                request._full_data = credentials
 
-        response = super().post(request, *args, **kwargs)
-        if response.status_code == status.HTTP_200_OK and user is not None:
-            response.data['username'] = user.username
-        return response
+        if user is None:
+            return Response(
+                {'non_field_errors': ['Unable to log in with provided credentials.']},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        serializer = self.get_serializer(
+            data={'username': user.username, 'password': password}
+        )
+        serializer.is_valid(raise_exception=True)
+        token, _ = Token.objects.get_or_create(user=serializer.validated_data['user'])
+        return Response({'token': token.key, 'username': user.username})
 
 @api_view(['POST'])
 @permission_classes([])
