@@ -2051,7 +2051,6 @@ export class NetworkContextProvider extends React.Component {
     };
 
     setBio = async (bio) => {
-        // haven't tested this because my backend is not working, just followed existing code
         const data = {
             method: "POST",
             headers: {
@@ -2066,7 +2065,7 @@ export class NetworkContextProvider extends React.Component {
 
         try {
             let fetchResponse = await fetch(
-                url + "/api/auth/set-user-bio/", // again, haven't tested this because my backend is not working, but the endpoint is set up
+                url + "/api/auth/set-user-bio/",
                 data
             );
             let respJson = await fetchResponse.json();
@@ -2077,7 +2076,7 @@ export class NetworkContextProvider extends React.Component {
             this.setState({
                 userInfo: {
                     ...this.state.userInfo,
-                    bio: bio,
+                    bio: respJson.bio,
                 },
             });
             return respJson;

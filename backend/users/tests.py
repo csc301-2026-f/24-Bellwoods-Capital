@@ -288,3 +288,93 @@ class UserTestCase(TestCase):
         self.user_meta.refresh_from_db()
         self.assertTrue(self.user_meta.streak_reminders_enabled)
         self.assertEqual(self.user_meta.timezone, 'America/Toronto')
+
+class BioTest(TestCase):
+    """Tests for the set_user_bio endpoint"""
+
+    def setUp(self) -> None:
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username="biouser",
+            email="biouser@example.com",
+            password="pass12345")
+        self.user_meta = UserMeta.objects.create(
+            user=self.user,
+            firstname="Bio",
+            lastname="User",
+            age=20,
+            phone_number="1234567")
+        self.client.force_authenticate(user=self.user)
+
+    def set_bio(self, data):
+        return self.client.post(reverse("set-user-bio"), data=data, format="json")
+
+    def saved_bio(self):
+        self.user_meta.refresh_from_db()
+        return self.user_meta.bio
+
+    def test_set_bio_saves_it(self) -> None:
+        response = self.set_bio({"bio": "I love hiking"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["bio"], "I love hiking")
+        self.assertEqual(self.saved_bio(), "I love hiking")
+
+    def test_bio_at_max_length_is_allowed(self) -> None:
+        response = self.set_bio({"bio": "a" * 150})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(self.saved_bio()), 150)
+
+    def test_bio_over_max_length_is_rejected(self) -> None:
+        self.set_bio({"bio": "old bio"})
+        response = self.set_bio({"bio": "a" * 151})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("error", response.data)
+        self.assertEqual(self.saved_bio(), "old bio")
+
+    def test_trailing_spaces_do_not_count_toward_limit(self) -> None:
+        response = self.set_bio({"bio": "a" * 150 + "     "})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.saved_bio(), "a" * 150)
+
+    def test_trailing_whitespace_removed_leading_kept(self) -> None:
+        self.set_bio({"bio": "  hi  "})
+        self.assertEqual(self.saved_bio(), "  hi")
+
+    def test_empty_bio_clears_bio(self) -> None:
+        self.set_bio({"bio": "old bio"})
+        response = self.set_bio({"bio": ""})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.saved_bio(), "")
+
+    def test_whitespace_only_bio_clears_bio(self) -> None:
+        self.set_bio({"bio": "old bio"})
+        response = self.set_bio({"bio": "     "})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.saved_bio(), "")
+
+    def test_non_text_bio_is_rejected(self) -> None:
+        response = self.set_bio({"bio": 123})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("error", response.data)
+
+    def test_user_without_profile_gets_404(self) -> None:
+        self.user_meta.delete()
+        response = self.set_bio({"bio": "hello"})
+        self.assertEqual(response.status_code, 404)
+
+    def test_unauthenticated_request_is_rejected(self) -> None:
+        self.client.force_authenticate(user=None)
+        response = self.set_bio({"bio": "hello"})
+        self.assertEqual(response.status_code, 401)
+
+    def test_get_is_not_allowed(self) -> None:
+        response = self.client.get(reverse("set-user-bio"))
+        self.assertEqual(response.status_code, 405)
+
+    def test_other_users_can_see_bio(self) -> None:
+        self.set_bio({"bio": "I love hiking"})
+        viewer = User.objects.create_user(username="viewer", email="viewer@example.com", password="pass12345")
+        self.client.force_authenticate(user=viewer)
+        response = self.client.post(reverse("api-fetch-user-by-username"), {"username": "biouser"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["user"]["bio"], "I love hiking")
