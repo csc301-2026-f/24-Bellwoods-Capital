@@ -670,6 +670,7 @@ export class NetworkContextProvider extends React.Component {
                     phoneNumber: respJson.phone_number,
                     profile_picture: respJson.profile_picture,
                     bio: respJson.bio || "", // the || "" is because the bio is optional
+                    pronouns: respJson.pronouns || [], // empty list for empty pronouns since optional
                 },
             });
             return respJson;
@@ -2046,6 +2047,42 @@ export class NetworkContextProvider extends React.Component {
             console.log("setDisplayName fails");
             console.log(e);
             this.displayNoConnectionAlert(e);
+            return null;
+        }
+    };
+
+    setPronouns = async (pronouns) => {
+        const data = {
+            method: "POST",
+            headers: {
+                Accept: "application/json",
+                "Content-Type": "application/json",
+                Authorization: "Token " + this.state.token,
+            },
+            body: JSON.stringify({
+                pronouns: pronouns,
+            }),
+        };
+
+        try {
+            let fetchResponse = await fetch(
+                url + "/api/auth/set-user-pronouns/",
+                data
+            );
+            let respJson = await fetchResponse.json();
+            if (!fetchResponse.ok) {
+                console.log(respJson.error || "setting pronouns did not work");
+                return respJson;
+            }
+            this.setState({
+                userInfo: {
+                    ...this.state.userInfo,
+                    pronouns: respJson.pronouns,
+                },
+            });
+            return respJson;
+        } catch (e) {
+            console.log("setPronouns failed", e);
             return null;
         }
     };
@@ -4025,6 +4062,7 @@ export class NetworkContextProvider extends React.Component {
                     // Methods to update user data
                     setUsername: this.setUsername,
                     setDisplayName: this.setDisplayName,
+                    setPronouns: this.setPronouns,
                     setBio: this.setBio,
                     uploadProfilePicture: this.uploadProfilePicture,
                     requestEmailChange: this.requestEmailChange,

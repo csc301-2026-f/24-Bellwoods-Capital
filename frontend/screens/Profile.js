@@ -20,6 +20,7 @@ import {
     Button,
     Provider as PaperProvider,
     Paragraph,
+    Chip,
 } from "react-native-paper";
 import {LinearGradient} from "expo-linear-gradient";
 
@@ -34,6 +35,10 @@ import Icon from "react-native-vector-icons/FontAwesome5";
 
 // Must match with the MAX_BIO_LENGTH in backend/users/views.py above set_user_bio function
 const MAX_BIO_LENGTH = 150;
+// Must match with the MAX_PRONOUNS and MAX_PRONOUN_LENGTH in backend/users/views.py
+// above set_user_pronouns function
+const MAX_PRONOUNS = 4;
+const MAX_PRONOUN_LENGTH = 10;
 
 export default class Profile extends React.Component {
     static contextType = NetworkContext;
@@ -50,6 +55,8 @@ export default class Profile extends React.Component {
         isEmailModalVisible: false, // Whether the email modal is visible
         emailInput: "", // The email input for the modal
         isBioModalVisible: false, // Whether the bio modal is visible
+        pronounsInput: [], // The pronoun tags being edited in the modal
+        pronounTagInput: "", // The text box for typing one new pronoun tag
         bioInput: "", // The bio input for the modal
         refreshing: false,
     };
@@ -269,6 +276,8 @@ export default class Profile extends React.Component {
             firstNameInput: meta?.firstname || "",
             lastNameInput: meta?.lastname || "",
             usernameInput: this.context.username || "",
+            pronounsInput: meta?.pronouns || [],
+            pronounTagInput: "",
             bioInput: meta?.bio || "",
             inputNumber: currentPhone === -1 ? "" : String(currentPhone),
             isEmailModalVisible: true,
@@ -281,6 +290,40 @@ export default class Profile extends React.Component {
             bioInput: meta?.bio || "",
             isBioModalVisible: true,
         });
+    };
+
+    addPronoun = () => {
+        const tag = this.state.pronounTagInput.trim();
+        const {pronounsInput} = this.state;
+        if (!tag || pronounsInput.length >= MAX_PRONOUNS) {
+            return;
+        }
+        if (tag.includes("/")) {
+            Alert.alert("Error", "Pronouns can't contain '/'. Add each one separately.");
+            return;
+        }
+        if (pronounsInput.some((pronoun) => pronoun.toLowerCase() === tag.toLowerCase())) {
+            this.setState({pronounTagInput: ""});
+            return;
+        }
+        this.setState({pronounsInput: [...pronounsInput, tag], pronounTagInput: ""});
+    };
+
+    removePronoun = (index) => {
+        this.setState((prevState) => ({
+            pronounsInput: prevState.pronounsInput.filter((_, i) => i !== index),
+        }));
+    };
+
+    savePronouns = async () => {
+        const result = await this.context.setPronouns(this.state.pronounsInput);
+        if (!result) {
+            Alert.alert("Error", "Couldn't save your pronouns. Please check your connection and try again.");
+        } else if (result.error) {
+            Alert.alert("Error", result.error);
+        } else {
+            this.context.getUserMeta();
+        }
     };
 
     saveBio = async () => {
@@ -411,8 +454,15 @@ export default class Profile extends React.Component {
                                                 flexDirection: 'column',
                                                 justifyContent: 'center'
                                             }}>
-                                                <Text
-                                                    style={styles.name}>{friendProfile.firstname} {friendProfile.lastname}</Text>
+                                                <View style={{flexDirection: "row", flexWrap: "wrap", alignItems: "baseline"}}>
+                                                    <Text
+                                                        style={styles.name}>{friendProfile.firstname} {friendProfile.lastname}</Text>
+                                                    {friendProfile.pronouns?.length > 0 ? (
+                                                        <Text style={styles.pronouns} accessibilityLabel={`Pronouns: ${friendProfile.pronouns.join(", ")}`}>
+                                                            {friendProfile.pronouns.join("/")}
+                                                        </Text>
+                                                    ) : null}
+                                                </View>
                                                 <Text
                                                     style={styles.info}>@{friendProfile.username}</Text>
                                                 <Text
@@ -643,6 +693,7 @@ export default class Profile extends React.Component {
                                         interests={this.state.interests}
                                         inputNumber={this.state.inputNumber}
                                         email={this.state.email}
+                                        pronouns={this.context.userInfo?.pronouns || []}
                                         bio={this.context.userInfo?.bio || ""}
                                         onImagePicked={this.handleProfileUpload}
                                         uploadedImageUri={this.state.uploadedImageUri}
@@ -713,6 +764,51 @@ export default class Profile extends React.Component {
                         textColor={theme.text}
                     />
                     <Text style={createStyles(theme).modalSubtitle}>Edit
+                        Pronouns</Text>
+                    <View style={{flexDirection: "row", flexWrap: "wrap"}}>
+                        {this.state.pronounsInput.map((pronoun, index) => (
+                            <Chip
+                                key={pronoun}
+                                onClose={() => this.removePronoun(index)}
+                                closeIconAccessibilityLabel={`Remove ${pronoun}`}
+                                style={{marginRight: 6, marginBottom: 6}}
+                            >
+                                {pronoun}
+                            </Chip>
+                        ))}
+                    </View>
+                    <View style={{flexDirection: "row", alignItems: "center", marginBottom: 4}}>
+                        <TextInput
+                            value={this.state.pronounTagInput}
+                            onChangeText={(text) => this.setState({pronounTagInput: text})}
+                            onSubmitEditing={this.addPronoun}
+                            blurOnSubmit={false}
+                            returnKeyType="done"
+                            selectionColor={theme.headerTitle}
+                            placeholder={this.state.pronounsInput.length >= MAX_PRONOUNS
+                                ? "Max 4 pronouns"
+                                : "Add a pronoun, e.g. they"}
+                            placeholderTextColor={theme.text + "99"}
+                            autoCapitalize="none"
+                            maxLength={MAX_PRONOUN_LENGTH}
+                            editable={this.state.pronounsInput.length < MAX_PRONOUNS}
+                            accessibilityLabel="New pronoun"
+                            style={[createStyles(theme).modalInput, {flex: 1, marginBottom: 0}]}
+                        />
+                        <TouchableOpacity
+                            onPress={this.addPronoun}
+                            disabled={this.state.pronounsInput.length >= MAX_PRONOUNS}
+                            accessibilityLabel="Add pronoun"
+                            style={{marginLeft: 8, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8,
+                                backgroundColor: theme.headerTitle}}
+                        >
+                            <Text style={{color: theme.background}}>Add</Text>
+                        </TouchableOpacity>
+                    </View>
+                    <Text style={{color: theme.text, alignSelf: "flex-end", marginBottom: 12}}>
+                        {this.state.pronounsInput.length}/{MAX_PRONOUNS}
+                    </Text>
+                    <Text style={createStyles(theme).modalSubtitle}>Edit
                         Bio</Text>
                     <TextInput
                         value={this.state.bioInput}
@@ -779,6 +875,9 @@ export default class Profile extends React.Component {
                                 }
                                 if (this.state.usernameInput !== this.context.username) {
                                     this.saveNewUsername();
+                                }
+                                if (JSON.stringify(this.state.pronounsInput) !== JSON.stringify(meta?.pronouns || [])) {
+                                    this.savePronouns();
                                 }
                                 if (this.state.bioInput !== (meta?.bio || "")) {
                                     this.saveBio();
@@ -894,6 +993,7 @@ function ProfileTabs(props) {
                                     onImagePicked={props.onImagePicked}
                                     uploadedImageUri={props.uploadedImageUri}
                                     email={props.email}
+                                    pronouns={props.pronouns}
                                     bio={props.bio}
                                     onEditEmailPress={props.onEditEmailPress}
                                     onEditBioPress={props.onEditBioPress}
@@ -960,6 +1060,7 @@ function Overview({
                       isAdmin,
                       navigate,
                       email,
+                      pronouns,
                       bio,
                       onImagePicked,
                       uploadedImageUri,
@@ -1004,8 +1105,15 @@ function Overview({
                             alignItems: "center",
                             marginTop: 30
                         }}>
-                            <Text
-                                style={styles.name}>{user.firstname} {user.lastname}</Text>
+                            <View style={{flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", flexShrink: 1}}>
+                                <Text
+                                    style={styles.name}>{user.firstname} {user.lastname}</Text>
+                                {pronouns?.length > 0 ? (
+                                    <Text style={styles.pronouns} accessibilityLabel={`Pronouns: ${pronouns.join(", ")}`}>
+                                        {pronouns.join("/")}
+                                    </Text>
+                                ) : null}
+                            </View>
                             <TouchableOpacity onPress={onEditEmailPress}
                                               style={styles.edit}>
                                 <MaterialIcons name="edit" size={18}
@@ -1123,6 +1231,12 @@ const createStyles = (theme) => StyleSheet.create({
         fontSize: 25, // Smaller font
         color: theme.headerTitle,
         fontWeight: "bold",
+    },
+    pronouns: {
+        fontSize: 13,
+        color: theme.text,
+        opacity: 0.7,
+        marginLeft: 6,
     },
     username: {
         fontSize: 14, // Smaller font
@@ -1381,6 +1495,7 @@ const createStyles = (theme) => StyleSheet.create({
         alignItems: 'flex-start',
     },
     textContainer: {
+        flex: 1,
         marginLeft: 15,
         justifyContent: 'center',
     },
