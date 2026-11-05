@@ -102,7 +102,7 @@ def register(request):
     # Check if the username or email is already in use
     if User.objects.filter(username=um).exists():
         return Response({"response": "This username is already taken by another account."}, status=400)
-    elif User.objects.filter(email=em).exists():
+    elif User.objects.filter(email__iexact=em).exists():
         return Response({"response": "An account is already registered with this email address."}, status=400)
 
     # Check if the phone number is already in use, but only if it is provided
