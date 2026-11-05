@@ -100,6 +100,7 @@ urlpatterns = [
          name='get-name-with-username'),
     path('set-username/', set_username, name='set-username'),
     path('set-display-name/', set_display_name, name='set-display-name'),
+    path('set-user-pronouns/', set_user_pronouns, name='set-user-pronouns'),
     path('set-user-bio/', set_user_bio, name='set-user-bio'),
     path('upload-profile-picture/', upload_profile_picture,
          name='upload-profile-picture'),

@@ -7,6 +7,7 @@ from journeys.models import Journey, Quest, SubmittedQuest, HistoricalQuest, His
 # Allows users to be taggable
 from taggit.managers import TaggableManager
 from taggit.models import Tag
+from django.contrib.postgres.fields import ArrayField
 
 class UserTagScore(models.Model):
     # tag =  models.SlugField(unique=True)
@@ -77,6 +78,7 @@ class UserMeta(models.Model):
     lastname = models.TextField()
     age = models.IntegerField()
     sex = models.CharField(max_length=1)
+    pronouns = ArrayField(models.CharField(max_length=10), size=4, default=list, blank=True)
     bio = models.TextField(blank=True, null=True)
     pref_alert_time = models.TimeField(auto_now=False, auto_now_add=False,
                                        default=time(hour=9, minute=0, second=0))
