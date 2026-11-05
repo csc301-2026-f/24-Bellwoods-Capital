@@ -74,6 +74,7 @@ describe('Friend added celebration', () => {
         const screen = renderRequests();
         fireEvent.press(await screen.findByLabelText('Accept friend request from buddy'));
         expect(await screen.findByText('Friend Added!')).toBeTruthy();
+        expect(Alert.alert).not.toHaveBeenCalled();
     });
 });
 
