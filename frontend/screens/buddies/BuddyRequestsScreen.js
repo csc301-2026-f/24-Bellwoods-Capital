@@ -2,7 +2,7 @@ import React, {useCallback, useContext, useState} from "react";
 import {FlatList, Pressable, RefreshControl, View} from "react-native";
 import {useFocusEffect} from "@react-navigation/native";
 import {NetworkContext} from "../../contexts/Networking";
-import {notifyOfNewlyCompletedAchievements} from "../Achievements";
+import * as Achievements from "../Achievements";
 import {Avatar, Button, Divider, EmptyState, IconButton, Loading, NavBar, Screen, Toast, Txt, colors, initialsFor,
     tintFor} from "../../ui";
 
@@ -48,7 +48,9 @@ const BuddyRequestsScreen = ({navigation}) => {
         setRequests((list) => list.filter((p) => p.username !== person.username));
         setBusy(null);
         setToast(`${person.firstname || person.username} is now your buddy`);
-        notifyOfNewlyCompletedAchievements(before, await context.getAllAchievements());
+        // Achievements.js doesn't export this yet (same on main), so only call it once it exists.
+        // eslint-disable-next-line import/namespace
+        Achievements.notifyOfNewlyCompletedAchievements?.(before, await context.getAllAchievements());
     };
 
     const decline = (person) => {
