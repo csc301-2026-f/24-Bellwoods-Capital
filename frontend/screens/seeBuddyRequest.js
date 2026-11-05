@@ -1,5 +1,5 @@
 import "react-native-gesture-handler";
-import React, {useContext} from "react";
+import React, {useContext, useRef} from "react";
 import {Ionicons} from "@expo/vector-icons";
 import {
     StyleSheet,
@@ -8,6 +8,8 @@ import {
     View,
     TouchableOpacity,
     RefreshControl,
+    Animated,
+    Alert,
 } from "react-native";
 import {NetworkContext} from "../contexts/Networking";
 import {ThemeContext} from "../contexts/ThemeContext";
@@ -27,13 +29,15 @@ export default function SeeBuddyRequests() {
     let [buddyRequests, setBuddyRequests] = useState([]);
     let [refreshing, setRefreshing] = useState(false);
     let [getPrevBuddyRequests, setPrevBuddyRequests] = useState([]);
+    const [celebration, setCelebration] = useState(0);
+    const onFriendAdded = () => setCelebration(value => value + 1);
 
     const fetchBuddyRequests = async () => {
         let buddies = await netContext.fetchBuddyRequest();
         let b_requests = [];
         for (let i = 0; i < buddies.length; i++) {
             const buddyInfo = await netContext.fetchUserByUsername(buddies[i]);
-            b_requests.push(<BuddyRequest key={i} buddyInfo={buddyInfo}/>);
+            b_requests.push(<BuddyRequest key={buddies[i]} buddyInfo={buddyInfo} onFriendAdded={onFriendAdded}/>);
         }
         setPrevBuddyRequests(buddyRequests);
         setBuddyRequests(b_requests);
@@ -75,17 +79,56 @@ export default function SeeBuddyRequests() {
                     <Text style={{color: currentTheme.text}}> No Buddy
                         Requests</Text>}
             </ScrollView>
+            {celebration > 0 && <FriendAddedAnimation key={celebration}/>}
         </SafeAreaView>
     );
 }
 
-function BuddyRequest({buddyInfo}) {
+function FriendAddedAnimation() {
+    const {currentTheme} = useContext(ThemeContext);
+    const progress = useRef(new Animated.Value(0)).current;
+    const [visible, setVisible] = useState(true);
+
+    useEffect(() => {
+        const animation = Animated.sequence([
+            Animated.timing(progress, {toValue: 1, duration: 250, useNativeDriver: true}),
+            Animated.timing(progress, {toValue: 2, duration: 200, useNativeDriver: true}),
+            Animated.delay(700),
+            Animated.timing(progress, {toValue: 3, duration: 300, useNativeDriver: true}),
+        ]);
+        animation.start(({finished}) => {
+            if (finished) setVisible(false);
+        });
+        return () => animation.stop();
+    }, [progress]);
+
+    if (!visible) return null;
+    const styles = createStyles(currentTheme);
+    return (
+        <View pointerEvents="none" style={styles.celebrationOverlay}>
+            <Animated.View
+                accessibilityLiveRegion="polite"
+                accessibilityLabel="Friend Added!"
+                style={[styles.celebrationCard, {
+                    opacity: progress.interpolate({inputRange: [0, 1, 2, 3], outputRange: [0, 1, 1, 0]}),
+                }]}>
+                <Animated.Text style={[styles.heart, {transform: [{scale: progress.interpolate({
+                    inputRange: [0, 1, 2, 3], outputRange: [0.4, 1, 1.15, 1.15],
+                })}]}]}>❤️</Animated.Text>
+                <Text style={styles.celebrationText}>Friend Added!</Text>
+            </Animated.View>
+        </View>
+    );
+}
+
+function BuddyRequest({buddyInfo, onFriendAdded}) {
     const {currentTheme} = useContext(ThemeContext);
     const navigation = useNavigation();
     // A flag denoting whether this BuddyRequest has been accepted/rejected.
     // True => user has not yet interacted with this BuddyRequest
     // False => This BuddyRequest has been accepted/rejected
     let [opened, setOpened] = useState(true);
+    const [accepting, setAccepting] = useState(false);
     let displayName = buddyInfo.firstname + " " + buddyInfo.lastname;
     let name = displayName.split(' ').filter(word => word.trim() !== '');
     const initials = name.length >= 2 ? (name[0][0] + name[1][0]).toUpperCase() : name[0][0].toUpperCase();
@@ -94,7 +137,7 @@ function BuddyRequest({buddyInfo}) {
     }
     const styles = createStyles(currentTheme);
     return (
-            <TouchableOpacity testID={buddyInfo.username} style={styles.buddyRequest} onPress={() => navigation.navigate("Profile", {username: buddyInfo.username})}>
+            <TouchableOpacity testID={buddyInfo.username} disabled={accepting} style={styles.buddyRequest} onPress={() => navigation.navigate("Profile", {username: buddyInfo.username})}>
                 <View style={styles.buddy}>
                     <View>
                         <View flexDirection="row" alignItems="center">
@@ -125,8 +168,11 @@ function BuddyRequest({buddyInfo}) {
                     </View>
                     <View style={{flexDirection: "row"}}>
                         <AcceptBuddyButton setOpened={setOpened}
+                                           accepting={accepting} setAccepting={setAccepting}
+                                           onFriendAdded={onFriendAdded}
                                            buddyName={buddyInfo.username}></AcceptBuddyButton>
                         <RejectBuddyButton setOpened={setOpened}
+                                           disabled={accepting}
                                            buddyName={buddyInfo.username}></RejectBuddyButton>
                     </View>
                 </View>
@@ -134,9 +180,9 @@ function BuddyRequest({buddyInfo}) {
     );
 }
 
-function AcceptBuddyButton({setOpened, buddyName}) {
-    let navigation = useNavigation();
+function AcceptBuddyButton({setOpened, buddyName, accepting, setAccepting, onFriendAdded}) {
     let netContext = useContext(NetworkContext);
+    const inFlight = useRef(false);
 
     const startChatWithNewBuddy = async () => {
         const existingChats = await netContext.getChats();
@@ -166,17 +212,41 @@ function AcceptBuddyButton({setOpened, buddyName}) {
     }
 
     const acceptBuddyRequestAndStartChat = async () => {
-        // Adding a friend may trigger an Achievement, so check for any new achievements
-        const oldAchievements = await netContext.getAllAchievements();
-        await netContext.acceptBuddyRequest(buddyName);
-        await startChatWithNewBuddy();
-        setOpened(false);
-        const currAchievements = await netContext.getAllAchievements();
-        notifyOfNewlyCompletedAchievements(oldAchievements, currAchievements);
+        if (inFlight.current) return;
+        inFlight.current = true;
+        setAccepting(true);
+        let accepted = false;
+        try {
+            // Achievement or chat failures must not hide a successful acceptance.
+            const oldAchievements = await netContext.getAllAchievements().catch(() => null);
+            accepted = await netContext.acceptBuddyRequest(buddyName);
+            if (!accepted) {
+                Alert.alert("Unable to add friend", "Please try accepting the request again.");
+                return;
+            }
+            onFriendAdded();
+            setOpened(false);
+            await startChatWithNewBuddy();
+            if (oldAchievements) {
+                const currAchievements = await netContext.getAllAchievements();
+                notifyOfNewlyCompletedAchievements(oldAchievements, currAchievements);
+            }
+        } catch (error) {
+            console.warn("Could not finish accepting buddy request", error);
+            if (!accepted) {
+                Alert.alert("Unable to add friend", "Please try accepting the request again.");
+            }
+        } finally {
+            inFlight.current = false;
+            setAccepting(false);
+        }
     }
 
     return (
         <TouchableOpacity
+            accessibilityLabel={`Accept friend request from ${buddyName}`}
+            accessibilityRole="button"
+            disabled={accepting}
             style={{justifyContent: "flex-end", marginHorizontal: 10}}
             onPress={acceptBuddyRequestAndStartChat}>
             <Ionicons name="checkmark" size={30} color="green"/>
@@ -184,7 +254,7 @@ function AcceptBuddyButton({setOpened, buddyName}) {
     );
 }
 
-function RejectBuddyButton({setOpened, buddyName}) {
+function RejectBuddyButton({setOpened, buddyName, disabled}) {
     let netContext = useContext(NetworkContext);
 
     const rejectBuddyRequest = () => {
@@ -194,6 +264,7 @@ function RejectBuddyButton({setOpened, buddyName}) {
 
     return (
         <TouchableOpacity
+            disabled={disabled}
             style={{justifyContent: "flex-end", marginHorizontal: 10}}
             onPress={rejectBuddyRequest}>
             <Ionicons name="close" size={30} color="red"/>
@@ -202,6 +273,19 @@ function RejectBuddyButton({setOpened, buddyName}) {
 }
 
 const createStyles = (theme) => StyleSheet.create({
+    celebrationOverlay: {
+        ...StyleSheet.absoluteFillObject,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    celebrationCard: {
+        backgroundColor: theme.cardBackground,
+        borderRadius: 24,
+        padding: 28,
+        alignItems: "center",
+    },
+    heart: {fontSize: 64, lineHeight: 88},
+    celebrationText: {color: theme.text, fontSize: 22, fontWeight: "bold", marginTop: 12},
     linearGradient: {
         flex: 1,
         alignItems: "center",

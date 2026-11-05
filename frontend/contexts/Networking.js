@@ -2535,13 +2535,15 @@ export class NetworkContextProvider extends React.Component {
             }),
         };
         try {
-            await fetch(
+            const response = await fetch(
                 url + "/api/auth/accept_buddy_request/",
                 data
             );
+            return response.ok;
         } catch (e) {
             console.log("acceptBuddyRequest fails");
             console.log(e);
+            return false;
         }
     };
 
