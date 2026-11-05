@@ -163,13 +163,16 @@ const QuestCard = ({
                     justifyContent: "space-between",
                     marginHorizontal: 10,
                 }}>
-                    <Text style={styles.title}>{item.name}</Text>
+                    <Text accessibilityRole="header" style={styles.title}>{item.name}</Text>
                     <View style={{flexDirection: "col"}}>
                         <View style={{flexDirection: "row", marginTop: 5}}>
                             <Ionicons name="time-outline" size={18}
+                                      accessible={false}
+                                      accessibilityElementsHidden
+                                      importantForAccessibility="no"
                                       color={currentTheme.text}
                                       style={{marginRight: 4}}/>
-                            <Text style={{
+                            <Text accessibilityLabel={item.estimated_time ? `Estimated time: ${item.estimated_time} minutes` : 'Estimated time unknown'} style={{
                                 color: currentTheme.text,
                                 fontSize: 13
                             }}>
@@ -178,13 +181,16 @@ const QuestCard = ({
                         </View>
                         <View style={{flexDirection: "row", marginTop: 5}}>
                             <Ionicons name="star-outline" size={18}
+                                      accessible={false}
+                                      accessibilityElementsHidden
+                                      importantForAccessibility="no"
                                       color={currentTheme.text}
                                       style={{marginRight: 4}}/>
-                            <Text style={{
+                            <Text accessibilityLabel={item.difficulty != null ? `Difficulty: ${item.difficulty}` : 'Difficulty unknown'} style={{
                                 color: currentTheme.text,
                                 fontSize: 13
                             }}>
-                                {item.estimated_time ? `${item.difficulty}` : "Unknown"}
+                                {item.difficulty != null ? `${item.difficulty}` : "Unknown"}
                             </Text>
                         </View>
                     </View>
@@ -210,6 +216,10 @@ const QuestCard = ({
                         {!isDailyQuest && !viewingOnly && (
                             <Ionicons
                                 name={favorited ? "heart" : "heart-outline"}
+                                accessible
+                                accessibilityRole="button"
+                                accessibilityLabel={favorited ? `Remove ${item.name} from favourites` : `Add ${item.name} to favourites`}
+                                accessibilityState={{selected: favorited}}
                                 size={24}
                                 color={favorited ? "red" : currentTheme.text}
                                 style={{marginRight: 20}}
@@ -220,6 +230,9 @@ const QuestCard = ({
                             <>
                                 <Ionicons
                                     name="create-outline"
+                                    accessible
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Edit ${item.name}`}
                                     size={24}
                                     color={currentTheme.text}
                                     style={{marginRight: 20}}
@@ -227,6 +240,10 @@ const QuestCard = ({
                                 />
                                 <Ionicons
                                     name="trash-outline"
+                                    accessible
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Delete ${item.name}`}
+                                    accessibilityHint="Opens a confirmation before permanently deleting this quest"
                                     size={24}
                                     color={currentTheme.text}
                                     style={{marginRight: 20}}
@@ -236,12 +253,19 @@ const QuestCard = ({
                         )}
                         {!isSharedQuest && (!viewingOnly || onUnhide) && (
                             <Ionicons name="share-social-outline" size={24}
+                                      accessible
+                                      accessibilityRole="button"
+                                      accessibilityLabel={`Share ${item.name}`}
+                                      accessibilityHint="Choose a chat to share this quest with"
                                       color={currentTheme.text}
                                       style={{marginRight: 20}}
                                       onPress={() => setChatModalVisible(true)}/>
                         )}
                         {onHide && !viewingOnly && (
                             <Ionicons name="eye-off-outline" size={24}
+                                      accessible
+                                      accessibilityRole="button"
+                                      accessibilityLabel={`Hide ${item.name}`}
                                       color={currentTheme.text}
                                       onPress={() => onHide(item)}/>
                         )}
@@ -249,6 +273,7 @@ const QuestCard = ({
                     {!viewingOnly && (
                         <Button
                             icon={isntDoable ? "lock" : undefined}
+                            accessibilityLabel={`Start quest: ${item.name}${isntDoable ? ', locked' : ''}`}
                             style={{backgroundColor: currentTheme.headerTitle}}
                             labelStyle={{
                                 fontSize: 14,
@@ -267,6 +292,7 @@ const QuestCard = ({
                         color: currentTheme.background,
                     }}
                     onPress={() => handleJourneyTap(item, isntDoable)}
+                    accessibilityLabel={`View quest: ${item.name}`}
                 >
                     View Quest
                     
@@ -281,6 +307,7 @@ const QuestCard = ({
                         color: currentTheme.background,
                     }}
                     onPress={() => onUnhide(item)}
+                    accessibilityLabel={`Restore ${item.name}`}
                 >
                     Restore
                     

@@ -56,14 +56,18 @@ export default class QuestView extends React.Component {
                                     <Ionicons
                                         style={styles.play}
                                         name="play-circle"
+                                        accessible
+                                        accessibilityRole="button"
+                                        accessibilityLabel={`Play video for ${quest.name}`}
+                                        accessibilityHint="Opens the quest video link"
                                         size={50}
                                         onPress={() => Linking.openURL(quest.video)}
                                     />
                                 )}
                             </View>
 
-                            <Text style={styles.heading2}>{quest.name}</Text>
-                            <Text style={styles.heading3Bold}>Instructions</Text>
+                            <Text accessibilityRole="header" style={styles.heading2}>{quest.name}</Text>
+                            <Text accessibilityRole="header" style={styles.heading3Bold}>Instructions</Text>
                             <Text style={styles.heading3}>{quest.instructions}</Text>
                             <QuestExplanation quest={quest} />
                         </KeyboardAwareScrollView>

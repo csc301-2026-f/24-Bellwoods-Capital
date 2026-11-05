@@ -212,9 +212,15 @@ export default class QuestSelection extends React.Component {
                             <TouchableOpacity
                                 style={styles.selectionIndicator}
                                 onPress={() => this.toggleQuestSelection(item)}
+                                accessibilityRole="checkbox"
+                                accessibilityLabel={`Select quest: ${item.name}`}
+                                accessibilityState={{checked: this.state.selectedQuests.some(q => q.id === item.id)}}
                             >
                                 <Ionicons
                                     name={this.state.selectedQuests.some(q => q.id === item.id) ? "checkbox" : "checkbox-outline"}
+                                    accessible={false}
+                                    accessibilityElementsHidden
+                                    importantForAccessibility="no"
                                     size={32}
                                     color={this.state.selectedQuests.some(q => q.id === item.id) ? theme.headerTitle : theme.text}
                                 />
@@ -230,10 +236,12 @@ export default class QuestSelection extends React.Component {
                             <View style={styles.header}>
                                 <View style={styles.searchContainer}>
                                     <Ionicons name="search" size={20}
+                                              accessible={false} accessibilityElementsHidden importantForAccessibility="no"
                                               color={theme.text + "99"}/>
                                     <TextInput
                                         style={styles.searchInput}
                                         placeholder="Search quests..."
+                                        accessibilityLabel="Search quests"
                                         placeholderTextColor={theme.text + "99"}
                                         value={searchQuery}
                                         onChangeText={this.handleSearch}
@@ -260,6 +268,7 @@ export default class QuestSelection extends React.Component {
                             {isLoading ? (
                                 <View style={styles.loadingContainer}>
                                     <Ionicons name="hourglass-outline" size={64}
+                                              accessible={false} accessibilityElementsHidden importantForAccessibility="no"
                                               color={theme.text + "99"}/>
                                     <Text style={styles.loadingText}>Loading
                                         quests...</Text>
@@ -268,6 +277,7 @@ export default class QuestSelection extends React.Component {
                                 filteredQuests.length === 0 ? (
                                     <View style={styles.emptyState}>
                                         <Ionicons name="search-outline"
+                                                  accessible={false} accessibilityElementsHidden importantForAccessibility="no"
                                                   size={64}
                                                   color={theme.text + "99"}/>
                                         <Text style={styles.emptyText}>
