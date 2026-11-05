@@ -9,8 +9,12 @@ import {PressScale, motion, usePop, useReduceMotion} from "./motion";
 // ---------- Text ----------
 
 /** Text in one of the Figma text styles (variant), defaulting to Body in ink. */
+// Screen-reader users jump between headings, so the big serif styles announce themselves as headings.
+const HEADING_VARIANTS = new Set(["display", "title", "heading"]);
+
 export const Txt = ({variant = "body", color = colors.ink, align, style, children, ...rest}) => (
-    <Text style={[type[variant], {color}, align && {textAlign: align}, style]} {...rest}>
+    <Text style={[type[variant], {color}, align && {textAlign: align}, style]}
+          accessibilityRole={HEADING_VARIANTS.has(variant) ? "header" : undefined} {...rest}>
         {children}
     </Text>
 );
@@ -27,7 +31,7 @@ const BUTTON_STYLES = {
 
 export const Button = ({
     title, onPress, variant = "primary", small = false, icon, loading = false, disabled = false,
-    inline = false, style, testID,
+    inline = false, style, testID, accessibilityLabel, accessibilityHint,
 }) => {
     const s = BUTTON_STYLES[variant];
     const height = small ? size.buttonSmall : size.button;
@@ -35,7 +39,9 @@ export const Button = ({
         <PressScale
             testID={testID}
             accessibilityRole="button"
-            accessibilityState={{disabled: disabled || loading}}
+            accessibilityLabel={accessibilityLabel}
+            accessibilityHint={accessibilityHint}
+            accessibilityState={{disabled: disabled || loading, busy: loading}}
             onPress={disabled || loading ? undefined : onPress}
             disabled={disabled || loading}
             scaleTo={0.97}
@@ -68,7 +74,8 @@ export const Button = ({
 };
 
 export const IconButton = ({icon, onPress, filled = false, plain = false, size: s = 42, iconSize = 20,
-                               color = colors.ink, weight = "regular", accessibilityLabel, badge, style, radius = 14}) => {
+                               color = colors.ink, weight = "regular", accessibilityLabel, accessibilityHint,
+                               accessibilityState, badge, style, radius = 14}) => {
     // Filling an icon (a heart, a bell) gives it a small pop.
     const pop = usePop(weight === "fill");
     return (
@@ -76,6 +83,8 @@ export const IconButton = ({icon, onPress, filled = false, plain = false, size: 
             onPress={onPress}
             accessibilityRole="button"
             accessibilityLabel={accessibilityLabel || icon}
+            accessibilityHint={accessibilityHint}
+            accessibilityState={accessibilityState}
             hitSlop={6}
             scaleTo={0.9}
             style={style}
@@ -130,6 +139,7 @@ export const Field = React.forwardRef(({
                     multiline={multiline}
                     textAlignVertical={multiline ? "top" : "center"}
                     autoFocus={autoFocus}
+                    accessibilityLabel={label}
                     style={[type.body, {flex: 1, color: colors.ink, paddingVertical: 0}, multiline && type.quote,
                         inputStyle]}
                     {...inputProps}
@@ -150,10 +160,11 @@ export const Field = React.forwardRef(({
     );
 });
 
-export const SearchField = ({value, onChangeText, placeholder, onClear, active}) => (
+export const SearchField = ({value, onChangeText, placeholder, onClear, active, accessibilityLabel}) => (
     <View style={[styles.search, active && {borderColor: colors.ink, borderWidth: 1.5}]}>
         <Icon name="magnifying-glass" size={18} color={colors.muted}/>
         <TextInput
+            accessibilityLabel={accessibilityLabel || placeholder}
             value={value}
             onChangeText={onChangeText}
             placeholder={placeholder}
@@ -323,7 +334,7 @@ export const tintFor = (name = "") =>
     AVATAR_TINTS[[...name].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % AVATAR_TINTS.length];
 
 /** Progress bar. The fill grows smoothly to its new value. */
-export const ProgressBar = ({progress = 0, height = 6, style}) => {
+export const ProgressBar = ({progress = 0, height = 6, style, accessibilityLabel, accessibilityValue}) => {
     const target = Math.max(0, Math.min(1, progress));
     const fill = useRef(new Animated.Value(target)).current;
     const reduce = useReduceMotion();
@@ -332,7 +343,11 @@ export const ProgressBar = ({progress = 0, height = 6, style}) => {
         else Animated.timing(fill, {toValue: target, duration: 500, easing: motion.ease, useNativeDriver: false}).start();
     }, [target, reduce]);
     return (
-        <View style={[{height, borderRadius: height / 2, backgroundColor: colors.line, overflow: "hidden"}, style]}>
+        <View style={[{height, borderRadius: height / 2, backgroundColor: colors.line, overflow: "hidden"}, style]}
+              accessible={!!accessibilityLabel} accessibilityRole={accessibilityLabel ? "progressbar" : undefined}
+              accessibilityLabel={accessibilityLabel}
+              accessibilityValue={accessibilityValue || (accessibilityLabel
+                  ? {min: 0, max: 100, now: Math.round(target * 100)} : undefined)}>
             <Animated.View style={{height, borderRadius: height / 2, backgroundColor: colors.accent,
                 width: fill.interpolate({inputRange: [0, 1], outputRange: ["0%", "100%"]})}}/>
         </View>
@@ -348,11 +363,13 @@ export const Steps = ({current, of}) => (
     </View>
 );
 
-export const Ring = ({size: d = 104, progress = 0, thickness = 5, children}) => {
+export const Ring = ({size: d = 104, progress = 0, thickness = 5, children, accessibilityLabel, accessibilityValue}) => {
     const r = (d - thickness) / 2;
     const c = 2 * Math.PI * r;
     return (
-        <View style={{width: d, height: d, alignItems: "center", justifyContent: "center"}}>
+        <View style={{width: d, height: d, alignItems: "center", justifyContent: "center"}}
+              accessible={!!accessibilityLabel} accessibilityRole={accessibilityLabel ? "progressbar" : undefined}
+              accessibilityLabel={accessibilityLabel} accessibilityValue={accessibilityValue}>
             <Svg width={d} height={d} style={StyleSheet.absoluteFill}>
                 <Circle cx={d / 2} cy={d / 2} r={r} stroke={colors.line} strokeWidth={thickness} fill="none"/>
                 <Circle cx={d / 2} cy={d / 2} r={r} stroke={colors.accent} strokeWidth={thickness} fill="none"
@@ -380,9 +397,16 @@ export const IconWell = ({icon, color = colors.ink2, bg = colors.sunken, size: d
 );
 
 /** One row in a quest list: category thumbnail, title, meta line, and a trailing element. */
-export const QuestRow = ({title, meta, category = "focus", onPress, onLongPress, right, titleColor, testID}) => (
+export const QuestRow = ({title, meta, category = "focus", onPress, onLongPress, right, titleColor, testID,
+                             accessibilityLabel, accessibilityHint, accessibilityRole, accessibilityState}) => (
     <PressScale
         testID={testID}
+        accessibilityRole={accessibilityRole || (onPress ? "button" : undefined)}
+        accessibilityState={accessibilityState}
+        accessibilityLabel={accessibilityLabel || (onPress ? `View quest: ${title}${meta ? `, ${meta}` : ""}` : undefined)}
+        accessibilityHint={accessibilityHint || (onLongPress ? "Long press for more options" : undefined)}
+        accessibilityActions={onLongPress ? [{name: "longpress", label: "More options"}] : undefined}
+        onAccessibilityAction={onLongPress ? (e) => e.nativeEvent.actionName === "longpress" && onLongPress() : undefined}
         onPress={onPress}
         onLongPress={onLongPress}
         delayLongPress={350}
@@ -400,8 +424,12 @@ export const QuestRow = ({title, meta, category = "focus", onPress, onLongPress,
 );
 
 /** Settings-style row inside a grouped Card. */
-export const ListRow = ({icon, title, value, onPress, right, color = colors.ink, subtitle}) => (
+export const ListRow = ({icon, title, value, onPress, right, color = colors.ink, subtitle, accessibilityLabel}) => (
     <PressScale onPress={onPress} disabled={!onPress} scaleTo={0.98}
+                accessibilityRole={onPress ? "button" : undefined}
+                accessibilityLabel={accessibilityLabel || (onPress
+                    ? [title, subtitle, value].filter((x) => x !== undefined && x !== null && x !== "").join(", ")
+                    : undefined)}
                 contentStyle={({pressed}) => [styles.listRow, {opacity: pressed ? 0.65 : 1}]}>
         {icon ? <IconWell icon={icon} size={36}/> : null}
         <View style={{flex: 1}}>
@@ -422,9 +450,9 @@ export const EmptyState = ({icon = "sparkle", title, body, action}) => (
     </View>
 );
 
-export const Loading = () => (
+export const Loading = ({label = "Loading"}) => (
     <View style={{flex: 1, alignItems: "center", justifyContent: "center", padding: 40}}>
-        <ActivityIndicator color={colors.ink}/>
+        <ActivityIndicator color={colors.ink} accessibilityLabel={label}/>
     </View>
 );
 

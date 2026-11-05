@@ -5,6 +5,7 @@ import {NetworkContext} from "../../contexts/Networking";
 import {Button, Card, Icon, Illustration, Loading, Ring, Screen, Txt, colors} from "../../ui";
 import {categoryForJourney} from "../../theme/tokens";
 import {realText} from "../../utils/questHelpers";
+import QuestCompletionCelebration from "../../components/QuestCompletionCelebration";
 
 /**
  * Quest complete (Figma: 03 Quest complete). Replaces the XP screen: shows progress to the next level,
@@ -55,19 +56,24 @@ const QuestCompleteScreen = ({route, navigation}) => {
     return (
         <Screen
             scroll
+            overlay={<QuestCompletionCelebration/>}
             contentStyle={{alignItems: "center", gap: 10, paddingTop: 24}}
             footer={(
                 <>
-                    <Button title={quest.is_unlocked ? "Back to Unlock" : "Back to Today"} onPress={done} testID="done"/>
+                    <Button title={quest.is_unlocked ? "Back to Unlock" : "Back to Today"} onPress={done} testID="done"
+                            accessibilityHint={quest.is_unlocked ? "Returns to the shop" : "Returns to Today"}/>
                     <Button title="Share with a buddy" variant="secondary" icon="paper-plane-tilt"
+                            accessibilityHint="Opens quest sharing options"
                             onPress={() => navigation.navigate("Share Quest", {quest, journey, answer})}/>
                 </>
             )}
         >
-            <Ring size={104} progress={xp / requirement}>
+            <Ring size={104} progress={xp / requirement}
+                  accessibilityLabel={`Level ${level} XP progress`}
+                  accessibilityValue={{min: 0, max: requirement, now: xp, text: `${xp} of ${requirement} XP`}}>
                 <Icon name="check" size={40} color={colors.accent} weight="bold"/>
             </Ring>
-            <Txt variant="display" align="center" style={{marginTop: 6}}>
+            <Txt variant="display" align="center" style={{marginTop: 6}} accessibilityRole="header">
                 {level > oldLevel ? `Level ${level}!` : "Nicely done."}
             </Txt>
             <Txt color={colors.ink2} align="center">

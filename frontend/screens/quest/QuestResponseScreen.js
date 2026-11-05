@@ -60,6 +60,7 @@ const QuestResponseScreen = ({route, navigation}) => {
                 value={answer}
                 onChangeText={setAnswer}
                 placeholder="What did you notice?"
+                accessibilityLabel={`Response to ${quest.name}`}
                 style={{marginTop: 8}}
                 maxLength={500}
             />

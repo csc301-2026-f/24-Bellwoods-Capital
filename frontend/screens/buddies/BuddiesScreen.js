@@ -1,11 +1,16 @@
-import React, {useCallback, useContext, useEffect, useState} from "react";
-import {FlatList, Pressable, RefreshControl, View} from "react-native";
+import React, {useCallback, useContext, useEffect, useRef, useState} from "react";
+import {Animated, FlatList, Pressable, RefreshControl, View} from "react-native";
 import {useFocusEffect} from "@react-navigation/native";
 import {NetworkContext} from "../../contexts/Networking";
 import {
     Avatar, Button, Card, Chip, Divider, EmptyState, Icon, IconButton, Loading, Screen, Segmented, TitleRow, Txt, colors,
-    initialsFor, tintFor,
+    initialsFor, tintFor, usePop,
 } from "../../ui";
+import {RankUpProvider, RankUpRow, useFocusGuard, useRankUp} from "../../components/animations/RankUp";
+import RankUpCelebration from "../../components/animations/RankUpCelebration";
+
+const VISIBLE_COUNT = 50;
+const PODIUM = 3; // 1st to 3rd sit on the podium above the list
 import {relativeDay} from "../../utils/questHelpers";
 
 const daysUntilNextMonth = () => {
@@ -23,6 +28,12 @@ const BuddiesScreen = ({navigation}) => {
     const [refreshing, setRefreshing] = useState(false);
     const [scope, setScope] = useState("everyone");
     const [board, setBoard] = useState(null);
+    const [boardRefreshing, setBoardRefreshing] = useState(false);
+    // Each board remembers its own last ranking, so switching boards never looks like a climb.
+    const everyoneRankUp = useRankUp(context.username, {visibleCount: VISIBLE_COUNT, board: "global", indexOffset: PODIUM});
+    const buddiesRankUp = useRankUp(context.username, {visibleCount: VISIBLE_COUNT, board: "friends", indexOffset: PODIUM});
+    const rankUpState = scope === "everyone" ? everyoneRankUp : buddiesRankUp;
+    const focusGuard = useFocusGuard();
 
     const loadChats = useCallback(async () => {
         try {
@@ -67,38 +78,59 @@ const BuddiesScreen = ({navigation}) => {
         }
     }, [context.username]);
 
-    const loadBoard = useCallback(async () => {
-        setBoard(null);
+    // Opening the board (or pulling to refresh) can play the rank-up celebration when you've climbed.
+    const loadBoard = async ({animate = false, keep = false} = {}) => {
+        // Stops counting once the user leaves or a newer request starts.
+        const isActive = focusGuard.begin();
+        const rankUp = rankUpState;
+        if (!keep) setBoard(null);
         try {
             let users;
             if (scope === "everyone") {
                 users = await context.fetchAllUsers();
             } else {
-                await context.getUserMeta();
+                // Use what getUserMeta returns: context.userInfo can be one refresh behind.
+                const meta = await context.getUserMeta();
                 const friends = await context.fetchBuddy();
-                const me = context.userInfo;
+                const me = context.userInfo || {};
                 users = [{
                     username: context.username, firstname: me.firstname, lastname: me.lastname,
-                    profile_picture: me.profile_picture, monthly_xp: me.monthlyXP || 0,
+                    profile_picture: me.profile_picture, monthly_xp: meta?.monthly_xp ?? me.monthlyXP ?? 0,
                 }, ...(Array.isArray(friends) ? friends : [])];
             }
             const sorted = (Array.isArray(users) ? users : [])
-                .sort((a, b) => (b.monthly_xp || 0) - (a.monthly_xp || 0))
-                .slice(0, 50);
-            setBoard(sorted);
+                .sort((a, b) => (b.monthly_xp || 0) - (a.monthly_xp || 0));
+            // Compare the full ranking, so moving into the top 50 still counts.
+            await rankUp.recordRanking(sorted, "current", {animate, isActive});
+            if (!isActive()) return; // outdated: the user left, or a newer request started
+            setBoard(sorted.slice(0, VISIBLE_COUNT));
         } catch (e) {
             console.log("Leaderboard failed", e);
-            setBoard([]);
+            if (isActive()) setBoard([]);
         }
-    }, [scope]);
+    };
+    const latestLoad = useRef(loadBoard);
+    latestLoad.current = loadBoard;
 
     useFocusEffect(useCallback(() => {
         loadChats();
     }, [loadChats]));
 
-    useEffect(() => {
-        if (tab === 1) loadBoard();
-    }, [tab, scope]);
+    // Reload the board each time it is opened: the tab stays mounted, so a climb earned elsewhere would
+    // otherwise only show after a pull. Leaving cancels a load still on its way, so it can't celebrate
+    // over another screen.
+    useFocusEffect(useCallback(() => {
+        if (tab !== 1) return undefined;
+        const onBlur = focusGuard.onFocus();
+        latestLoad.current({animate: true});
+        return onBlur;
+    }, [tab, scope, focusGuard]));
+
+    const refreshBoard = async () => {
+        setBoardRefreshing(true);
+        await latestLoad.current({animate: true, keep: true});
+        setBoardRefreshing(false);
+    };
 
     const openChat = (chat) => navigation.navigate("Chat", {
         chat_id: chat.chat_id, name: chat.rawName, title: chat.displayName, chat_members: chat.members,
@@ -179,10 +211,15 @@ const BuddiesScreen = ({navigation}) => {
     );
 
     const me = context.username;
-    const podium = (board || []).slice(0, 3);
+    const podium = (board || []).slice(0, PODIUM);
+    // After a climb onto the podium, your spot pops once the celebration closes.
+    const landed = rankUpState.rankUp && !rankUpState.rankUp.celebrating && rankUpState.rankUp.newIndex < PODIUM;
     const leaderboard = board === null ? <Loading/> : (
         <FlatList
-            data={(board || []).slice(3)}
+            {...rankUpState.listProps}
+            data={(board || []).slice(PODIUM)}
+            refreshControl={<RefreshControl refreshing={boardRefreshing} onRefresh={refreshBoard}
+                                            tintColor={colors.ink2}/>}
             keyExtractor={(u, i) => u.username || String(i)}
             contentContainerStyle={{paddingHorizontal: 24, paddingBottom: 24, gap: 2}}
             ListHeaderComponent={(
@@ -199,18 +236,9 @@ const BuddiesScreen = ({navigation}) => {
                     {podium.length ? (
                         <Card padded style={{flexDirection: "row", alignItems: "flex-end", paddingHorizontal: 12}}>
                             {[podium[1], podium[0], podium[2]].map((u, i) => u ? (
-                                <View key={u.username} style={{flex: 1, alignItems: "center", gap: 6,
-                                    paddingTop: i === 1 ? 0 : 18}}>
-                                    {i === 1 ? <Icon name="crown" size={22} color={colors.gold} weight="fill"/>
-                                        : <Txt variant="captionStrong" color={colors.ink2}>{i === 0 ? 2 : 3}</Txt>}
-                                    <Avatar uri={u.profile_picture} size={i === 1 ? 64 : 52}
-                                            initials={initialsFor(u.firstname, u.lastname, u.username)}
-                                            category={u.username === me ? "accent" : tintFor(u.username)}/>
-                                    <Txt variant="smallStrong" numberOfLines={1}>
-                                        {u.username === me ? "You" : u.firstname || u.username}
-                                    </Txt>
-                                    <Txt variant="caption" color={colors.ink2}>{(u.monthly_xp || 0).toLocaleString()} XP</Txt>
-                                </View>
+                                <PodiumSpot key={u.username} user={u} place={[2, 1, 3][i]} isMe={u.username === me}
+                                            pop={landed && u.username === me}
+                                            onPress={() => navigation.navigate("Profile", {username: u.username})}/>
                             ) : <View key={i} style={{flex: 1}}/>)}
                         </Card>
                     ) : (
@@ -221,30 +249,59 @@ const BuddiesScreen = ({navigation}) => {
             )}
             renderItem={({item, index}) => {
                 const isMe = item.username === me;
+                const name = isMe ? "You" : `${item.firstname || ""} ${item.lastname || ""}`.trim() || item.username;
+                const xp = (item.monthly_xp || 0).toLocaleString();
                 return (
-                    <Pressable onPress={() => navigation.navigate("Profile", {username: item.username})}
-                               style={{flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10,
-                                   paddingHorizontal: 12, borderRadius: 14,
-                                   backgroundColor: isMe ? colors.accentTint : "transparent"}}>
-                        <Txt variant="smallStrong" color={colors.ink2} style={{width: 22}}>{index + 4}</Txt>
-                        <Avatar uri={item.profile_picture} size={36} initials={initialsFor(item.firstname, item.lastname,
-                            item.username)} category={isMe ? "accent" : tintFor(item.username)}/>
-                        <Txt variant={isMe ? "bodyStrong" : "body"} style={{flex: 1}} numberOfLines={1}>
-                            {isMe ? "You" : `${item.firstname || ""} ${item.lastname || ""}`.trim() || item.username}
-                        </Txt>
-                        <Txt variant="smallStrong" color={isMe ? colors.accent : colors.ink}>
-                            {(item.monthly_xp || 0).toLocaleString()} XP
-                        </Txt>
-                    </Pressable>
+                    <RankUpRow item={item} index={index + PODIUM}
+                               backdrop={{color: colors.canvas, radius: 14, bottomGap: 2}}>
+                        <Pressable onPress={() => navigation.navigate("Profile", {username: item.username})}
+                                   accessibilityRole="button"
+                                   accessibilityLabel={`${index + PODIUM + 1}. ${name}, @${item.username}, ${xp} XP`}
+                                   style={{flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10,
+                                       paddingHorizontal: 12, borderRadius: 14,
+                                       backgroundColor: isMe ? colors.accentTint : "transparent"}}>
+                            <Txt variant="smallStrong" color={colors.ink2} style={{width: 22}}>{index + PODIUM + 1}</Txt>
+                            <Avatar uri={item.profile_picture} size={36} initials={initialsFor(item.firstname,
+                                item.lastname, item.username)} category={isMe ? "accent" : tintFor(item.username)}/>
+                            <Txt variant={isMe ? "bodyStrong" : "body"} style={{flex: 1}} numberOfLines={1}>{name}</Txt>
+                            <Txt variant="smallStrong" color={isMe ? colors.accent : colors.ink}>{xp} XP</Txt>
+                        </Pressable>
+                    </RankUpRow>
                 );
             }}
         />
     );
 
     return (
-        <Screen tab padded={false} header={header} contentStyle={{paddingTop: 0}}>
-            {tab === 0 ? chatList : leaderboard}
-        </Screen>
+        <RankUpProvider value={rankUpState}>
+            <Screen tab padded={false} header={header} contentStyle={{paddingTop: 0}}
+                    overlay={tab === 1 ? <RankUpCelebration boardName={scope === "everyone" ? "Everyone" : "Buddies"}/>
+                        : null}>
+                {tab === 0 ? chatList : leaderboard}
+            </Screen>
+        </RankUpProvider>
+    );
+};
+
+/** One of the top three on the podium. 1st is in the middle, larger, with a crown. */
+const PodiumSpot = ({user, place, isMe, pop, onPress}) => {
+    const scale = usePop(pop, 1.12);
+    const name = isMe ? "You" : user.firstname || user.username;
+    const xp = (user.monthly_xp || 0).toLocaleString();
+    return (
+        <Pressable onPress={onPress} accessibilityRole="button"
+                   accessibilityLabel={`${place}. ${name}, @${user.username}, ${xp} XP`}
+                   style={{flex: 1, alignItems: "center", gap: 6, paddingTop: place === 1 ? 0 : 18}}>
+            {place === 1 ? <Icon name="crown" size={22} color={colors.gold} weight="fill"/>
+                : <Txt variant="captionStrong" color={colors.ink2}>{place}</Txt>}
+            <Animated.View style={{transform: [{scale}]}}>
+                <Avatar uri={user.profile_picture} size={place === 1 ? 64 : 52}
+                        initials={initialsFor(user.firstname, user.lastname, user.username)}
+                        category={isMe ? "accent" : tintFor(user.username)}/>
+            </Animated.View>
+            <Txt variant="smallStrong" numberOfLines={1}>{name}</Txt>
+            <Txt variant="caption" color={colors.ink2}>{xp} XP</Txt>
+        </Pressable>
     );
 };
 

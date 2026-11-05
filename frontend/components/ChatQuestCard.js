@@ -15,9 +15,9 @@ const ChatQuestCard = ({item}) => {
             borderWidth: 1, borderColor: colors.line}}>
             <Illustration name={categoryForQuest(item, journeyMap)} height={104}/>
             <View style={{padding: 14, gap: 4}}>
-                <Txt variant="bodyStrong" numberOfLines={2}>{item.name}</Txt>
+                <Txt variant="bodyStrong" numberOfLines={2} accessibilityRole="header">{item.name}</Txt>
                 <Txt variant="caption" color={colors.ink2}>{questMeta(item, journeyMap)}</Txt>
-                <Button small title="Start quest" style={{marginTop: 8}}
+                <Button small title="Start quest" style={{marginTop: 8}} accessibilityLabel={`Start quest: ${item.name}`}
                         onPress={() => navigation.navigate("Quest Details", {quest: item, journey: null})}/>
             </View>
         </View>

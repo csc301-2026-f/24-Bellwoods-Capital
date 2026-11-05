@@ -1,7 +1,7 @@
 import React, {useContext, useState} from "react";
 import {Pressable, View} from "react-native";
 import {NetworkContext} from "../../contexts/Networking";
-import {notifyOfNewlyCompletedAchievements} from "../Achievements";
+import * as Achievements from "../Achievements";
 import {Button, Chip, Field, Icon, Screen, Txt, colors} from "../../ui";
 import {realText} from "../../utils/questHelpers";
 
@@ -54,7 +54,9 @@ const CheckInScreen = ({route, navigation}) => {
             });
             context.getStreak();
             const newAchievements = await context.getAllAchievements();
-            notifyOfNewlyCompletedAchievements(oldAchievements, newAchievements);
+            // Achievements.js doesn't export this yet (same on main), so only call it once it exists.
+            // eslint-disable-next-line import/namespace
+            Achievements.notifyOfNewlyCompletedAchievements?.(oldAchievements, newAchievements);
         } finally {
             setBusy(false);
         }
@@ -67,17 +69,20 @@ const CheckInScreen = ({route, navigation}) => {
             header={(
                 <View style={{height: 56, flexDirection: "row", alignItems: "center", justifyContent: "flex-end",
                     paddingHorizontal: 20}}>
-                    <Pressable onPress={submit} hitSlop={10} accessibilityRole="button">
+                    <Pressable onPress={submit} hitSlop={10} accessibilityRole="button" disabled={busy}
+                               accessibilityLabel="Skip check-in" accessibilityState={{disabled: busy}}>
                         <Txt variant="smallStrong" color={colors.ink2}>Skip</Txt>
                     </Pressable>
                 </View>
             )}
-            footer={<Button title="Save and finish" onPress={submit} loading={busy} testID="save-feedback"/>}
+            footer={<Button title="Save and finish" onPress={submit} loading={busy} testID="save-feedback"
+                            accessibilityLabel={busy ? "Submitting quest feedback" : "Save and finish"}/>}
             contentStyle={{gap: 12}}
         >
-            <Txt variant="title">How did that feel?</Txt>
+            <Txt variant="title" accessibilityRole="header">How did that feel?</Txt>
             <Txt color={colors.ink2}>Your answers help us pick better quests for you.</Txt>
-            <View style={{flexDirection: "row", justifyContent: "space-between", marginTop: 12}}>
+            <View style={{flexDirection: "row", justifyContent: "space-between", marginTop: 12}}
+                  accessibilityRole="radiogroup" accessibilityLabel="Rate your feeling after completing the quest">
                 {MOODS.map((m, i) => {
                     const on = mood === i;
                     return (
@@ -95,7 +100,8 @@ const CheckInScreen = ({route, navigation}) => {
                 })}
             </View>
             <Txt variant="bodyStrong" style={{marginTop: 16}}>Would you do it again?</Txt>
-            <View style={{flexDirection: "row", gap: 8}}>
+            <View style={{flexDirection: "row", gap: 8}} accessibilityRole="radiogroup"
+                  accessibilityLabel="Would you do it again?">
                 {AGAIN.map((a, i) => (
                     <Chip key={a.label} label={a.label} selected={again === i} onPress={() => setAgain(i)}
                           accessibilityRole="radio"/>

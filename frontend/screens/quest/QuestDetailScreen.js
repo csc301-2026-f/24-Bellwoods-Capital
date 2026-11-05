@@ -117,13 +117,16 @@ const QuestDetailScreen = ({route, navigation}) => {
                     <View style={{flex: 1}}/>
                     {quest.video ? (
                         <IconButton icon="play" filled onPress={() => Linking.openURL(quest.video)}
-                                    accessibilityLabel="Watch the video"/>
+                                    accessibilityLabel={`Play video for ${quest.name}`}
+                                    accessibilityHint="Opens the quest video link"/>
                     ) : null}
                     <IconButton icon="share-network" filled onPress={() => setShareOpen(true)}
-                                accessibilityLabel="Share with a buddy"/>
+                                accessibilityLabel={`Share ${quest.name}`}
+                                accessibilityHint="Choose a chat to share this quest with"/>
                     <IconButton icon="heart" filled onPress={toggleFavourite}
                                 color={favourite ? colors.danger : colors.ink} weight={favourite ? "fill" : "regular"}
-                                accessibilityLabel={favourite ? "Remove from favourites" : "Add to favourites"}/>
+                                accessibilityLabel={favourite ? `Remove ${quest.name} from favourites` : `Add ${quest.name} to favourites`}
+                                accessibilityState={{selected: favourite}}/>
                 </View>
                 <View style={{paddingHorizontal: 24, paddingTop: 22, gap: 10}}>
                     <View style={{flexDirection: "row", gap: 6, flexWrap: "wrap"}}>
@@ -135,7 +138,7 @@ const QuestDetailScreen = ({route, navigation}) => {
                     {why ? <Txt color={colors.ink2}>{why}</Txt> : null}
                     {allSteps.length ? (
                         <View style={{marginTop: 8}}>
-                            <Txt variant="bodyStrong" style={{marginBottom: 4}}>How to do it</Txt>
+                            <Txt variant="bodyStrong" style={{marginBottom: 4}} accessibilityRole="header">How to do it</Txt>
                             {allSteps.map((step, i) => (
                                 <View key={i}>
                                     {i > 0 ? <Divider/> : null}
@@ -153,6 +156,7 @@ const QuestDetailScreen = ({route, navigation}) => {
                 <View style={{paddingHorizontal: 24, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 16) + 4}}>
                     <View style={{flexDirection: "row", gap: 10}}>
                         <Button title="Begin quest" testID="begin-quest" style={{flex: 1}}
+                                accessibilityLabel={`Start quest: ${quest.name}`}
                                 onPress={() => navigation.navigate("Quest Response", {quest, journey})}/>
                         <IconButton icon="bell" size={54} iconSize={22} onPress={openRemind}
                                     weight={reminder ? "fill" : "regular"} color={reminder ? colors.accent : colors.ink}

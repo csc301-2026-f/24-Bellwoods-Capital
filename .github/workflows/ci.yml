@@ -1,0 +1,225 @@
+name: CI
+
+# Runs on every pull request and on every push to main.
+# Jobs for the frontend or backend are skipped when a change doesn't touch that
+# part of the repo. Skipped jobs count as passing, so they can still be
+# required checks in branch protection.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A new push to the same PR cancels the run that's still going for the old one.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# Every job has a timeout-minutes limit of about twice its slowest normal run
+# (cold cache), so a hung step fails fast instead of burning Actions minutes.
+jobs:
+  changes:
+    name: Detect changes
+    timeout-minutes: 2
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      frontend: ${{ steps.filter.outputs.frontend }}
+      backend: ${{ steps.filter.outputs.backend }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            frontend:
+              - 'frontend/**'
+              - '.github/workflows/ci.yml'
+            backend:
+              - 'backend/**'
+              - 'heroku.yml'
+              - '.github/workflows/ci.yml'
+
+  # ---------------------------------------------------------------- frontend
+
+  frontend-tests:
+    name: Frontend tests
+    timeout-minutes: 5
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Run Jest
+        run: npx jest --ci
+        env:
+          CI: true
+
+  expo-doctor:
+    name: Expo doctor
+    timeout-minutes: 4
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      # Checks that dependency versions match the Expo SDK and that app config is valid.
+      # The React Native Directory check is turned off: it only lists older
+      # libraries the app already uses, which a PR author can't act on.
+      - name: Run expo-doctor
+        run: npx expo-doctor@1.21.5
+        env:
+          EXPO_DOCTOR_ENABLE_DIRECTORY_CHECK: 0
+
+  frontend-lint:
+    name: Frontend lint (changed files)
+    timeout-minutes: 4
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      # Only files this PR adds or changes are linted, so existing problems
+      # elsewhere don't block unrelated PRs. Errors fail the job; warnings don't.
+      - name: Run ESLint on changed files
+        # On a PR, HEAD is GitHub's test merge of the PR into the current main,
+        # so HEAD^1 is main's tip and this lists only the PR's own changes.
+        run: |
+          files=$(git diff --name-only --diff-filter=ACMR HEAD^1 HEAD -- '*.js' '*.jsx' \
+            | grep '^frontend/' | sed 's|^frontend/||' || true)
+          if [ -z "$files" ]; then
+            echo "No changed JavaScript files to lint."
+            exit 0
+          fi
+          echo "Linting:"; echo "$files"
+          echo "$files" | xargs npx eslint
+
+  # ----------------------------------------------------------------- backend
+
+  backend:
+    name: Backend (Docker build + tests)
+    timeout-minutes: 8
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: bellwoods
+          POSTGRES_PASSWORD: ci-password
+          POSTGRES_DB: happiness_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U bellwoods -d happiness_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    # Fake values only. The tests don't call OpenAI, Cloudinary or email,
+    # but the app reads these settings when it starts.
+    env:
+      DATABASE_URL: postgres://bellwoods:ci-password@localhost:5432/happiness_db
+      DJANGO_SECRET_KEY: ci-only-not-a-secret
+      DEBUG_DJANGO: 'FALSE'
+      OPENAI_API_KEY: sk-ci-fake
+      CLOUDINARY_API_KEY: ci-fake
+      CLOUDINARY_API_SECRET: ci-fake
+      EMAIL_HOST_PASSWORD: ci-fake
+      RUN: >-
+        docker run --rm --network host
+        -e DATABASE_URL -e DJANGO_SECRET_KEY -e DEBUG_DJANGO -e OPENAI_API_KEY
+        -e CLOUDINARY_API_KEY -e CLOUDINARY_API_SECRET -e EMAIL_HOST_PASSWORD
+        thrive-backend:ci
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      # Builds the same image Heroku runs (see heroku.yml), so a broken
+      # Dockerfile or requirements.txt fails here instead of at deploy time.
+      - name: Build backend image
+        uses: docker/build-push-action@v7
+        with:
+          context: backend
+          load: true
+          tags: thrive-backend:ci
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+      # Fails if someone changed a model but didn't commit a migration for it.
+      - name: Check for missing migrations
+        run: $RUN python manage.py makemigrations --check --dry-run
+      # Applies every migration to an empty database, which catches
+      # conflicting migrations (e.g. two 0022 files in one app).
+      - name: Apply migrations to a fresh database
+        run: $RUN python manage.py migrate --noinput
+      - name: Run Django tests
+        run: $RUN python manage.py test --noinput
+
+  backend-lint:
+    name: Backend lint (changed files)
+    timeout-minutes: 6
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: docker/setup-buildx-action@v4
+      - name: Build backend image
+        uses: docker/build-push-action@v7
+        with:
+          context: backend
+          load: true
+          tags: thrive-backend:ci
+          cache-from: type=gha,scope=backend
+      # Runs inside the app image so pylint can see Django and the other
+      # installed packages. Only errors (-E) fail the job, and only in files
+      # this PR adds or changes.
+      - name: Run pylint on changed files
+        # On a PR, HEAD is GitHub's test merge of the PR into the current main,
+        # so HEAD^1 is main's tip and this lists only the PR's own changes.
+        run: |
+          files=$(git diff --name-only --diff-filter=ACMR HEAD^1 HEAD -- '*.py' \
+            | grep '^backend/' | grep -v '/migrations/' | sed 's|^backend/||' || true)
+          if [ -z "$files" ]; then
+            echo "No changed Python files to lint."
+            exit 0
+          fi
+          echo "Linting:"; echo "$files"
+          echo "$files" | xargs docker run --rm -v "$PWD/backend":/app -w /app thrive-backend:ci sh -c \
+            'pip install -q "pylint==3.3.*" && python -m pylint --rcfile=.pylintrc -E "$@"' pylint

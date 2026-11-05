@@ -64,7 +64,7 @@ export const Screen = ({
 export const NavBar = ({title, onBack, backIcon = "arrow-left", right, style}) => (
     <View style={[styles.nav, style]}>
         {onBack ? <IconButton icon={backIcon} onPress={onBack} accessibilityLabel="Back"/> : <View style={{width: 42}}/>}
-        <Txt variant="bodyStrong" align="center" style={{flex: 1}} numberOfLines={1}>{title}</Txt>
+        <Txt variant="bodyStrong" align="center" style={{flex: 1}} numberOfLines={1} accessibilityRole="header">{title}</Txt>
         {right || <View style={{width: 42}}/>}
     </View>
 );
@@ -72,7 +72,7 @@ export const NavBar = ({title, onBack, backIcon = "arrow-left", right, style}) =
 /** Large screen title row used on tab roots ("Explore", "Buddies"). */
 export const TitleRow = ({title, right}) => (
     <View style={{flexDirection: "row", alignItems: "center", marginBottom: 14}}>
-        <Txt variant="title" style={{flex: 1}}>{title}</Txt>
+        <Txt variant="title" style={{flex: 1}} accessibilityRole="header">{title}</Txt>
         {right}
     </View>
 );
@@ -99,7 +99,7 @@ export const Sheet = ({visible, onClose, children, gap = 14}) => {
                 <Animated.View style={[StyleSheet.absoluteFill, {backgroundColor: colors.scrim, opacity: t}]}>
                     <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close"/>
                 </Animated.View>
-                <Animated.View style={[styles.sheet, {paddingBottom: Math.max(insets.bottom, 16) + 8,
+                <Animated.View accessibilityViewIsModal style={[styles.sheet, {paddingBottom: Math.max(insets.bottom, 16) + 8,
                     opacity: reduce ? t : 1,
                     transform: [{translateY: t.interpolate({inputRange: [0, 1], outputRange: [reduce ? 0 : 420, 0]})}]}]}>
                     <View style={styles.grab}/>
@@ -124,7 +124,8 @@ export const Toast = ({visible, text, onHide, duration, bottom = 24, action}) =>
     }, [visible, text]);
     if (!visible) return null;
     return (
-        <Animated.View pointerEvents={action ? "box-none" : "none"} style={[styles.toast, {bottom, opacity,
+        <Animated.View pointerEvents={action ? "box-none" : "none"} accessibilityLiveRegion="polite"
+                       accessibilityRole="alert" style={[styles.toast, {bottom, opacity,
             transform: [{translateY: opacity.interpolate({inputRange: [0, 1], outputRange: [12, 0]})}]}]}>
             <Icon name="check-circle" size={20} color={colors.accentTint} weight="fill"/>
             <Txt variant="small" color={colors.onInk} style={{flex: 1}}>{text}</Txt>

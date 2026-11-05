@@ -68,6 +68,8 @@ const QuestPickerScreen = ({navigation, route}) => {
                         return (
                             <QuestRow title={item.name} meta={questMeta(item, journeyMap)}
                                       category={categoryForQuest(item, journeyMap)} onPress={() => toggle(item)}
+                                      accessibilityRole="checkbox" accessibilityState={{checked: index >= 0}}
+                                      accessibilityLabel={`Select quest: ${item.name}`}
                                       right={<Checkbox checked={index >= 0}/>}/>
                         );
                     }}

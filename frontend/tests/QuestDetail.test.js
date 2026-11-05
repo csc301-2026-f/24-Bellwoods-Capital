@@ -20,9 +20,9 @@ const quest = {id: 3, name: "Call a friend", explanation: "Connection helps.", i
 it("favourites a quest and can remove it again", async () => {
     const network = {addToPlaylist: jest.fn().mockResolvedValue(true), removeFromPlaylist: jest.fn().mockResolvedValue(true)};
     const {getByLabelText, findByLabelText} = renderScreen(QuestDetailScreen, {network, params: {quest}});
-    fireEvent.press(getByLabelText("Add to favourites"));
+    fireEvent.press(getByLabelText("Add Call a friend to favourites"));
     await waitFor(() => expect(network.addToPlaylist).toHaveBeenCalledWith(3));
-    fireEvent.press(await findByLabelText("Remove from favourites"));
+    fireEvent.press(await findByLabelText("Remove Call a friend from favourites"));
     await waitFor(() => expect(network.removeFromPlaylist).toHaveBeenCalledWith(3, false));
 });
 

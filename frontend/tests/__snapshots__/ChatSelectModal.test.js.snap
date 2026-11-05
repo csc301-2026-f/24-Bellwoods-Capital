@@ -94,6 +94,7 @@ exports[`<ChatSelectModal/> renders correctly 1`] = `
           />
         </View>
         <View
+          accessibilityViewIsModal={true}
           collapsable={false}
           style={
             {

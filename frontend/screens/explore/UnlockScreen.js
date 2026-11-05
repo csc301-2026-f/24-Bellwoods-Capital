@@ -73,7 +73,8 @@ const UnlockScreen = ({navigation}) => {
                                             <Txt variant="caption" color={colors.ink2}>{questMeta(q, journeyMap)}</Txt>
                                         </View>
                                         <Pressable onPress={() => setConfirm(q)}
-                                                   accessibilityLabel={`Unlock for ${q.unlock_price} coins`}
+                                                   accessibilityRole="button"
+                                                   accessibilityLabel={`Unlock ${q.name} with ${q.unlock_price} coins`}
                                                    style={{height: 36, borderRadius: 12, paddingHorizontal: 12, gap: 6,
                                                        flexDirection: "row", alignItems: "center", borderWidth: 1,
                                                        borderColor: colors.lineStrong}}>

@@ -1,5 +1,6 @@
 import "react-native-gesture-handler";
-import React, {useContext, useEffect} from "react";
+import React, {useContext, useEffect, useState} from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {NavigationContainer, DefaultTheme} from "@react-navigation/native";
 import {StatusBar, Platform} from "react-native";
 import {Provider as PaperProvider} from "react-native-paper";
@@ -14,6 +15,8 @@ import {MainStack} from "./navigation/MainStackNavigator";
 import {NetworkContext, NetworkContextProvider} from "./contexts/Networking";
 import {ThemeContext, ThemeProvider} from "./contexts/ThemeContext";
 import {Splash} from "./screens/onboarding/AuthScreens";
+import {setupKey} from "./screens/onboarding/SetupScreens";
+import WelcomeBack from "./components/animations/WelcomeBack";
 
 // SDK 52 foreground presentation behavior, shared by Android and iOS.
 Notifications.setNotificationHandler({
@@ -33,6 +36,23 @@ const Boot = () => {
     return <Splash/>;
 };
 
+// The signed-in app. "Welcome back" plays once per login or restored session, but not for someone
+// who hasn't finished setup yet (a brand-new account goes straight into the setup screens).
+const SignedIn = () => {
+    const context = useContext(NetworkContext);
+    const [setupDone, setSetupDone] = useState(null);
+    useEffect(() => {
+        AsyncStorage.getItem(setupKey(context.username))
+            .then((v) => setSetupDone(v === "true"), () => setSetupDone(false));
+    }, []);
+    return (
+        <>
+            <MainStack/>
+            <WelcomeBack ready={setupDone !== null} skip={!setupDone}/>
+        </>
+    );
+};
+
 // Splash while the saved session loads, then the signed-in app or the welcome flow.
 // The redesign replaces the old tutorial overlay with the "How it works" onboarding screen.
 const MainContent = () => (
@@ -41,7 +61,7 @@ const MainContent = () => (
             return context.isLoading ? (
                 <Boot/>
             ) : context.isAuthenticated ? (
-                <MainStack/>
+                <SignedIn/>
             ) : (
                 <LoginStackNavigator/>
             );
