@@ -9,10 +9,13 @@ import { Text, Button, ActivityIndicator, ProgressBar } from "react-native-paper
 import * as Progress from 'react-native-progress';
 import { NetworkContext } from "../contexts/Networking";
 import { ThemeContext } from "../contexts/ThemeContext";
+import JourneyCompletionCelebration from "../components/celebrations/JourneyCompletionCelebration";
+import useJourneyCelebration from "../hooks/useJourneyCelebration";
 
 export default XpScreen = ({ route, navigation }) => {
     const netContext = useContext(NetworkContext);
     const { oldLevel, oldXp, oldXpRequirement, quest, journey, answer } = route.params;
+    const journeyCelebration = useJourneyCelebration(route, navigation);
 
     const [newLevel, setNewLevel] = useState(null);
     const [newXp, setNewXp] = useState(null);
@@ -161,6 +164,9 @@ export default XpScreen = ({ route, navigation }) => {
                                     <Text style={styles.submitButtonText}> Continue </Text>
                                 </Button>
                             </View>
+                            {journeyCelebration.celebrating && (
+                                <JourneyCompletionCelebration onFinish={journeyCelebration.finish}/>
+                            )}
                         </SafeAreaView>
                     );
                 }}
