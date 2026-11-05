@@ -1518,6 +1518,17 @@ export class NetworkContextProvider extends React.Component {
         }
     }
 
+    insertHiddenQuestInPlace = (quest, index) => {
+        this.setState((prevState) => {
+            if (prevState.allQuests.some((q) => !q.is_unlocked && q.id === quest.id)) {
+                return null;
+            }
+            const updatedQuests = [...prevState.allQuests];
+            const insertAt = index === -1 ? updatedQuests.length : index;
+            updatedQuests.splice(insertAt, 0, quest);
+            return {allQuests: updatedQuests};
+        });
+    };
 
     getAIGeneratedQuests = async () => {
         const data = {
@@ -4043,6 +4054,7 @@ export class NetworkContextProvider extends React.Component {
                     getHiddenQuests: this.getHiddenQuests,
                     hideQuest: this.hideQuest,
                     unhideQuest: this.unhideQuest,
+                    insertHiddenQuestInPlace: this.insertHiddenQuestInPlace,
                     getUserQuests: this.getUserQuests,
                     getAIGeneratedQuests: this.getAIGeneratedQuests,
                     generateNewAIQuests: this.generateNewAIQuests, 

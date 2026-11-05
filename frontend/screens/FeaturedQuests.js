@@ -29,6 +29,7 @@ export default class FeaturedQuests extends React.Component {
         selectedJourneys: new Set(),
         questToHide: null,
         undoableHiddenQuest: null,
+        undoableHiddenIndex: null,
         selectedTimes: new Set(),
         selectedDifficulties: new Set(),
         selectedRecent: new Set(),
@@ -37,6 +38,7 @@ export default class FeaturedQuests extends React.Component {
     };
 
     hideInProgress = false;
+    undoInProgress = false;
 
     componentDidMount = async () => {
         this.loadLastCompleted();
@@ -291,10 +293,13 @@ export default class FeaturedQuests extends React.Component {
         if (!questToHide || this.hideInProgress) return;
         this.hideInProgress = true;
         this.dismissHideConfirmation();
+        const originalIndex = this.props.allQuests.findIndex(
+            (quest) => !quest.is_unlocked && quest.id === questToHide.id
+        );
         try {
             const result = await this.context.hideQuest(questToHide.id);
             if (result) {
-                this.setState({undoableHiddenQuest:questToHide});
+                this.setState({undoableHiddenQuest:questToHide, undoableHiddenIndex: originalIndex});
             }
         } finally {
             this.hideInProgress = false;
@@ -302,18 +307,24 @@ export default class FeaturedQuests extends React.Component {
     };
 
     undoHideQuest = async (quest) => {
-        if (!quest) {
+        if (!quest || this.undoInProgress) {
             return;
         }
-        this.setState({undoableHiddenQuest: null});
-        const result = await this.context.unhideQuest(quest.id);
-        if (result) {
-            await this.context.getFeaturedQuests(true);
+        this.undoInProgress = true;
+        const {undoableHiddenIndex} = this.state;
+        this.setState({undoableHiddenQuest: null, undoableHiddenIndex: null});
+        try {
+            const result = await this.context.unhideQuest(quest.id);
+            if (result) {
+                this.context.insertHiddenQuestInPlace(quest, undoableHiddenIndex);
+            }
+        } finally {
+            this.undoInProgress = false;
         }
     };
 
     dismissUndoPrompt = async () => {
-        this.setState({undoableHiddenQuest: null});
+        this.setState({undoableHiddenQuest: null, undoableHiddenIndex: null});
     };
 
     renderItem = ({item}) => {
