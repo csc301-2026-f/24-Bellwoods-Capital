@@ -80,11 +80,10 @@ const ShopScreen = (props) => {
         }
 
         getLockedQuests();
-        getCoins();
+        context.getCoins();
     }, [isFocused]);
 
-    async function getCoins() {
-        await context.getCoins();
+    useEffect(() => {
         const coins = context.coins;
 
         /*
@@ -107,12 +106,11 @@ const ShopScreen = (props) => {
                     </Text>
                 ) : null,
         });
-    }
+    }, [context.coins, currentTheme, props.navigation]);
 
-    useEffect(() => {
-        getCoins();
-    }, [context.coins]);
-
+    const handleQuestPurchased = (questId) => {
+        setLockedQuests((quests) => quests.filter((quest) => quest.id !== questId));
+    };
 
     /*
       Checks if page is loading, displays a loading animation
@@ -171,6 +169,7 @@ const ShopScreen = (props) => {
                             <ShopItemCard
                                 navigation={props.navigation}
                                 quests={lockedQuests}
+                                onQuestPurchased={handleQuestPurchased}
                                 snackbarVisible={snackbarVisible}
                                 setSnackbarVisible={setSnackbarVisible}
                                 snackbarText={snackbarText}

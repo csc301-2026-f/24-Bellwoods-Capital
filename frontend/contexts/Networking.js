@@ -793,12 +793,15 @@ export class NetworkContextProvider extends React.Component {
                 return null;
             }
 
-            return await fetchResponse.json();
+            const result = await fetchResponse.json();
+            await this.getFeaturedQuests(true);
+            await this.getCoins();
+            return result;
         } catch (e) {
             console.log("unlockQuest fails");
             console.log(e);
             this.displayNoConnectionAlert(e);
-            return [];
+            return null;
         }
     };
 
@@ -1481,7 +1484,9 @@ export class NetworkContextProvider extends React.Component {
             const result = await response.json();
             if (result.hidden === true && result.quest_id === quest_id) {
                 this.setState((prevState) => ({
-                    allQuests: prevState.allQuests.filter((quest) => quest.id !== quest_id),
+                    allQuests: prevState.allQuests.filter(
+                        (quest) => quest.is_unlocked || quest.id !== quest_id
+                    ),
                 }));
             }
             return result;

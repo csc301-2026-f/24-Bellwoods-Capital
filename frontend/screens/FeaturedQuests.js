@@ -255,14 +255,14 @@ export default class FeaturedQuests extends React.Component {
 
                 // Include quests not linked to any predefined journey.
                 this.props.allQuests.forEach((quest) => {
-                    if (!allJourneyQuestIds.has(quest.id)) {
+                    if (!quest.is_unlocked && !allJourneyQuestIds.has(quest.id)) {
                         selectedQuestIds.add(quest.id);
                     }
                 });
             }
 
             filteredQuests = filteredQuests.filter((quest) =>
-                selectedQuestIds.has(quest.id)
+                quest.is_unlocked ? selectedOthers : selectedQuestIds.has(quest.id)
             );
         }
 
@@ -695,7 +695,9 @@ export default class FeaturedQuests extends React.Component {
                                 <FlatList
                                     nestedScrollEnabled
                                     data={this.searchFilterQuests()}
-                                    keyExtractor={(item) => item.name}
+                                    keyExtractor={(item) =>
+                                        `${item.is_unlocked ? "locked" : "quest"}-${item.id}`
+                                    }
                                     renderItem={this.renderItem}
                                 />
                             </View>
