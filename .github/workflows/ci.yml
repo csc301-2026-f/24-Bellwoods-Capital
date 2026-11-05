@@ -107,7 +107,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 0
+          fetch-depth: 2
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -117,10 +117,10 @@ jobs:
       # Only files this PR adds or changes are linted, so existing problems
       # elsewhere don't block unrelated PRs. Errors fail the job; warnings don't.
       - name: Run ESLint on changed files
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        # On a PR, HEAD is GitHub's test merge of the PR into the current main,
+        # so HEAD^1 is main's tip and this lists only the PR's own changes.
         run: |
-          files=$(git diff --name-only --diff-filter=ACMR "$BASE_SHA"...HEAD -- '*.js' '*.jsx' \
+          files=$(git diff --name-only --diff-filter=ACMR HEAD^1 HEAD -- '*.js' '*.jsx' \
             | grep '^frontend/' | sed 's|^frontend/||' || true)
           if [ -z "$files" ]; then
             echo "No changed JavaScript files to lint."
@@ -198,7 +198,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 0
+          fetch-depth: 2
       - uses: docker/setup-buildx-action@v3
       - name: Build backend image
         uses: docker/build-push-action@v6
@@ -211,10 +211,10 @@ jobs:
       # installed packages. Only errors (-E) fail the job, and only in files
       # this PR adds or changes.
       - name: Run pylint on changed files
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        # On a PR, HEAD is GitHub's test merge of the PR into the current main,
+        # so HEAD^1 is main's tip and this lists only the PR's own changes.
         run: |
-          files=$(git diff --name-only --diff-filter=ACMR "$BASE_SHA"...HEAD -- '*.py' \
+          files=$(git diff --name-only --diff-filter=ACMR HEAD^1 HEAD -- '*.py' \
             | grep '^backend/' | grep -v '/migrations/' | sed 's|^backend/||' || true)
           if [ -z "$files" ]; then
             echo "No changed Python files to lint."
