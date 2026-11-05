@@ -16,6 +16,7 @@ export const FilterSectionHeader = ({title, count, theme}) => (
         }}
     >
         <Text
+            accessibilityRole="header"
             style={{
                 fontSize: 13,
                 fontWeight: "bold",
@@ -87,6 +88,9 @@ const FilterSection = ({title, options, selected, onToggle, theme, testID, singl
                             }}
                         >
                             <Icon
+                                accessible={false}
+                                accessibilityElementsHidden
+                                importantForAccessibility="no"
                                 name={
                                     singleSelect
                                         ? (isSelected ? "radiobox-marked" : "radiobox-blank")

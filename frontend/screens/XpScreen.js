@@ -110,7 +110,7 @@ export default XpScreen = ({ route, navigation }) => {
         return (
             <SafeAreaView>
                 <View style={{ marginTop: 50 }}>
-                    <ActivityIndicator/>
+                    <ActivityIndicator accessibilityLabel="Loading quest XP"/>
                 </View>
             </SafeAreaView>
         );
@@ -122,7 +122,7 @@ export default XpScreen = ({ route, navigation }) => {
                     return (
                         <SafeAreaView style={styles.container}>
                             <View>
-                                <Text style={styles.heading}>You've gained {getXpGain()} XP!</Text>
+                                <Text accessibilityRole="header" style={styles.heading}>You've gained {getXpGain()} XP!</Text>
                             </View>
                             <View style={styles.descriptionContainer}>
                                 <View style={styles.descriptionHeadingContainer}>
@@ -143,6 +143,10 @@ export default XpScreen = ({ route, navigation }) => {
                                 </Text>
                                 {/* <ProgressBar style={styles.progressBar} progress={progress}/> */}
                                 <Progress.Bar
+                                    accessible
+                                    accessibilityRole="progressbar"
+                                    accessibilityLabel={`Level ${levelProgress} XP progress`}
+                                    accessibilityValue={{min: 0, max: newXpRequirement, now: xpProgress, text: `${xpProgress} of ${newXpRequirement} XP`}}
                                     style={styles.progressBar}
                                     progress={progress}
                                     color={currentTheme.headerTitle}
@@ -157,6 +161,7 @@ export default XpScreen = ({ route, navigation }) => {
                                 <Button style={styles.submitButton}
                                         autoCapitalize="none"
                                         title='continue'
+                                        accessibilityHint={quest.is_unlocked ? 'Returns to the shop' : 'Opens quest sharing options'}
                                         mode="contained"
                                         onPress={() => onPressContinueButton()}>
                                     <Text style={styles.submitButtonText}> Continue </Text>

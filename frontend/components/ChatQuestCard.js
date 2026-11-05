@@ -20,13 +20,14 @@ export default ChatQuestCard = ({item, props}) => {
                 const cardStyles = createCardStyles(currentTheme);
                 return (
                     <View style={[cardStyles.cardContainer]}>
-                        <Text style={styles.title}>{item.name}</Text>
+                        <Text accessibilityRole="header" style={styles.title}>{item.name}</Text>
                         <View style={{flexDirection: "row"}}>
                             <View style={{flexDirection: "row", marginTop: 5}}>
                                 <Ionicons name="time-outline" size={18}
+                                          accessible={false} accessibilityElementsHidden importantForAccessibility="no"
                                           color={currentTheme.text}
                                           style={{marginRight: 4}}/>
-                                <Text style={{color: currentTheme.text, fontSize: 13}}>
+                                <Text accessibilityLabel={item.estimated_time ? `Estimated time: ${item.estimated_time} minutes` : 'Estimated time unknown'} style={{color: currentTheme.text, fontSize: 13}}>
                                     {item.estimated_time ? `${item.estimated_time} min` : "Unknown"}
                                 </Text>
                             </View>
@@ -36,10 +37,11 @@ export default ChatQuestCard = ({item, props}) => {
                                 marginLeft: 10
                             }}>
                                 <Ionicons name="star-outline" size={18}
+                                          accessible={false} accessibilityElementsHidden importantForAccessibility="no"
                                           color={currentTheme.text}
                                           style={{marginRight: 4}}/>
-                                <Text style={{color: currentTheme.text, fontSize: 13}}>
-                                    {item.estimated_time ? `${item.difficulty}` : "Unknown"}
+                                <Text accessibilityLabel={item.difficulty != null ? `Difficulty: ${item.difficulty}` : 'Difficulty unknown'} style={{color: currentTheme.text, fontSize: 13}}>
+                                    {item.difficulty != null ? `${item.difficulty}` : "Unknown"}
                                 </Text>
                             </View>
                         </View>
@@ -47,6 +49,7 @@ export default ChatQuestCard = ({item, props}) => {
                                    numberOfLines={3}>{item.description}</Paragraph>
                         <Button
                             style={styles.startQuestButton}
+                            accessibilityLabel={`Start quest: ${item.name}`}
                             mode="elevated"
                             onPress={() =>
                                 navigation.navigate("Quest Details", {
