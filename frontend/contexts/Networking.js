@@ -2442,14 +2442,13 @@ export class NetworkContextProvider extends React.Component {
             if (!fetchResponse.ok) {
                 console.log("newQuest failed with status:", fetchResponse.status);
                 console.log(respJson);
-                this.displayInvalidInfoAlert();
+                // The quest screen owns failure alerts to avoid duplicate dialogs.
                 return [];
             }
             return respJson;
         } catch (e) {
             console.log("newQuest fails");
             console.log(e);
-            this.displayInvalidInfoAlert();
             return [];
         }
     };

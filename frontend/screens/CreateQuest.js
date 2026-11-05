@@ -86,11 +86,13 @@ export default function CreateQuest() {
             );
             if (!newQuestResponse || (Array.isArray(newQuestResponse) && newQuestResponse.length === 0)) {
                 setIsSubmitting(false);
+                Alert.alert("Quest creation failed", "Please try again.");
                 return;
             }
-            setCreatedQuestName(questName);
+            setCreatedQuestName(questName.trim());
         } catch (error) {
             setIsSubmitting(false);
+            console.warn("Quest creation failed:", error);
             Alert.alert("Quest creation failed", "Please try again.");
         }
     };
