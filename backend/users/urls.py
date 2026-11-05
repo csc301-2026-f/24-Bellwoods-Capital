@@ -1,12 +1,11 @@
 from django.urls import path
-from rest_framework.authtoken.views import obtain_auth_token
 from django.contrib.auth import views as auth_views
 from .views import *
 from .apple_auth import apple_sign_in
 from .google_auth import social_login
 
 urlpatterns = [
-    path('login/', obtain_auth_token, name="api-user-login"),
+    path('login/', UsernameOrEmailTokenView.as_view(), name="api-user-login"),
     path('register/', register, name="api-user-register"),
     path('social-login/', social_login, name="api-user-social-login"),
     path('apple/', apple_sign_in, name="api-user-apple-sign-in"),
