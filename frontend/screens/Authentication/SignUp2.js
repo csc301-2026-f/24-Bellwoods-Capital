@@ -26,8 +26,6 @@ import {
 } from "react-native-paper";
 import {LinearGradient} from "expo-linear-gradient";
 import ScreenWrapper from "../../components/ScreenWrapper";
-import GoogleSignInButton from "../../components/GoogleSignInButton";
-import AppleSignInButton from "../../components/AppleSignInButton";
 
 export default class SignUp2 extends React.Component {
     static contextType = NetworkContext;
@@ -319,10 +317,6 @@ export default class SignUp2 extends React.Component {
                                             <Text style={styles.buttonText2}>Sign up</Text>
                                         </Button>
                                     </View>
-
-                                    {/* Social sign-in controls keep their native provider styling and availability. */}
-                                    <GoogleSignInButton showDivider />
-                                    <AppleSignInButton />
 
                                     <View style={styles.signInPrompt}>
                                         <Text style={styles.promptText}>Already have an account? </Text>
