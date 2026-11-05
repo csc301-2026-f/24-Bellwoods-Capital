@@ -19,12 +19,12 @@ concurrency:
 permissions:
   contents: read
 
-# Every job has a timeout-minutes limit so a hung step fails within minutes
-# instead of using up the default 6 hours.
+# Every job has a timeout-minutes limit of about twice its slowest normal run
+# (cold cache), so a hung step fails fast instead of burning Actions minutes.
 jobs:
   changes:
     name: Detect changes
-    timeout-minutes: 5
+    timeout-minutes: 2
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -50,7 +50,7 @@ jobs:
 
   frontend-tests:
     name: Frontend tests
-    timeout-minutes: 15
+    timeout-minutes: 5
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
@@ -72,7 +72,7 @@ jobs:
 
   expo-doctor:
     name: Expo doctor
-    timeout-minutes: 10
+    timeout-minutes: 4
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
@@ -97,7 +97,7 @@ jobs:
 
   frontend-lint:
     name: Frontend lint (changed files)
-    timeout-minutes: 10
+    timeout-minutes: 4
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
@@ -133,7 +133,7 @@ jobs:
 
   backend:
     name: Backend (Docker build + tests)
-    timeout-minutes: 20
+    timeout-minutes: 8
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
@@ -191,7 +191,7 @@ jobs:
 
   backend-lint:
     name: Backend lint (changed files)
-    timeout-minutes: 15
+    timeout-minutes: 6
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
