@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useContext } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useContext } from 'react';
 import {
     FlatList,
     SafeAreaView,
@@ -12,7 +12,11 @@ import {
 import { Avatar } from 'react-native-paper';
 import { NetworkContext } from '../contexts/Networking';
 import { ThemeContext } from '../contexts/ThemeContext';
-import { useNavigation } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { RankUpProvider, RankUpRow, useFocusGuard, useRankUp } from '../components/animations/RankUp';
+import RankUpCelebration from '../components/animations/RankUpCelebration';
+
+const VISIBLE_COUNT = 50;
 
 
 // === Monthly Reset Timer Helpers ===
@@ -69,6 +73,8 @@ export default function GlobalLeaderboard() {
     const [leaderboardData, setLeaderboardData] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
+    const rankUpState = useRankUp(netContext.username, { visibleCount: VISIBLE_COUNT, board: 'global' });
+    const focusGuard = useFocusGuard();
 
     // Monthly reset countdown state
     const [resetTime, setResetTime] = useState(getTimeUntilNextMonth());
@@ -83,14 +89,20 @@ export default function GlobalLeaderboard() {
     }, []);
 
 
-    const fetchLeaderboard = async () => {
+    // animate: opening the board or pulling to refresh can play the rank-up
+    // animation; switching between this month and last month does not.
+    const fetchLeaderboard = async ({ animate = false } = {}) => {
+        // Stops counting once the user leaves or a newer request starts.
+        const isActive = focusGuard.begin();
         try {
             const allUsers = await netContext.fetchAllUsers();
             const xpField = selectedPeriod === 'current' ? 'monthly_xp' : 'last_month_xp';
-            const sorted = allUsers
-                .sort((a, b) => (b[xpField] || 0) - (a[xpField] || 0))
-                .slice(0, 50);
-            setLeaderboardData(sorted);
+            const sorted = allUsers.sort((a, b) => (b[xpField] || 0) - (a[xpField] || 0));
+            // Compare the full ranking, so moving into the top 50 still counts.
+            await rankUpState.recordRanking(sorted, selectedPeriod, { animate, isActive });
+            // Outdated (the user left, or a newer request started): ignore it.
+            if (!isActive()) return;
+            setLeaderboardData(sorted.slice(0, VISIBLE_COUNT));
         } catch (error) {
             console.error('Error fetching leaderboard:', error);
         }
@@ -98,17 +110,24 @@ export default function GlobalLeaderboard() {
 
     const handleRefresh = async () => {
         setRefreshing(true);
-        await fetchLeaderboard();
+        await fetchLeaderboard({ animate: true });
         setRefreshing(false);
     };
 
-    useEffect(() => {
-        const loadLeaderboard = async () => {
-            await fetchLeaderboard();
+    // Refetch every time the board is opened. The tab stays mounted, so
+    // without this a climb earned elsewhere would only show after a pull.
+    const latestFetch = useRef(fetchLeaderboard);
+    latestFetch.current = fetchLeaderboard;
+    // Leaving the board cancels any fetch still on its way, so it can't open
+    // a celebration over another screen.
+    useFocusEffect(useCallback(() => {
+        const onBlur = focusGuard.onFocus();
+        (async () => {
+            await latestFetch.current({ animate: true });
             setLoading(false);
-        };
-        loadLeaderboard();
-    }, []);
+        })();
+        return onBlur;
+    }, [focusGuard]));
 
     useEffect(() => {
         if (!loading) {
@@ -123,30 +142,36 @@ export default function GlobalLeaderboard() {
         else if (index === 2) rowStyle = styles(currentTheme).rowBronze;
 
         return (
-            <TouchableOpacity
-                onPress={() => navigation.navigate("Profile", { username: item.username })}
-                activeOpacity={0.7}
+            <RankUpRow
+                item={item}
+                index={index}
+                backdrop={{ color: currentTheme.background, radius: 12, bottomGap: 10 }}
             >
-                <View style={rowStyle}>
-                    <Text style={styles(currentTheme).rank}>{index + 1}</Text>
-                    <MiniProfile
-                        displayName={`${item.firstname || ''} ${item.lastname || ''}`}
-                        imageUri={item.profile_picture}
-                        currentTheme={currentTheme}
-                    />
-                    <View style={styles(currentTheme).infoContainer}>
+                <TouchableOpacity
+                    onPress={() => navigation.navigate("Profile", { username: item.username })}
+                    activeOpacity={0.7}
+                >
+                    <View style={rowStyle}>
+                        <Text style={styles(currentTheme).rank}>{index + 1}</Text>
+                        <MiniProfile
+                            displayName={`${item.firstname || ''} ${item.lastname || ''}`}
+                            imageUri={item.profile_picture}
+                            currentTheme={currentTheme}
+                        />
+                        <View style={styles(currentTheme).infoContainer}>
+                            <Text style={styles(currentTheme).displayName}>
+                                {`${item.firstname || ''} ${item.lastname || ''}`}
+                            </Text>
+                            <Text style={styles(currentTheme).username}>@{item.username}</Text>
+                        </View>
+                        <View style={styles(currentTheme).scoreContainer}>
                         <Text style={styles(currentTheme).displayName}>
-                            {`${item.firstname || ''} ${item.lastname || ''}`}
+                            {selectedPeriod === 'current' ? (item.monthly_xp || 0) : (item.last_month_xp || 0)} XP
                         </Text>
-                        <Text style={styles(currentTheme).username}>@{item.username}</Text>
+                        </View>
                     </View>
-                    <View style={styles(currentTheme).scoreContainer}>
-                    <Text style={styles(currentTheme).displayName}>
-                        {selectedPeriod === 'current' ? (item.monthly_xp || 0) : (item.last_month_xp || 0)} XP
-                    </Text>
-                    </View>
-                </View>
-            </TouchableOpacity>
+                </TouchableOpacity>
+            </RankUpRow>
         );
     };
 
@@ -171,21 +196,25 @@ export default function GlobalLeaderboard() {
                     style={{ marginTop: 40 }}
                 />
             ) : (
-                <FlatList
-                    data={leaderboardData}
-                    renderItem={renderItem}
-                    keyExtractor={(item) => item.id?.toString() || item.username}
-                    contentContainerStyle={styles(currentTheme).listContent}
-                    refreshControl={
-                        <RefreshControl
-                            refreshing={refreshing}
-                            onRefresh={handleRefresh}
-                            tintColor={currentTheme.headerTitle}
-                            colors={[currentTheme.headerTitle]}
-                            progressBackgroundColor={currentTheme.background}
-                        />
-                    }
-                />
+                <RankUpProvider value={rankUpState}>
+                    <FlatList
+                        {...rankUpState.listProps}
+                        data={leaderboardData}
+                        renderItem={renderItem}
+                        keyExtractor={(item) => item.id?.toString() || item.username}
+                        contentContainerStyle={styles(currentTheme).listContent}
+                        refreshControl={
+                            <RefreshControl
+                                refreshing={refreshing}
+                                onRefresh={handleRefresh}
+                                tintColor={currentTheme.headerTitle}
+                                colors={[currentTheme.headerTitle]}
+                                progressBackgroundColor={currentTheme.background}
+                            />
+                        }
+                    />
+                    <RankUpCelebration boardName="Global" />
+                </RankUpProvider>
             )}
         </SafeAreaView>
     );

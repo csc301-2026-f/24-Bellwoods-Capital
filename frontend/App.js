@@ -18,6 +18,7 @@ import {Platform} from "react-native";
 // Import the new tutorial components
 import {TutorialOverlay} from "./components/TutorialOverlay";
 import {useTutorial} from "./hooks/useTutorial";
+import WelcomeBack from "./components/animations/WelcomeBack";
 import * as NavigationBar from 'expo-navigation-bar';
 
 // SDK 52 foreground presentation behavior, shared by Android and iOS.
@@ -31,7 +32,7 @@ Notifications.setNotificationHandler({
 
 // Create a component that wraps the main content with tutorial
 const MainContentWithTutorial = () => {
-    const {showTutorial, completeTutorial} = useTutorial();
+    const {showTutorial, isChecking, completeTutorial} = useTutorial();
 
     return (
         <>
@@ -40,7 +41,13 @@ const MainContentWithTutorial = () => {
                     return context.isLoading ? (
                         <SplashScreen/>
                     ) : context.isAuthenticated ? (
-                        <MainStack/>
+                        <>
+                            <MainStack/>
+                            {/* Mounted with the authenticated branch, so it plays once per
+                                login or restored session. First-run users get the tutorial
+                                instead. */}
+                            <WelcomeBack ready={!isChecking} skip={showTutorial}/>
+                        </>
                     ) : (
                         <LoginStackNavigator/>
                     );
