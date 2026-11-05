@@ -70,10 +70,11 @@ describe('Friend added celebration', () => {
 
     it('celebrates successful acceptance even when chat setup fails', async () => {
         context.getChats.mockRejectedValue(new Error('Chat unavailable'));
-        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
         const screen = renderRequests();
         fireEvent.press(await screen.findByLabelText('Accept friend request from buddy'));
         expect(await screen.findByText('Friend Added!')).toBeTruthy();
+        await waitFor(() => expect(warn).toHaveBeenCalled());
         expect(Alert.alert).not.toHaveBeenCalled();
     });
 });
