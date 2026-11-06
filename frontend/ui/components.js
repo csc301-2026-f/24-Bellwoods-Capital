@@ -141,7 +141,8 @@ export const Field = React.forwardRef(({
                     autoFocus={autoFocus}
                     accessibilityLabel={label}
                     style={[type.body, {flex: 1, color: colors.ink, paddingVertical: 0}, multiline && type.quote,
-                        inputStyle]}
+                        // A multi-line box is tappable anywhere, not just on its first line.
+                        multiline && {alignSelf: "stretch"}, inputStyle]}
                     {...inputProps}
                 />
                 {secure ? (

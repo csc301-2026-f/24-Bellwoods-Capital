@@ -143,6 +143,9 @@ const BuddyAdded = ({name, onDone}) => {
     }, []);
     return (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, {alignItems: "center", justifyContent: "center"}]}>
+            {/* Dims the screen behind the card, like "Quest created", so it never sits on top of other content. */}
+            <Animated.View style={[StyleSheet.absoluteFill, {backgroundColor: colors.scrim,
+                opacity: t.interpolate({inputRange: [0, 1, 2, 3], outputRange: [0, 1, 1, 0]})}]}/>
             <Animated.View testID="buddy-added" accessibilityLiveRegion="polite" accessibilityRole="alert"
                            accessibilityLabel={`${name} is now your buddy`}
                            style={{opacity: t.interpolate({inputRange: [0, 1, 2, 3], outputRange: [0, 1, 1, 0]})}}>
