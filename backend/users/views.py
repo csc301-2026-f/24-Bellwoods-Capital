@@ -1285,7 +1285,7 @@ def set_user_bio(request):
         return Response({"error": "User profile not found."}, status=status.HTTP_404_NOT_FOUND)
 
     meta.bio = bio
-    meta.save()
+    meta.save(update_fields=["bio"])
     return Response({"bio": meta.bio}, status=status.HTTP_200_OK)
 
 MAX_PRONOUNS = 4
@@ -1321,7 +1321,7 @@ def set_user_pronouns(request):
         return Response({"error": "User profile not found."}, status=status.HTTP_404_NOT_FOUND)
 
     meta.pronouns = cleaned
-    meta.save()
+    meta.save(update_fields=["pronouns"])
     return Response({"pronouns": meta.pronouns}, status=status.HTTP_200_OK)
 
 """

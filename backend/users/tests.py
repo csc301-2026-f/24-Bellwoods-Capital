@@ -5,6 +5,7 @@ from journeys.models import Quest, Journey
 from django.urls import reverse
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
+from unittest import mock
 
 # Create your tests here.
 class UserTestCase(TestCase):
@@ -487,6 +488,46 @@ class PronounsTest(TestCase):
         self.assertEqual(response.data["user"]["pronouns"], ["they", "them"])
 
 
+class SimultaneousProfileSaveTest(TestCase):
+    """Saving the bio and pronouns at the same time must not undo each other"""
+
+    def setUp(self) -> None:
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username="bothsaver",
+            email="bothsaver@example.com",
+            password="pass12345")
+        self.user_meta = UserMeta.objects.create(
+            user=self.user,
+            firstname="Both",
+            lastname="Saver",
+            age=20,
+            phone_number="5550002")
+        self.client.force_authenticate(user=self.user)
+
+    def stale_profile(self):
+        # Both requests load the profile up front, before either one saves
+        first_load = UserMeta.objects.get(pk=self.user_meta.pk)
+        second_load = UserMeta.objects.get(pk=self.user_meta.pk)
+        lookup = mock.MagicMock()
+        lookup.first.side_effect = [first_load, second_load]
+        return mock.patch("users.views.UserMeta.objects.filter", return_value=lookup)
+
+    def test_saving_bio_does_not_undo_new_pronouns(self) -> None:
+        with self.stale_profile():
+            self.client.post(reverse("set-user-pronouns"), data={"pronouns": ["they", "them"]}, format="json")
+            self.client.post(reverse("set-user-bio"), data={"bio": "I love hiking"}, format="json")
+        self.user_meta.refresh_from_db()
+        self.assertEqual(self.user_meta.bio, "I love hiking")
+        self.assertEqual(self.user_meta.pronouns, ["they", "them"])
+
+    def test_saving_pronouns_does_not_undo_new_bio(self) -> None:
+        with self.stale_profile():
+            self.client.post(reverse("set-user-bio"), data={"bio": "I love hiking"}, format="json")
+            self.client.post(reverse("set-user-pronouns"), data={"pronouns": ["they", "them"]}, format="json")
+        self.user_meta.refresh_from_db()
+        self.assertEqual(self.user_meta.bio, "I love hiking")
+        self.assertEqual(self.user_meta.pronouns, ["they", "them"])
 class ProfilePrivacyTest(TestCase):
     """Tests for the set_profile_privacy endpoint and how private profiles look to other users"""
 
