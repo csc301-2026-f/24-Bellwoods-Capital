@@ -670,14 +670,14 @@ export default class Profile extends React.Component {
                                                             </View>
                                                         ))}
                                                     </View>
-                                                ) : (
+                                                ) : !isLocked ? (
                                                     <View style={styles.sectionCard}>
                                                         <Text style={styles.sectionTitle}>Public Quests</Text>
                                                         <Text style={styles.mutedText}>
                                                             This user hasn't shared any public quests yet.
                                                         </Text>
                                                     </View>
-                                                )}
+                                                ) : null}
 
                                             </View>
                                         </View>

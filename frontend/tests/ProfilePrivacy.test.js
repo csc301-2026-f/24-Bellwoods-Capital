@@ -229,6 +229,7 @@ describe("Friend profile privacy", () => {
         expect(queryByText(/Level/)).toBeNull();
         expect(queryByText("Stats")).toBeNull();
         expect(queryByText("Achievements")).toBeNull();
+        expect(queryByText("Public Quests")).toBeNull();
     });
 
     it("still lets you send a friend request to a private profile", () => {
