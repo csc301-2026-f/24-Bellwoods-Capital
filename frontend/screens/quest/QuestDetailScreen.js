@@ -75,6 +75,8 @@ const QuestDetailScreen = ({route, navigation}) => {
     const stepsFallback = !steps.length && paragraph(quest.description) !== why ? splitSteps(quest.description) : [];
     const allSteps = steps.length ? steps : stepsFallback;
     const isUserQuest = quest.is_user_quest === true || quest.is_user_quest === "True";
+    // Bought (unlocked) quests can't be shared or favourited, as in the quest list.
+    const purchased = quest.is_unlocked === true || quest.is_unlocked === "True";
 
     const toggleFavourite = async () => {
         const next = !favourite;
@@ -120,13 +122,13 @@ const QuestDetailScreen = ({route, navigation}) => {
                                     accessibilityLabel={`Play video for ${quest.name}`}
                                     accessibilityHint="Opens the quest video link"/>
                     ) : null}
-                    <IconButton icon="share-network" filled onPress={() => setShareOpen(true)}
+                    {purchased ? null : <IconButton icon="share-network" filled onPress={() => setShareOpen(true)}
                                 accessibilityLabel={`Share ${quest.name}`}
-                                accessibilityHint="Choose a chat to share this quest with"/>
-                    <IconButton icon="heart" filled onPress={toggleFavourite}
+                                accessibilityHint="Choose a chat to share this quest with"/>}
+                    {purchased ? null : <IconButton icon="heart" filled onPress={toggleFavourite}
                                 color={favourite ? colors.danger : colors.ink} weight={favourite ? "fill" : "regular"}
                                 accessibilityLabel={favourite ? `Remove ${quest.name} from favourites` : `Add ${quest.name} to favourites`}
-                                accessibilityState={{selected: favourite}}/>
+                                accessibilityState={{selected: favourite}}/>}
                 </View>
                 <View style={{paddingHorizontal: 24, paddingTop: 22, gap: 10}}>
                     <View style={{flexDirection: "row", gap: 6, flexWrap: "wrap"}}>

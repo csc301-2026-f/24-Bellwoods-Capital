@@ -306,3 +306,200 @@ class UserTestCase(TestCase):
         self.user_meta.refresh_from_db()
         self.assertTrue(self.user_meta.streak_reminders_enabled)
         self.assertEqual(self.user_meta.timezone, 'America/Toronto')
+
+class BioTest(TestCase):
+    """Tests for the set_user_bio endpoint"""
+
+    def setUp(self) -> None:
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username="biouser",
+            email="biouser@example.com",
+            password="pass12345")
+        self.user_meta = UserMeta.objects.create(
+            user=self.user,
+            firstname="Bio",
+            lastname="User",
+            age=20,
+            phone_number="1234567")
+        self.client.force_authenticate(user=self.user)
+
+    def set_bio(self, data):
+        return self.client.post(reverse("set-user-bio"), data=data, format="json")
+
+    def saved_bio(self):
+        self.user_meta.refresh_from_db()
+        return self.user_meta.bio
+
+    def test_set_bio_saves_it(self) -> None:
+        response = self.set_bio({"bio": "I love hiking"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["bio"], "I love hiking")
+        self.assertEqual(self.saved_bio(), "I love hiking")
+
+    def test_bio_at_max_length_is_allowed(self) -> None:
+        response = self.set_bio({"bio": "a" * 150})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(self.saved_bio()), 150)
+
+    def test_bio_over_max_length_is_rejected(self) -> None:
+        self.set_bio({"bio": "old bio"})
+        response = self.set_bio({"bio": "a" * 151})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("error", response.data)
+        self.assertEqual(self.saved_bio(), "old bio")
+
+    def test_trailing_spaces_do_not_count_toward_limit(self) -> None:
+        response = self.set_bio({"bio": "a" * 150 + "     "})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.saved_bio(), "a" * 150)
+
+    def test_trailing_whitespace_removed_leading_kept(self) -> None:
+        self.set_bio({"bio": "  hi  "})
+        self.assertEqual(self.saved_bio(), "  hi")
+
+    def test_empty_bio_clears_bio(self) -> None:
+        self.set_bio({"bio": "old bio"})
+        response = self.set_bio({"bio": ""})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.saved_bio(), "")
+
+    def test_whitespace_only_bio_clears_bio(self) -> None:
+        self.set_bio({"bio": "old bio"})
+        response = self.set_bio({"bio": "     "})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.saved_bio(), "")
+
+    def test_non_text_bio_is_rejected(self) -> None:
+        response = self.set_bio({"bio": 123})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("error", response.data)
+
+    def test_user_without_profile_gets_404(self) -> None:
+        self.user_meta.delete()
+        response = self.set_bio({"bio": "hello"})
+        self.assertEqual(response.status_code, 404)
+
+    def test_unauthenticated_request_is_rejected(self) -> None:
+        self.client.force_authenticate(user=None)
+        response = self.set_bio({"bio": "hello"})
+        self.assertEqual(response.status_code, 401)
+
+    def test_get_is_not_allowed(self) -> None:
+        response = self.client.get(reverse("set-user-bio"))
+        self.assertEqual(response.status_code, 405)
+
+    def test_other_users_can_see_bio(self) -> None:
+        self.set_bio({"bio": "I love hiking"})
+        viewer = User.objects.create_user(username="viewer", email="viewer@example.com", password="pass12345")
+        self.client.force_authenticate(user=viewer)
+        response = self.client.post(reverse("api-fetch-user-by-username"), {"username": "biouser"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["user"]["bio"], "I love hiking")
+class PronounsTest(TestCase):
+    """Tests for the set_user_pronouns endpoint"""
+
+    def setUp(self) -> None:
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username="pronounsuser",
+            email="pronounsuser@example.com",
+            password="pass12345")
+        self.user_meta = UserMeta.objects.create(
+            user=self.user,
+            firstname="Pronouns",
+            lastname="User",
+            age=20,
+            phone_number="7654321")
+        self.client.force_authenticate(user=self.user)
+
+    def set_pronouns(self, pronouns):
+        return self.client.post(reverse("set-user-pronouns"), data={"pronouns": pronouns}, format="json")
+
+    def saved_pronouns(self):
+        self.user_meta.refresh_from_db()
+        return self.user_meta.pronouns
+
+    def test_set_pronouns_saves_them_in_order(self) -> None:
+        response = self.set_pronouns(["they", "them"])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["pronouns"], ["they", "them"])
+        self.assertEqual(self.saved_pronouns(), ["they", "them"])
+
+    def test_four_pronouns_are_allowed(self) -> None:
+        response = self.set_pronouns(["he", "him", "they", "them"])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.saved_pronouns(), ["he", "him", "they", "them"])
+
+    def test_five_pronouns_are_rejected(self) -> None:
+        self.set_pronouns(["he", "him"])
+        response = self.set_pronouns(["a", "b", "c", "d", "e"])
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("error", response.data)
+        self.assertEqual(self.saved_pronouns(), ["he", "him"])
+
+    def test_pronoun_at_max_length_is_allowed(self) -> None:
+        response = self.set_pronouns(["a" * 10])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.saved_pronouns(), ["a" * 10])
+
+    def test_pronoun_over_max_length_is_rejected(self) -> None:
+        response = self.set_pronouns(["a" * 11])
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.saved_pronouns(), [])
+
+    def test_spaces_are_trimmed_and_empty_tags_dropped(self) -> None:
+        response = self.set_pronouns(["  he ", "", "   ", "him"])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.saved_pronouns(), ["he", "him"])
+
+    def test_duplicates_are_removed_ignoring_case(self) -> None:
+        response = self.set_pronouns(["he", "HE", "him", "He"])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.saved_pronouns(), ["he", "him"])
+
+    def test_duplicates_do_not_count_toward_limit(self) -> None:
+        response = self.set_pronouns(["he", "him", "he", "him", "they"])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.saved_pronouns(), ["he", "him", "they"])
+
+    def test_slash_inside_a_pronoun_is_rejected(self) -> None:
+        response = self.set_pronouns(["he/him"])
+        self.assertEqual(response.status_code, 400)
+
+    def test_empty_list_clears_pronouns(self) -> None:
+        self.set_pronouns(["she", "her"])
+        response = self.set_pronouns([])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.saved_pronouns(), [])
+
+    def test_plain_string_is_rejected(self) -> None:
+        response = self.set_pronouns("he/him")
+        self.assertEqual(response.status_code, 400)
+
+    def test_non_text_pronoun_is_rejected(self) -> None:
+        response = self.set_pronouns(["he", 5])
+        self.assertEqual(response.status_code, 400)
+
+    def test_no_profile_returns_404(self) -> None:
+        self.user_meta.delete()
+        response = self.set_pronouns(["he"])
+        self.assertEqual(response.status_code, 404)
+
+    def test_unauthenticated_request_is_rejected(self) -> None:
+        response = APIClient().post(reverse("set-user-pronouns"), data={"pronouns": ["he"]}, format="json")
+        self.assertEqual(response.status_code, 401)
+
+    def test_get_is_not_allowed(self) -> None:
+        response = self.client.get(reverse("set-user-pronouns"))
+        self.assertEqual(response.status_code, 405)
+
+    def test_other_users_can_see_pronouns(self) -> None:
+        self.set_pronouns(["they", "them"])
+        other = User.objects.create_user(username="viewer", email="viewer@example.com", password="pass12345")
+        viewer_client = APIClient()
+        viewer_client.force_authenticate(user=other)
+        response = viewer_client.post(reverse("api-fetch-user-by-username"),
+                                      data={"username": "pronounsuser"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["user"]["pronouns"], ["they", "them"])

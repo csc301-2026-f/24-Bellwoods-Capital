@@ -8,6 +8,11 @@ import {
 } from "../../ui";
 import {chatWithBuddy} from "./BuddyRequestsScreen";
 
+// Must match MAX_BIO_LENGTH, MAX_PRONOUNS and MAX_PRONOUN_LENGTH in backend/users/views.py.
+const MAX_BIO_LENGTH = 150;
+const MAX_PRONOUNS = 4;
+const MAX_PRONOUN_LENGTH = 10;
+
 // Profile (Figma: 12 More screens → Buddy profile, Edit profile).
 // With a `username` param that isn't you, shows that person's profile; otherwise edits your own.
 
@@ -97,7 +102,11 @@ const BuddyProfile = ({navigation, username}) => {
                 <Avatar uri={person.profile_picture} size={88} category={tintFor(username)}
                         initials={initialsFor(person.firstname, person.lastname, username)}/>
                 <Txt variant="title" align="center" style={{marginTop: 6}}>{name}</Txt>
-                <Txt variant="small" color={colors.ink2}>@{username}{isBuddy ? " · Your buddy" : ""}</Txt>
+                <Txt variant="small" color={colors.ink2}
+                     accessibilityLabel={[`@${username}`, person.pronouns?.length ? `Pronouns: ${person.pronouns.join(", ")}` : null,
+                         isBuddy ? "Your buddy" : null].filter(Boolean).join(", ")}>
+                    @{username}{person.pronouns?.length ? ` · ${person.pronouns.join("/")}` : ""}{isBuddy ? " · Your buddy" : ""}
+                </Txt>
             </View>
 
             {isBuddy ? (
@@ -188,6 +197,23 @@ const EditProfile = ({navigation}) => {
         first: info.firstname || "", last: info.lastname || "", username: context.username || "",
         bio: info.bio || "", email: "", phone,
     });
+    const [pronouns, setPronouns] = useState(Array.isArray(info.pronouns) ? info.pronouns : []);
+    const [pronounDraft, setPronounDraft] = useState("");
+    const [pronounError, setPronounError] = useState(null);
+
+    // Same rules as the server: up to 4, each 10 characters or fewer, no "/", no repeats.
+    const addPronoun = () => {
+        const tag = pronounDraft.trim();
+        if (!tag || pronouns.length >= MAX_PRONOUNS) return;
+        if (tag.includes("/")) {
+            setPronounError("Add each pronoun on its own, without “/”.");
+            return;
+        }
+        setPronounDraft("");
+        setPronounError(null);
+        if (pronouns.some((p) => p.toLowerCase() === tag.toLowerCase())) return;
+        setPronouns([...pronouns, tag]);
+    };
     const [originalEmail, setOriginalEmail] = useState("");
     const [errors, setErrors] = useState({});
     const [saving, setSaving] = useState(false);
@@ -247,7 +273,13 @@ const EditProfile = ({navigation}) => {
             }
             if (form.bio !== (info.bio || "")) {
                 const r = await context.setBio(form.bio);
-                if (r?.error) problems.push(r.error);
+                if (!r) problems.push("Couldn’t save your bio. Check your connection and try again.");
+                else if (r.error) problems.push(r.error);
+            }
+            if (pronouns.join("\n") !== (Array.isArray(info.pronouns) ? info.pronouns : []).join("\n")) {
+                const r = await context.setPronouns(pronouns);
+                if (!r) problems.push("Couldn’t save your pronouns. Check your connection and try again.");
+                else if (r.error) problems.push(r.error);
             }
             if (form.phone !== phone && form.phone) await context.setUserNumber(form.phone);
             if (form.email.trim() && form.email.trim() !== originalEmail) {
@@ -294,8 +326,42 @@ const EditProfile = ({navigation}) => {
             <Field label="Username" value={form.username} onChangeText={set("username")} error={errors.username}
                    autoCapitalize="none" autoCorrect={false}
                    trailing={<Txt color={colors.muted}>@</Txt>}/>
+            <View style={{gap: 8}}>
+                <Txt variant="small" color={colors.ink2}>Pronouns</Txt>
+                {pronouns.length ? (
+                    <View style={{flexDirection: "row", flexWrap: "wrap", gap: 8}}>
+                        {pronouns.map((p) => (
+                            <View key={p} style={{flexDirection: "row", alignItems: "center", gap: 6, height: 34,
+                                paddingLeft: 13, paddingRight: 6, borderRadius: 17, backgroundColor: colors.sunken}}>
+                                <Txt variant="small">{p}</Txt>
+                                <Pressable onPress={() => setPronouns(pronouns.filter((x) => x !== p))} hitSlop={8}
+                                           accessibilityRole="button" accessibilityLabel={`Remove ${p}`}
+                                           style={{width: 22, height: 22, borderRadius: 11, alignItems: "center",
+                                               justifyContent: "center"}}>
+                                    <Icon name="x" size={12} color={colors.ink2}/>
+                                </Pressable>
+                            </View>
+                        ))}
+                    </View>
+                ) : null}
+                <Field value={pronounDraft} onChangeText={(v) => {
+                    setPronounDraft(v);
+                    setPronounError(null);
+                }} onSubmitEditing={addPronoun} blurOnSubmit={false} returnKeyType="done" autoCapitalize="none"
+                       autoCorrect={false} maxLength={MAX_PRONOUN_LENGTH} editable={pronouns.length < MAX_PRONOUNS}
+                       accessibilityLabel="New pronoun" error={pronounError}
+                       placeholder={pronouns.length >= MAX_PRONOUNS ? "That’s the most you can add (4)" : "Add one, e.g. they"}
+                       helper={pronouns.length ? null : "Optional. Shown next to your username."}
+                       trailing={pronounDraft.trim() && pronouns.length < MAX_PRONOUNS ? (
+                           <Pressable onPress={addPronoun} hitSlop={8} accessibilityRole="button"
+                                      accessibilityLabel="Add pronoun">
+                               <Txt variant="smallStrong" color={colors.accent}>Add</Txt>
+                           </Pressable>
+                       ) : null}/>
+            </View>
             <Field label="Bio" value={form.bio} onChangeText={set("bio")} multiline placeholder="Tell your buddies about yourself"
-                   maxLength={300}/>
+                   maxLength={MAX_BIO_LENGTH} helper={`${form.bio.length} / ${MAX_BIO_LENGTH}`}
+                   helperColor={colors.muted}/>
             <Field label="Email" value={form.email} onChangeText={set("email")} keyboardType="email-address"
                    autoCapitalize="none" helper="We’ll send a link to confirm a new email."/>
             <Field label="Phone number" value={form.phone} onChangeText={(v) => set("phone")(v.replace(/[^\d]/g, ""))}

@@ -790,6 +790,7 @@ export class NetworkContextProvider extends React.Component {
                     phoneNumber: respJson.phone_number,
                     profile_picture: respJson.profile_picture,
                     bio: respJson.bio || "", // the || "" is because the bio is optional
+                    pronouns: respJson.pronouns || [], // empty list for empty pronouns since optional
                 },
             });
             return respJson;
@@ -913,12 +914,15 @@ export class NetworkContextProvider extends React.Component {
                 return null;
             }
 
-            return await fetchResponse.json();
+            const result = await fetchResponse.json();
+            await this.getFeaturedQuests(true);
+            await this.getCoins();
+            return result;
         } catch (e) {
             console.log("unlockQuest fails");
             console.log(e);
             this.displayNoConnectionAlert(e);
-            return [];
+            return null;
         }
     };
 
@@ -1594,7 +1598,9 @@ export class NetworkContextProvider extends React.Component {
             const result = await response.json();
             if (result.hidden === true && result.quest_id === quest_id) {
                 this.setState((prevState) => ({
-                    allQuests: prevState.allQuests.filter((quest) => quest.id !== quest_id),
+                    allQuests: prevState.allQuests.filter(
+                        (quest) => quest.is_unlocked || quest.id !== quest_id
+                    ),
                 }));
             }
             return result;
@@ -1626,6 +1632,17 @@ export class NetworkContextProvider extends React.Component {
         }
     }
 
+    insertHiddenQuestInPlace = (quest, index) => {
+        this.setState((prevState) => {
+            if (prevState.allQuests.some((q) => !q.is_unlocked && q.id === quest.id)) {
+                return null;
+            }
+            const updatedQuests = [...prevState.allQuests];
+            const insertAt = index === -1 ? updatedQuests.length : index;
+            updatedQuests.splice(insertAt, 0, quest);
+            return {allQuests: updatedQuests};
+        });
+    };
 
     getAIGeneratedQuests = async () => {
         const data = {
@@ -2147,8 +2164,43 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
+    setPronouns = async (pronouns) => {
+        const data = {
+            method: "POST",
+            headers: {
+                Accept: "application/json",
+                "Content-Type": "application/json",
+                Authorization: "Token " + this.state.token,
+            },
+            body: JSON.stringify({
+                pronouns: pronouns,
+            }),
+        };
+
+        try {
+            let fetchResponse = await fetch(
+                url + "/api/auth/set-user-pronouns/",
+                data
+            );
+            let respJson = await fetchResponse.json();
+            if (!fetchResponse.ok) {
+                console.log(respJson.error || "setting pronouns did not work");
+                return respJson;
+            }
+            this.setState({
+                userInfo: {
+                    ...this.state.userInfo,
+                    pronouns: respJson.pronouns,
+                },
+            });
+            return respJson;
+        } catch (e) {
+            console.log("setPronouns failed", e);
+            return null;
+        }
+    };
+
     setBio = async (bio) => {
-        // haven't tested this because my backend is not working, just followed existing code
         const data = {
             method: "POST",
             headers: {
@@ -2163,7 +2215,7 @@ export class NetworkContextProvider extends React.Component {
 
         try {
             let fetchResponse = await fetch(
-                url + "/api/auth/set-user-bio/", // again, haven't tested this because my backend is not working, but the endpoint is set up
+                url + "/api/auth/set-user-bio/",
                 data
             );
             let respJson = await fetchResponse.json();
@@ -2174,7 +2226,7 @@ export class NetworkContextProvider extends React.Component {
             this.setState({
                 userInfo: {
                     ...this.state.userInfo,
-                    bio: bio,
+                    bio: respJson.bio,
                 },
             });
             return respJson;
@@ -4179,6 +4231,7 @@ export class NetworkContextProvider extends React.Component {
                     // Methods to update user data
                     setUsername: this.setUsername,
                     setDisplayName: this.setDisplayName,
+                    setPronouns: this.setPronouns,
                     setBio: this.setBio,
                     uploadProfilePicture: this.uploadProfilePicture,
                     requestEmailChange: this.requestEmailChange,
@@ -4210,6 +4263,7 @@ export class NetworkContextProvider extends React.Component {
                     getHiddenQuests: this.getHiddenQuests,
                     hideQuest: this.hideQuest,
                     unhideQuest: this.unhideQuest,
+                    insertHiddenQuestInPlace: this.insertHiddenQuestInPlace,
                     getUserQuests: this.getUserQuests,
                     getAIGeneratedQuests: this.getAIGeneratedQuests,
                     generateNewAIQuests: this.generateNewAIQuests, 

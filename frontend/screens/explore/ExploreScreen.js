@@ -26,6 +26,11 @@ const toggleIn = (set, id) => {
     return next;
 };
 
+// Purchased quests (is_unlocked) live in the quest list too, but they're a different kind of quest whose ids can
+// match a normal quest's id. So list keys include the kind, and they never count as part of a journey.
+export const questKey = (q) => `${q.is_unlocked ? "locked" : "quest"}-${q.id}`;
+const isPurchased = (q) => q?.is_unlocked === true || q?.is_unlocked === "True";
+
 /** Same rules as the merged filter: OR within a section, AND across sections. */
 export const filterQuests = (quests, journeys, {search, selectedJourneys, times, difficulties, recent, lastCompleted}) => {
     let list = Array.isArray(quests) ? quests : [];
@@ -37,8 +42,9 @@ export const filterQuests = (quests, journeys, {search, selectedJourneys, times,
             inAnyJourney.add(q.id);
             if (selectedJourneys.has(j.id)) ids.add(q.id);
         }));
-        if (selectedJourneys.has(OTHER)) list.forEach((q) => !inAnyJourney.has(q.id) && ids.add(q.id));
-        list = list.filter((q) => ids.has(q.id));
+        const others = selectedJourneys.has(OTHER);
+        list = list.filter((q) => (isPurchased(q) ? others
+            : ids.has(q.id) || (others && !inAnyJourney.has(q.id))));
     }
     return list.filter((q) => matchesTime(q, times) && matchesDifficulty(q, difficulties)
         && matchesRecent(q, recent, lastCompleted));
@@ -166,13 +172,26 @@ const ExploreScreen = ({navigation, route}) => {
         setConfirmHide(null);
         const result = await context.hideQuest(quest.id);
         if (!result) return;
-        setQuests((list) => (list || []).filter((q) => q.id !== quest.id));
+        // Remember where it was, so Undo can put it back in exactly the same spot.
+        let index = -1;
+        setQuests((list) => {
+            index = (list || []).findIndex((q) => !isPurchased(q) && q.id === quest.id);
+            return (list || []).filter((q) => isPurchased(q) || q.id !== quest.id);
+        });
         setHiddenCount((n) => n + 1);
+        let undoing = false;
         showToast("Quest hidden", {label: "Undo", onPress: async () => {
+            if (undoing) return;
+            undoing = true;
             setToast(null);
             const restored = await context.unhideQuest(quest.id);
             if (restored) {
-                setQuests(await context.getFeaturedQuests(true) || []);
+                setQuests((list) => {
+                    const next = [...(list || [])];
+                    if (next.some((q) => !isPurchased(q) && q.id === quest.id)) return next;
+                    next.splice(index < 0 ? next.length : Math.min(index, next.length), 0, quest);
+                    return next;
+                });
                 setHiddenCount((n) => Math.max(n - 1, 0));
             }
         }});
@@ -207,7 +226,7 @@ const ExploreScreen = ({navigation, route}) => {
     const questsTab = quests === null ? <Loading/> : (
         <FlatList
             data={results}
-            keyExtractor={(q) => String(q.id)}
+            keyExtractor={questKey}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{paddingHorizontal: 24, paddingBottom: 24}}
             ItemSeparatorComponent={Divider}
@@ -272,7 +291,7 @@ const ExploreScreen = ({navigation, route}) => {
             renderItem={({item}) => (
                 <QuestRow
                     title={item.name}
-                    meta={questMeta(item, journeyMap)}
+                    meta={isPurchased(item) ? `Unlocked · ${questMeta(item, journeyMap)}` : questMeta(item, journeyMap)}
                     category={categoryForQuest(item, journeyMap)}
                     onPress={() => openQuest(item)}
                     onLongPress={() => setOptions(item)}
@@ -457,6 +476,7 @@ const ExploreScreen = ({navigation, route}) => {
                         </View>
                         <Divider/>
                         {[
+                            // Purchased quests can only be started: no sharing, favourites or hiding (as before).
                             {icon: "play", title: "Start quest", run: () => {
                                 const q = options;
                                 setOptions(null);
@@ -476,7 +496,7 @@ const ExploreScreen = ({navigation, route}) => {
                                     // Let the options sheet finish closing before the next sheet opens.
                                     setTimeout(() => setConfirmHide(q), 350);
                                 }},
-                        ].map((a) => (
+                        ].filter((a, i) => i === 0 || !isPurchased(options)).map((a) => (
                             <Pressable key={a.title} onPress={a.run}
                                        style={({pressed}) => ({flexDirection: "row", alignItems: "center", gap: 14,
                                            paddingVertical: 10, opacity: pressed ? 0.6 : 1})}>

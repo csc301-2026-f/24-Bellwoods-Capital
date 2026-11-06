@@ -11,13 +11,18 @@ import {categoryForQuest, journeyByQuestId, questMeta} from "../../utils/questHe
 const UnlockScreen = ({navigation}) => {
     const context = useContext(NetworkContext);
     const [quests, setQuests] = useState(null);
+    const [owned, setOwned] = useState([]);
     const [confirm, setConfirm] = useState(null);
     const [busy, setBusy] = useState(false);
     const [toast, setToast] = useState(null);
 
     const load = useCallback(async () => {
-        const [locked] = await Promise.all([context.getLockedQuests(), context.getCoins()]);
+        // The shop only lists quests you haven't bought. Bought ones join the main quest list in Explore,
+        // and show under "Unlocked" here (from that list).
+        const [locked, all] = await Promise.all([context.getLockedQuests(), context.getFeaturedQuests(true),
+            context.getCoins()]);
         setQuests(Array.isArray(locked) ? locked : []);
+        setOwned((Array.isArray(all) ? all : []).filter((q) => q.is_unlocked === true || q.is_unlocked === "True"));
     }, []);
 
     useFocusEffect(useCallback(() => {
@@ -27,21 +32,23 @@ const UnlockScreen = ({navigation}) => {
     const journeyMap = journeyByQuestId(context.journeys);
     const coins = context.coins ?? 0;
     const available = (quests || []).filter((q) => !q.is_unlocked);
-    const unlocked = (quests || []).filter((q) => q.is_unlocked);
+    const unlocked = owned;
 
     const unlock = async () => {
+        if (busy) return;
         setBusy(true);
         const q = confirm;
         const result = await context.unlockQuest(q.id);
         setBusy(false);
         setConfirm(null);
         if (result) {
-            setToast(`${q.name} unlocked`);
+            setQuests((list) => (list || []).filter((x) => x.id !== q.id));
+            setToast(`${q.name} unlocked. It’s in your quest list now.`);
             load();
         }
     };
 
-    const start = (q) => navigation.navigate("Quest Details", {quest: {...q, is_user_quest: true}, journey: null});
+    const start = (q) => navigation.navigate("Quest Details", {quest: q, journey: null});
 
     return (
         <Screen scroll header={<NavBar title="Unlock quests" onBack={() => navigation.goBack()}/>}
@@ -55,7 +62,7 @@ const UnlockScreen = ({navigation}) => {
                 </View>
                 <Txt variant="small" color={colors.ink2}>You earn coins for every quest you finish.</Txt>
             </Card>
-            {quests === null ? <Loading/> : quests.length === 0 ? (
+            {quests === null ? <Loading/> : quests.length === 0 && unlocked.length === 0 ? (
                 <EmptyState icon="lock-simple" title="Nothing to unlock yet" body="New quests show up here over time."/>
             ) : (
                 <>
