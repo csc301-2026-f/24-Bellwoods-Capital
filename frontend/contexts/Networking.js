@@ -296,11 +296,11 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
-    // Send username/password to the server, get a token
+    // Send a username or email and password to the server, then load the signed-in account.
     signIn = async (login, password, {quiet = false} = {}) => {
         // Returns "ok", "inactive", "wrong" or "network". With quiet, errors are not shown as alerts.
         const version = ++this.authVersion;
-        console.log("Username:" + login);
+        const identifier = login.trim();
         // Check that the user has activated their account before trying to sign in
         const data = {
             method: "GET",
@@ -312,14 +312,14 @@ export class NetworkContextProvider extends React.Component {
         };
         try {
             let fetchResponse = await fetch(
-                url + "/api/auth/is_active/?username=" + login,
+                url + "/api/auth/is_active/?identifier=" + encodeURIComponent(identifier),
                 data
             );
             let respJson = await fetchResponse.json();
             if (respJson.active === false) {
                 if (!quiet) this.notActivatedAlert();
                 return "inactive";
-            } else if (respJson.active === "Unsuccessful") {
+            } else if (respJson.active === "Unsuccessful" || respJson.active !== true) {
                 if (!quiet) this.WrongPasswordAlert();
                 return "wrong";
             }
@@ -337,7 +337,7 @@ export class NetworkContextProvider extends React.Component {
                 Authorization: null,
             },
             body: JSON.stringify({
-                username: login,
+                identifier,
                 password: password,
             }),
         };
@@ -346,23 +346,24 @@ export class NetworkContextProvider extends React.Component {
             let respJson = await fetchResponse.json();
 
             if (version !== this.authVersion) return "ok";
-            if (respJson.token) {
+            if (fetchResponse.ok && respJson.token && respJson.username) {
                 console.log("Authenticated!");
                 const token = respJson.token;
+                const username = respJson.username;
                 this.setState({
                     token: token,
                     isAuthenticated: true,
-                    username: login,
+                    username,
                 }, () => {
                     // Push setup runs independently once React commits the login.
                     if (version === this.authVersion) {
-                        void this.registerPushToken(token, login);
+                        void this.registerPushToken(token, username);
                         void syncStreakReminderTimezone(token);
                     }
                 });
                 await this.setToken(token);
-                await AsyncStorage.setItem("username", login);
-                if (version !== this.authVersion) return;
+                await AsyncStorage.setItem("username", username);
+                if (version !== this.authVersion) return "ok";
                 await this.checkIfAdmin();
                 await this.getUserMeta(token);
                 return "ok";
@@ -379,6 +380,113 @@ export class NetworkContextProvider extends React.Component {
             if (!quiet) this.displayNoConnectionAlert(e);
             return "network";
         }
+    };
+
+    // Sign in with a Google ID token (see components/GoogleSignInButton.js).
+    // Kept separate from signIn() so password login is untouched. Returns true on
+    // success; on any failure it shows an alert and returns false, never throws.
+    googleSignIn = async (idToken) => {
+        const version = ++this.authVersion;
+        let respJson;
+        try {
+            const fetchResponse = await fetch(url + "/api/auth/social-login/", {
+                method: "POST",
+                headers: {
+                    Accept: "application/json",
+                    "Content-Type": "application/json",
+                    Authorization: null,
+                },
+                body: JSON.stringify({provider: "google", id_token: idToken}),
+            });
+            respJson = await fetchResponse.json();
+            if (!fetchResponse.ok || !respJson.token || !respJson.username) {
+                Alert.alert(
+                    "Google sign-in",
+                    respJson?.response || "Google sign-in failed. Please use your username and password.",
+                    [{text: "Close", style: "cancel"}]
+                );
+                return false;
+            }
+        } catch (e) {
+            console.log("googleSignIn failed");
+            console.log(e);
+            this.displayNoConnectionAlert(e);
+            return false;
+        }
+
+        if (version !== this.authVersion) return false;
+        const {token, username} = respJson;
+        this.setState({
+            token: token,
+            isAuthenticated: true,
+            username: username,
+        }, () => {
+            if (version === this.authVersion) {
+                void this.registerPushToken(token, username);
+                void syncStreakReminderTimezone(token);
+            }
+        });
+        await this.setToken(token);
+        await AsyncStorage.setItem("username", username);
+        if (version !== this.authVersion) return true;
+        await this.checkIfAdmin();
+        await this.getUserMeta(token);
+        return true;
+    };
+
+    // Sign in with an Apple identity token (see components/AppleSignInButton.js).
+    // Same session result as googleSignIn. Apple's name is only sent the first time.
+    appleSignIn = async (identityToken, firstName, lastName) => {
+        const version = ++this.authVersion;
+        let respJson;
+        try {
+            const fetchResponse = await fetch(url + "/api/auth/apple/", {
+                method: "POST",
+                headers: {
+                    Accept: "application/json",
+                    "Content-Type": "application/json",
+                    Authorization: null,
+                },
+                body: JSON.stringify({
+                    identity_token: identityToken,
+                    first_name: firstName || "",
+                    last_name: lastName || "",
+                }),
+            });
+            respJson = await fetchResponse.json();
+            if (!fetchResponse.ok || !respJson.token || !respJson.username) {
+                Alert.alert(
+                    "Apple sign-in",
+                    respJson?.response || "Apple sign-in failed. Please use your username and password.",
+                    [{text: "Close", style: "cancel"}]
+                );
+                return false;
+            }
+        } catch (e) {
+            console.log("appleSignIn failed");
+            console.log(e);
+            this.displayNoConnectionAlert(e);
+            return false;
+        }
+
+        if (version !== this.authVersion) return false;
+        const {token, username} = respJson;
+        this.setState({
+            token: token,
+            isAuthenticated: true,
+            username: username,
+        }, () => {
+            if (version === this.authVersion) {
+                void this.registerPushToken(token, username);
+                void syncStreakReminderTimezone(token);
+            }
+        });
+        await this.setToken(token);
+        await AsyncStorage.setItem("username", username);
+        if (version !== this.authVersion) return true;
+        await this.checkIfAdmin();
+        await this.getUserMeta(token);
+        return true;
     };
 
     // SignOut
@@ -4031,6 +4139,8 @@ export class NetworkContextProvider extends React.Component {
                     username: this.state.username,
                     signUp: this.signUp,
                     signIn: this.signIn,
+                    googleSignIn: this.googleSignIn,
+                    appleSignIn: this.appleSignIn,
                     signOut: this.signOut,
                     getUserMeta: this.getUserMeta,
                     getUserEmail: this.getUserEmail,

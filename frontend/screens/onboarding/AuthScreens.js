@@ -1,10 +1,49 @@
-import React, {useContext, useRef, useState} from "react";
-import {Linking, Pressable, View} from "react-native";
+import React, {useContext, useEffect, useRef, useState} from "react";
+import {Linking, Platform, Pressable, View} from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {NetworkContext} from "../../contexts/Networking";
+import GoogleSignInButton from "../../components/GoogleSignInButton";
+import AppleSignInButton from "../../components/AppleSignInButton";
 import {
     Button, Checkbox, Field, IconButton, IconWell, Illustration, NavBar, Screen, Steps, Txt, colors,
 } from "../../ui";
+
+// "Remember me" keeps the last username or email that signed in (never the password).
+export const REMEMBERED_SIGN_IN_KEY = "rememberedSignIn";
+const LEGACY_KEYS = {username: "user", password: "pw", option: "option"};
+
+/** The remembered sign-in, moving over a username saved by older versions and deleting their saved password. */
+export const loadRememberedSignIn = async () => {
+    try {
+        await AsyncStorage.removeItem(LEGACY_KEYS.password);
+        let remembered = await AsyncStorage.getItem(REMEMBERED_SIGN_IN_KEY);
+        if (remembered === null) {
+            remembered = await AsyncStorage.getItem(LEGACY_KEYS.username);
+            if (remembered !== null) await AsyncStorage.setItem(REMEMBERED_SIGN_IN_KEY, remembered);
+        }
+        await AsyncStorage.multiRemove([LEGACY_KEYS.username, LEGACY_KEYS.option]);
+        return remembered || "";
+    } catch (e) {
+        return "";
+    }
+};
+
+/** "or", then Continue with Google and (on iPhone) Continue with Apple. Each hides itself when unavailable. */
+const SocialSignIn = () => (
+    <View style={{gap: 12, marginTop: 4}}>
+        <GoogleSignInButton showDivider/>
+        {Platform.OS === "ios" ? <AppleSignInButton/> : null}
+    </View>
+);
+
+const LogInLink = ({navigation}) => (
+    <Pressable onPress={() => navigation.navigate("LogIn")} hitSlop={10} accessibilityRole="button"
+               style={{flexDirection: "row", gap: 4, alignSelf: "center"}}>
+        <Txt variant="small" color={colors.ink2}>Have an account?</Txt>
+        <Txt variant="smallStrong">Log in</Txt>
+    </Pressable>
+);
 
 /** Back arrow, step bar and an optional Skip, used across sign-up and setup. */
 export const StepBar = ({onBack, step, of, onSkip}) => (
@@ -131,6 +170,7 @@ export const CreateAccount = ({navigation}) => {
                     <Txt variant="caption" color={colors.muted} align="center">
                         By continuing, you agree to the Terms and Privacy Policy.
                     </Txt>
+                    <LogInLink navigation={navigation}/>
                 </>
             )}
             contentStyle={{gap: 16}}
@@ -159,6 +199,7 @@ export const CreateAccount = ({navigation}) => {
                     </View>
                 ) : null}
             </View>
+            <SocialSignIn/>
         </Screen>
     );
 };
@@ -197,7 +238,12 @@ export const Username = ({navigation, route}) => {
             keyboard
             scroll
             header={<StepBar onBack={() => navigation.goBack()} step={2} of={2}/>}
-            footer={<Button title="Create account" onPress={create} loading={busy} testID="create-account"/>}
+            footer={(
+                <>
+                    <Button title="Create account" onPress={create} loading={busy} testID="create-account"/>
+                    <LogInLink navigation={navigation}/>
+                </>
+            )}
             contentStyle={{gap: 10}}
         >
             <Txt variant="title">Pick a username</Txt>
@@ -264,15 +310,32 @@ export const LogIn = ({navigation, route}) => {
     const [busy, setBusy] = useState(false);
     const passwordRef = useRef(null);
 
+    useEffect(() => {
+        // Fill in the last remembered username or email, unless sign-up just passed one in.
+        if (route.params?.username) return;
+        loadRememberedSignIn().then((v) => v && setUsername((current) => current || v));
+    }, []);
+
     const submit = async () => {
-        if (!username || !password) {
-            setError({field: !username ? "username" : "password", text: "Fill in both fields."});
+        if (busy) return;
+        const identifier = username.trim();
+        if (!identifier || !password) {
+            setError({field: !identifier ? "username" : "password", text: "Fill in both fields."});
             return;
         }
         setBusy(true);
-        const result = await context.signIn(username.trim(), password, {quiet: true});
+        const result = await context.signIn(identifier, password, {quiet: true});
         setBusy(false);
-        if (result === "wrong") setError({field: "password", text: "That username and password don’t match. Try again or reset it."});
+        if (result === "ok") {
+            // Only remember a sign-in the server accepted.
+            try {
+                if (remember) await AsyncStorage.setItem(REMEMBERED_SIGN_IN_KEY, identifier);
+                else await AsyncStorage.removeItem(REMEMBERED_SIGN_IN_KEY);
+            } catch (e) {
+                // Remembering is a convenience; ignore storage errors.
+            }
+        }
+        if (result === "wrong") setError({field: "password", text: "That username or email and password don’t match. Try again or reset it."});
         else if (result === "inactive") setError({field: "username", text: "Confirm your email first. Check your inbox for the link."});
         else if (result === "network") setError({field: "password", text: "Couldn’t reach Thrive. Check your connection."});
     };
@@ -298,7 +361,7 @@ export const LogIn = ({navigation, route}) => {
                 <Txt variant="title">Welcome back</Txt>
                 <Txt color={colors.ink2}>Log in to keep your streak going.</Txt>
             </View>
-            <Field label="Username" value={username} autoCapitalize="none" autoCorrect={false}
+            <Field label="Username or email" value={username} autoCapitalize="none" autoCorrect={false}
                    textContentType="username" returnKeyType="next" testID="username"
                    onSubmitEditing={() => passwordRef.current?.focus()}
                    error={error?.field === "username" ? error.text : null}
@@ -323,6 +386,7 @@ export const LogIn = ({navigation, route}) => {
                     <Txt variant="smallStrong">Forgot password?</Txt>
                 </Pressable>
             </View>
+            <SocialSignIn/>
         </Screen>
     );
 };

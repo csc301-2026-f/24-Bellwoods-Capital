@@ -6,7 +6,7 @@ import {
     Leaf, ListChecks, LockSimple, MagnifyingGlass, Minus, PaperPlaneTilt, Path, Pause, PencilSimple, Play,
     Plus, Robot, ShareNetwork, SignOut, SlidersHorizontal, Smiley, SmileyMeh, SmileySad, SmileyWink, Sparkle,
     Star, Sun, Timer, Trash, Trophy, UserCircle, UserPlus, Users, X, UserMinus, ChartBar, Shield,
-    ChatsCircle, Images,
+    ChatsCircle, Images, GoogleLogo,
 } from "phosphor-react-native";
 import {colors} from "../theme/tokens";
 
@@ -25,7 +25,7 @@ const ICONS = {
     "sliders-horizontal": SlidersHorizontal, smiley: Smiley, "smiley-meh": SmileyMeh, "smiley-sad": SmileySad,
     "smiley-wink": SmileyWink, sparkle: Sparkle, star: Star, sun: Sun, timer: Timer, trash: Trash,
     trophy: Trophy, "user-circle": UserCircle, "user-plus": UserPlus, users: Users, x: X,
-    "user-minus": UserMinus, "chart-bar": ChartBar, shield: Shield, "chats-circle": ChatsCircle, images: Images,
+    "user-minus": UserMinus, "chart-bar": ChartBar, shield: Shield, "chats-circle": ChatsCircle, images: Images, "google-logo": GoogleLogo,
 };
 
 const Icon = ({name, size = 24, color = colors.ink, weight = "regular", style}) => {

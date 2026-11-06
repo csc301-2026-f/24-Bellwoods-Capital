@@ -14,7 +14,15 @@
           "defaultChannel": "default"
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.346983328244-04pvl33g2rqm6ue3u80h21p0mc2o78op"
+        }
+      ],
+      "./plugins/withFmtCxx17",
+      "expo-apple-authentication"
     ],
     "splash": {
       "image": "./assets/splash-thrive.png",
@@ -38,6 +46,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.bellwoods.HappinessApp",
+      "usesAppleSignIn": true,
       "infoPlist": {
         "UIUserInterfaceStyle": "Light",
         "ITSAppUsesNonExemptEncryption": false
@@ -56,7 +65,9 @@
     "extra": {
       "eas": {
         "projectId": "d961525d-9aac-469d-81df-dfec0ab9a153"
-      }
+      },
+      "googleWebClientId": "346983328244-7cu975k0dg7oc0ib8vs26t4oprpv3tkj.apps.googleusercontent.com",
+      "googleIosClientId": "346983328244-04pvl33g2rqm6ue3u80h21p0mc2o78op.apps.googleusercontent.com"
     }
   }
 }
