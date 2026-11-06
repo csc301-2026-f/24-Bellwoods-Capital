@@ -1231,30 +1231,20 @@ export class NetworkContextProvider extends React.Component {
                 numeric_field: numericField,
             }),
         };
-        const data2 = {
-            method: "GET",
-            headers: {
-                Authorization: "Token " + this.state.token,
-            },
-        };
         try {
             let fetchResponse = await fetch(
                 url + "/api/progress/completeQuest/" + questId + "/",
                 data
             );
             const respJson = await fetchResponse.json();
+            if (!fetchResponse.ok || respJson?.Success !== "Success") return null;
             if (journeyId === "FeaturedQuests") {
-                return [];
+                return respJson;
             }
-            let fetchResp = await fetch(
-                url + "/api/progress/checkCompleteJourney/" + journeyId + "/",
-                data2
-            );
-            await fetchResp.json();
-            // if(respJ.response == "true"){
-            //   return true
-            // }
-            return respJson;
+            // This check also retires the completed journey's progress. Preserve
+            // its result here; checking again on the XP screen loses the event.
+            const completion = await this.checkCompleteJourney(journeyId);
+            return {...respJson, journeyCompleted: completion?.response === "true"};
         } catch (e) {
             console.log("completeJourney fails");
             console.log(e);
@@ -1469,6 +1459,7 @@ export class NetworkContextProvider extends React.Component {
                 url + "/api/progress/checkCompleteJourney/" + jid + "/",
                 data
             );
+            if (!fetchResponse.ok) return null;
             return await fetchResponse.json();
         } catch (e) {
             console.log("checkCompleteJourney fails");
@@ -2617,14 +2608,13 @@ export class NetworkContextProvider extends React.Component {
             if (!fetchResponse.ok) {
                 console.log("newQuest failed with status:", fetchResponse.status);
                 console.log(respJson);
-                this.displayInvalidInfoAlert();
+                // The quest screen owns failure alerts to avoid duplicate dialogs.
                 return [];
             }
             return respJson;
         } catch (e) {
             console.log("newQuest fails");
             console.log(e);
-            this.displayInvalidInfoAlert();
             return [];
         }
     };
@@ -2711,13 +2701,15 @@ export class NetworkContextProvider extends React.Component {
             }),
         };
         try {
-            await fetch(
+            const response = await fetch(
                 url + "/api/auth/accept_buddy_request/",
                 data
             );
+            return response.ok;
         } catch (e) {
             console.log("acceptBuddyRequest fails");
             console.log(e);
+            return false;
         }
     };
 

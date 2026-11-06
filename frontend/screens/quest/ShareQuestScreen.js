@@ -18,7 +18,9 @@ const ShareQuestScreen = ({navigation, route}) => {
     const [what, setWhat] = useState(0); // 0 = that you finished it, 1 = your reflection
     const [wasFavourite, setWasFavourite] = useState(false);
     const [favourite, setFavourite] = useState(false);
-    const [journeyDone, setJourneyDone] = useState(false);
+    // Whether this quest finished its journey. completeQuest already checked (and that check clears the
+    // journey on the server), so it comes in from Quest complete rather than being asked again.
+    const [journeyDone, setJourneyDone] = useState(route.params?.journeyCompleted === true);
     const [busy, setBusy] = useState(false);
     const hasAnswer = !!(answer && String(answer).trim());
 
@@ -26,10 +28,7 @@ const ShareQuestScreen = ({navigation, route}) => {
         navigation.setOptions({gestureEnabled: false});
         context.getUserMeta();
         (async () => {
-            const [all, playlist, done] = await Promise.all([
-                context.getChats(), context.getPlaylistQuests(),
-                journey ? context.checkCompleteJourney(journey.id) : null,
-            ]);
+            const [all, playlist] = await Promise.all([context.getChats(), context.getPlaylistQuests()]);
             const list = (await Promise.all((Array.isArray(all) ? all : [])
                 .filter((c) => c.members?.length > 1 && c.name !== context.username)
                 .map(async (c) => {
@@ -50,7 +49,6 @@ const ShareQuestScreen = ({navigation, route}) => {
             const inPlaylist = !!playlist?.some?.((q) => q.id === quest.id);
             setWasFavourite(inPlaylist);
             setFavourite(inPlaylist);
-            if (done?.response === "true") setJourneyDone(true);
         })();
     }, []);
 

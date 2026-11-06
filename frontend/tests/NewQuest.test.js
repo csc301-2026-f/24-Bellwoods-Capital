@@ -31,14 +31,15 @@ it("rejects a non-numeric time", async () => {
     expect(await findByText("Use a number of minutes.")).toBeTruthy();
 });
 
-it("creates a quest with the filled-in fields and goes back", async () => {
+it("creates a quest with the filled-in fields, shows Quest created, then goes back", async () => {
     const newQuest = jest.fn().mockResolvedValue({id: 9});
     const {getByText, getByPlaceholderText, navigation} = renderScreen(QuestFormScreen, {
         network: {newQuest, getUserEmail: jest.fn().mockResolvedValue("me@example.com")},
     });
     fill(getByPlaceholderText);
     fireEvent.press(getByText("Create quest"));
-    await waitFor(() => expect(navigation.goBack).toHaveBeenCalled());
+    // The "Quest created" card plays for about two seconds before the screen closes.
+    await waitFor(() => expect(navigation.goBack).toHaveBeenCalled(), {timeout: 4000});
     const args = newQuest.mock.calls[0];
     expect(args[0]).toBe("Morning stretch");
     expect(args[5]).toBe("5");

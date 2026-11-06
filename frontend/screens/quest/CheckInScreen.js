@@ -1,5 +1,5 @@
 import React, {useContext, useState} from "react";
-import {Pressable, View} from "react-native";
+import {Alert, Pressable, View} from "react-native";
 import {NetworkContext} from "../../contexts/Networking";
 import * as Achievements from "../Achievements";
 import {Button, Chip, Field, Icon, Screen, Txt, colors} from "../../ui";
@@ -34,9 +34,13 @@ const CheckInScreen = ({route, navigation}) => {
             const [oldMeta, oldAchievements, oldCoins] = await Promise.all([
                 context.getUserMeta(), context.getAllAchievements(), context.getCoins(),
             ]);
+            let journeyCompleted = false;
             if (journey != null) {
-                await context.completeQuest(journey.id, quest.id, answer, feelingRating, questRating, surveyAnswer,
-                    numericField);
+                const completion = await context.completeQuest(journey.id, quest.id, answer, feelingRating, questRating,
+                    surveyAnswer, numericField);
+                if (completion?.Success !== "Success") throw new Error("Quest completion was not confirmed");
+                // True when this quest finished the journey: Quest complete then plays the journey celebration.
+                journeyCompleted = completion.journeyCompleted === true;
             } else if (quest.email !== undefined || (quest.is_user_quest !== undefined && quest.is_user_quest)) {
                 await context.completeSubmittedQuest(quest.id, answer, feelingRating, questRating, surveyAnswer,
                     numericField);
@@ -50,13 +54,15 @@ const CheckInScreen = ({route, navigation}) => {
             navigation.navigate("XP", {
                 quest, journey, answer,
                 oldXp: oldMeta?.xp_carryover, oldLevel: oldMeta?.level, oldXpRequirement: oldMeta?.level_xp_requirement,
-                oldCoins,
+                oldCoins, journeyCompleted,
             });
             context.getStreak();
             const newAchievements = await context.getAllAchievements();
             // Achievements.js doesn't export this yet (same on main), so only call it once it exists.
             // eslint-disable-next-line import/namespace
             Achievements.notifyOfNewlyCompletedAchievements?.(oldAchievements, newAchievements);
+        } catch (e) {
+            Alert.alert("Couldn’t save your check-in", "Please try again when you have a connection.");
         } finally {
             setBusy(false);
         }

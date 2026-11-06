@@ -1,10 +1,11 @@
-import React, {useCallback, useContext, useState} from "react";
-import {FlatList, Pressable, RefreshControl, View} from "react-native";
+import React, {useCallback, useContext, useEffect, useRef, useState} from "react";
+import {Alert, Animated, FlatList, Pressable, RefreshControl, StyleSheet, View} from "react-native";
 import {useFocusEffect} from "@react-navigation/native";
 import {NetworkContext} from "../../contexts/Networking";
 import * as Achievements from "../Achievements";
-import {Avatar, Button, Divider, EmptyState, IconButton, Loading, NavBar, Screen, Toast, Txt, colors, initialsFor,
+import {Avatar, Button, Card, Divider, EmptyState, Icon, IconButton, Loading, NavBar, Screen, Txt, colors, initialsFor,
     tintFor} from "../../ui";
+import {isReduceMotion} from "../../ui/motion";
 
 // Buddy requests (Figma: 12 More screens → Buddy requests). Accepting starts a chat; × declines.
 
@@ -26,7 +27,8 @@ const BuddyRequestsScreen = ({navigation}) => {
     const [requests, setRequests] = useState(null);
     const [refreshing, setRefreshing] = useState(false);
     const [busy, setBusy] = useState(null);
-    const [toast, setToast] = useState(null);
+    const [added, setAdded] = useState(null); // {id, name} of the buddy just added, while the card shows
+    const inFlight = useRef(false);
 
     const load = useCallback(async () => {
         const names = await context.fetchBuddyRequest();
@@ -40,17 +42,29 @@ const BuddyRequestsScreen = ({navigation}) => {
     }, [load]));
 
     const accept = async (person) => {
+        // A ref blocks a second tap before the button shows it's busy.
+        if (inFlight.current) return;
+        inFlight.current = true;
         setBusy(person.username);
-        // Adding a buddy can complete an achievement, so compare before and after.
-        const before = await context.getAllAchievements();
-        await context.acceptBuddyRequest(person.username);
-        await chatWithBuddy(context, person.username);
-        setRequests((list) => list.filter((p) => p.username !== person.username));
-        setBusy(null);
-        setToast(`${person.firstname || person.username} is now your buddy`);
-        // Achievements.js doesn't export this yet (same on main), so only call it once it exists.
-        // eslint-disable-next-line import/namespace
-        Achievements.notifyOfNewlyCompletedAchievements?.(before, await context.getAllAchievements());
+        try {
+            // Adding a buddy can complete an achievement, so compare before and after.
+            const before = await context.getAllAchievements().catch(() => null);
+            const accepted = await context.acceptBuddyRequest(person.username);
+            if (!accepted) {
+                Alert.alert("Couldn’t add buddy", "Please try accepting the request again.");
+                return;
+            }
+            setRequests((list) => list.filter((p) => p.username !== person.username));
+            setAdded({id: Date.now(), name: person.firstname || person.username});
+            // A chat or achievement problem must not undo a buddy that was added.
+            await chatWithBuddy(context, person.username).catch(() => null);
+            // Achievements.js doesn't export this yet (same on main), so only call it once it exists.
+            // eslint-disable-next-line import/namespace
+            Achievements.notifyOfNewlyCompletedAchievements?.(before, await context.getAllAchievements().catch(() => null));
+        } finally {
+            inFlight.current = false;
+            setBusy(null);
+        }
     };
 
     const decline = (person) => {
@@ -62,7 +76,7 @@ const BuddyRequestsScreen = ({navigation}) => {
         <Screen
             padded={false}
             header={<NavBar title="Buddy requests" onBack={() => navigation.goBack()}/>}
-            overlay={<Toast visible={!!toast} text={toast || ""} onHide={() => setToast(null)}/>}
+            overlay={added ? <BuddyAdded key={added.id} name={added.name} onDone={() => setAdded(null)}/> : null}
         >
             {requests === null ? <Loading/> : (
                 <FlatList
@@ -94,7 +108,8 @@ const BuddyRequestsScreen = ({navigation}) => {
                                     </View>
                                 </Pressable>
                                 <Button small inline title="Accept" loading={busy === item.username}
-                                        onPress={() => accept(item)}/>
+                                        disabled={!!busy && busy !== item.username}
+                                        accessibilityLabel={`Accept ${name}`} onPress={() => accept(item)}/>
                                 <IconButton icon="x" size={40} accessibilityLabel={`Decline ${name}`}
                                             onPress={() => decline(item)}/>
                             </View>
@@ -109,6 +124,41 @@ const BuddyRequestsScreen = ({navigation}) => {
                 />
             )}
         </Screen>
+    );
+};
+
+/** "New buddy" card: fades in, the heart pops, then it fades away. Never blocks touches. */
+const BuddyAdded = ({name, onDone}) => {
+    const t = useRef(new Animated.Value(0)).current;
+    const calm = useRef(isReduceMotion()).current;
+    useEffect(() => {
+        const animation = Animated.sequence([
+            Animated.timing(t, {toValue: 1, duration: 250, useNativeDriver: true}),
+            Animated.timing(t, {toValue: 2, duration: 200, useNativeDriver: true}),
+            Animated.delay(900),
+            Animated.timing(t, {toValue: 3, duration: 300, useNativeDriver: true}),
+        ]);
+        animation.start(({finished}) => finished && onDone());
+        return () => animation.stop();
+    }, []);
+    return (
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, {alignItems: "center", justifyContent: "center"}]}>
+            <Animated.View testID="buddy-added" accessibilityLiveRegion="polite" accessibilityRole="alert"
+                           accessibilityLabel={`${name} is now your buddy`}
+                           style={{opacity: t.interpolate({inputRange: [0, 1, 2, 3], outputRange: [0, 1, 1, 0]})}}>
+                <Card padded style={{alignItems: "center", gap: 10, paddingHorizontal: 32, paddingVertical: 24}}>
+                    <Animated.View style={{transform: calm ? [] : [{scale: t.interpolate({
+                        inputRange: [0, 1, 2, 3], outputRange: [0.4, 1, 1.18, 1.18]})}]}}>
+                        <View style={{width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accentTint,
+                            alignItems: "center", justifyContent: "center"}}>
+                            <Icon name="heart" size={28} color={colors.accent} weight="fill"/>
+                        </View>
+                    </Animated.View>
+                    <Txt variant="cardTitle">New buddy</Txt>
+                    <Txt variant="small" color={colors.ink2}>{name} is now your buddy</Txt>
+                </Card>
+            </Animated.View>
+        </View>
     );
 };
 

@@ -573,18 +573,24 @@ def check_complete_journey(request, jid):
 
 def check_complete_submitted_journey(request, user, journey):
     q = journey.quests.all()
+    if not q.exists() or not user.active_subjourneys.filter(pk=journey.pk).exists():
+        return JsonResponse({"response": "false"})
     complete = True
     try:
         journey_quests = SubmittedProgress.objects.filter(user=user, journey=journey)
 
-        for quest in journey_quests:
-            if quest.progress != 1:
+        # Missing progress is incomplete too; checking only existing rows can
+        # finish a journey whose remaining quests have never been attempted.
+        for quest in q:
+            progress = journey_quests.filter(quest=quest).first()
+            if progress is None or progress.progress != 1:
                 complete = False
                 break
 
     except SubmittedProgress.DoesNotExist as e:
         complete = False
     except Exception as e:
+        complete = False
         print("Check submitted journey progress failed")
         print(e)
 
@@ -618,6 +624,9 @@ def check_complete_submitted_journey(request, user, journey):
 
 def check_complete_builtinjourney(request, user, journey):
     q = journey.quests.all()
+    # The success response is a completion event, not a reusable progress flag.
+    if not q.exists() or not user.active_journeys.filter(pk=journey.pk).exists():
+        return JsonResponse({"response": "false"})
     complete = True
     try:
         journey_quests = Progress.objects.filter(user=user, journey=journey)

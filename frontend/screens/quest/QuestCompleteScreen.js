@@ -6,6 +6,8 @@ import {Button, Card, Icon, Illustration, Loading, Ring, Screen, Txt, colors} fr
 import {categoryForJourney} from "../../theme/tokens";
 import {realText} from "../../utils/questHelpers";
 import QuestCompletionCelebration from "../../components/QuestCompletionCelebration";
+import JourneyCompletionCelebration from "../../components/celebrations/JourneyCompletionCelebration";
+import useJourneyCelebration from "../../hooks/useJourneyCelebration";
 
 /**
  * Quest complete (Figma: 03 Quest complete). Replaces the XP screen: shows progress to the next level,
@@ -17,6 +19,10 @@ const QuestCompleteScreen = ({route, navigation}) => {
     const [meta, setMeta] = useState(null);
     const [coins, setCoins] = useState(null);
     const [next, setNext] = useState(null);
+    // Finishing the last quest of a journey adds balloons and confetti on top of the usual celebration.
+    // Read before the celebration hook clears the flag, so Share Quest can show "journey complete" too.
+    const [journeyFinished] = useState(route.params?.journeyCompleted === true);
+    const journeyCelebration = useJourneyCelebration(route, navigation);
 
     useEffect(() => {
         cancelReminder(context.username, quest?.id);
@@ -56,7 +62,14 @@ const QuestCompleteScreen = ({route, navigation}) => {
     return (
         <Screen
             scroll
-            overlay={<QuestCompletionCelebration/>}
+            overlay={(
+                <>
+                    <QuestCompletionCelebration/>
+                    {journeyCelebration.celebrating ? (
+                        <JourneyCompletionCelebration onFinish={journeyCelebration.finish}/>
+                    ) : null}
+                </>
+            )}
             contentStyle={{alignItems: "center", gap: 10, paddingTop: 24}}
             footer={(
                 <>
@@ -64,7 +77,7 @@ const QuestCompleteScreen = ({route, navigation}) => {
                             accessibilityHint={quest.is_unlocked ? "Returns to the shop" : "Returns to Today"}/>
                     <Button title="Share with a buddy" variant="secondary" icon="paper-plane-tilt"
                             accessibilityHint="Opens quest sharing options"
-                            onPress={() => navigation.navigate("Share Quest", {quest, journey, answer})}/>
+                            onPress={() => navigation.navigate("Share Quest", {quest, journey, answer, journeyCompleted: journeyFinished})}/>
                 </>
             )}
         >

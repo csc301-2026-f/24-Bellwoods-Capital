@@ -1,9 +1,10 @@
-import React, {useContext, useRef, useState} from "react";
-import {View} from "react-native";
+import React, {useCallback, useContext, useRef, useState} from "react";
+import {Alert, View} from "react-native";
 import Slider from "@react-native-community/slider";
 import {NetworkContext} from "../../contexts/Networking";
 import {Button, Card, Field, NavBar, Screen, Txt, colors, type} from "../../ui";
 import {AccessPicker, CoverPicker, FormLabel} from "../../components/FormBits";
+import QuestCreationSuccess from "../../components/QuestCreationSuccess";
 
 // Create or edit a quest (Figma: 06 You → Create quest). Same fields and checks as before; only the look changed.
 // "Edit Quest" passes {quest}; "Create Quest" passes nothing.
@@ -25,6 +26,7 @@ const QuestFormScreen = ({navigation, route}) => {
     const [busy, setBusy] = useState(false);
     const scrollRef = useRef(null);
 
+    const [created, setCreated] = useState(null); // the new quest's name, while "Quest created" shows
     const submit = async () => {
         if (busy) return;
         const e = {};
@@ -50,12 +52,21 @@ const QuestFormScreen = ({navigation, route}) => {
                 result = await context.newQuest(name, "description", context.username, email, survey, minutes, difficulty,
                     image, "", numericDescription, numericUnit, instructions, explanation, access, true);
             }
-            if (!result || result.length === 0) return;
-            navigation.goBack();
+            if (!result || (Array.isArray(result) && result.length === 0)) {
+                Alert.alert(existing ? "Couldn’t save the quest" : "Quest creation failed", "Please try again.");
+                return;
+            }
+            // A new quest gets a short "Quest created" moment, then the screen closes.
+            if (existing) navigation.goBack();
+            else setCreated(name.trim());
+        } catch (err) {
+            console.warn("Saving the quest failed:", err);
+            Alert.alert(existing ? "Couldn’t save the quest" : "Quest creation failed", "Please try again.");
         } finally {
             setBusy(false);
         }
     };
+    const finishCreated = useCallback(() => navigation.goBack(), [navigation]);
 
     const multi = {multiline: true, inputStyle: type.body};
     return (
@@ -64,9 +75,11 @@ const QuestFormScreen = ({navigation, route}) => {
             scrollRef={scrollRef}
             keyboard
             header={<NavBar title={existing ? "Edit quest" : "New quest"} backIcon="x" onBack={() => navigation.goBack()}/>}
-            footer={<Button title={existing ? "Save changes" : "Create quest"} loading={busy} onPress={submit}/>}
+            footer={<Button title={existing ? "Save changes" : "Create quest"} loading={busy} disabled={created !== null}
+                            onPress={submit}/>}
             contentStyle={{gap: 16}}
         >
+            {created !== null ? <QuestCreationSuccess questName={created} onFinish={finishCreated}/> : null}
             <CoverPicker image={image} onChange={setImage}/>
             <Field label="Title" value={name} onChangeText={setName} placeholder="Evening gratitude walk" error={errors.name}/>
             <Field label="Why do this quest?" value={explanation} onChangeText={setExplanation} {...multi}

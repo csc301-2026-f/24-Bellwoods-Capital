@@ -42,7 +42,7 @@ it("shares the reflection with a chosen chat and adds the quest to favourites", 
 
 it("celebrates a finished journey", async () => {
     const n = network();
-    n.checkCompleteJourney.mockResolvedValue({response: "true"});
-    const {findByText} = renderScreen(ShareQuestScreen, {network: n, params: {quest, journey: {id: 2, name: "Calm"}}});
+    const {findByText} = renderScreen(ShareQuestScreen, {network: n,
+        params: {quest, journey: {id: 2, name: "Calm"}, journeyCompleted: true}});
     expect(await findByText("You finished the journey")).toBeTruthy();
 });
