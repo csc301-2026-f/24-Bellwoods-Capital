@@ -23,6 +23,7 @@ from rest_framework.authtoken.models import Token
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.authtoken.views import ObtainAuthToken
 from taggit.managers import TaggableManager
 from taggit.models import Tag
 import pytz
@@ -53,11 +54,43 @@ def is_valid_token(request):
 @api_view(['GET'])
 @permission_classes([])
 def is_active(request):
-    name = request.GET.get('username')
-    user = User.objects.filter(username=name).first()
+    # Check account activation using the username or email entered at sign-in.
+    identifier = request.GET.get('identifier') or request.GET.get('username')
+    user = None
+    if identifier:
+        user = User.objects.filter(username__iexact=identifier).first()
+        if user is None:
+            user = User.objects.filter(email__iexact=identifier).first()
     if user:
         return Response({'active': user.is_active})
     return Response({'active': 'Unsuccessful'})
+
+
+class UsernameOrEmailTokenView(ObtainAuthToken):
+    """Authenticate by username or email, then return the account's token."""
+
+    def post(self, request, *args, **kwargs):
+        # Resolve email addresses to the stored username expected by Django authentication.
+        identifier = request.data.get('identifier') or request.data.get('username')
+        password = request.data.get('password')
+        user = None
+        if identifier:
+            user = User.objects.filter(username__iexact=identifier).first()
+            if user is None:
+                user = User.objects.filter(email__iexact=identifier).first()
+
+        if user is None:
+            return Response(
+                {'non_field_errors': ['Unable to log in with provided credentials.']},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        serializer = self.get_serializer(
+            data={'username': user.username, 'password': password}
+        )
+        serializer.is_valid(raise_exception=True)
+        token, _ = Token.objects.get_or_create(user=serializer.validated_data['user'])
+        return Response({'token': token.key, 'username': user.username})
 
 @api_view(['POST'])
 @permission_classes([])
@@ -69,7 +102,7 @@ def register(request):
     # Check if the username or email is already in use
     if User.objects.filter(username=um).exists():
         return Response({"response": "This username is already taken by another account."}, status=400)
-    elif User.objects.filter(email=em).exists():
+    elif User.objects.filter(email__iexact=em).exists():
         return Response({"response": "An account is already registered with this email address."}, status=400)
 
     # Check if the phone number is already in use, but only if it is provided
