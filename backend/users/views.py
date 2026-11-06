@@ -490,6 +490,16 @@ def fetch_all_users(request):
         return Response({"users": [], "error": str(e)}, status=500)
 
 
+def allowed_to_access_full_profile(viewer, owner, meta):
+    """Helper for fetch_user_by user name to check if a profile is viewable
+    based on its privacy settings and friends list
+    """
+    if meta is None or not meta.is_private:
+        return True
+    if not viewer.is_authenticated:
+        return False
+    return viewer == owner or owner.buddy.filter(pk=viewer.pk).exists()
+
 @api_view(['POST'])
 @permission_classes([])
 def fetch_user_by_username(request):
@@ -519,11 +529,20 @@ def fetch_user_by_username(request):
             level_xp_requirement = None
             pronouns = []
             bio = ""
+        if not allowed_to_access_full_profile(request.user, user, meta):
+            return Response({"user": {
+                "username": user.username,
+                "firstname": firstname,
+                "lastname": lastname,
+                "profile_picture": profile_picture,
+                "is_private": True,
+            }})
         user_data = {
             "username": user.username,
             "firstname": firstname,
             "lastname": lastname,
             "profile_picture": profile_picture,
+            "is_private": bool(meta and meta.is_private),
             "level": level,
             "xp_carryover": xp_carryover,
             "level_xp_requirement": level_xp_requirement,
@@ -1302,4 +1321,21 @@ def set_user_pronouns(request):
     meta.save()
     return Response({"pronouns": meta.pronouns}, status=status.HTTP_200_OK)
 
+"""
+Endpoint to make a profile private or public that is viewable to friend only or public open to all
+"""
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def set_profile_privacy(request):
+    is_private = request.data.get('is_private')
+    if not isinstance(is_private, bool):
+        return Response({"error": "is_private must be bool."}, status=status.HTTP_400_BAD_REQUEST)
+
+    meta = UserMeta.objects.filter(user=request.user).first()
+    if meta is None:
+        return Response({"error": "User profile not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    meta.is_private = is_private
+    meta.save(update_fields=["is_private"])
+    return Response({"is_private": meta.is_private}, status=status.HTTP_200_OK)
 
