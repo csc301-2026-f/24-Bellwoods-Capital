@@ -516,7 +516,9 @@ class ProfilePrivacyTest(TestCase):
         self.assertTrue(user_data["is_private"])
         self.assertEqual(user_data["username"], "privateowner")
         self.assertEqual(user_data["firstname"], "Priv")
-        for hidden in ["bio", "pronouns", "level", "xp_carryover", "level_xp_requirement"]:
+        self.assertEqual(user_data["bio"], "Secret bio")
+        self.assertEqual(user_data["pronouns"], ["they", "them"])
+        for hidden in ["level", "xp_carryover", "level_xp_requirement"]:
             self.assertNotIn(hidden, user_data)
 
     def test_profiles_are_public_by_default(self) -> None:

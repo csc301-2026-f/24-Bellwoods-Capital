@@ -491,7 +491,7 @@ def fetch_all_users(request):
 
 
 def allowed_to_access_full_profile(viewer, owner, meta):
-    """Helper for fetch_user_by user name to check if a profile is viewable
+    """Helper for fetch_user_by_username to check if a profile is viewable
     based on its privacy settings and friends list
     """
     if meta is None or not meta.is_private:
@@ -499,6 +499,7 @@ def allowed_to_access_full_profile(viewer, owner, meta):
     if not viewer.is_authenticated:
         return False
     return viewer == owner or owner.buddy.filter(pk=viewer.pk).exists()
+
 
 @api_view(['POST'])
 @permission_classes([])
@@ -536,6 +537,8 @@ def fetch_user_by_username(request):
                 "lastname": lastname,
                 "profile_picture": profile_picture,
                 "is_private": True,
+                "pronouns": pronouns,
+                "bio": bio,
             }})
         user_data = {
             "username": user.username,

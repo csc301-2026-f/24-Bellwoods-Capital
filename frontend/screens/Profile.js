@@ -412,6 +412,7 @@ export default class Profile extends React.Component {
             const friendAchievements = friendProfile?.achievements || [];
             const publicQuests = friendProfile?.public_quests || [];
             const questsCompleted = Math.ceil(friendProfile?.xp_carryover / 10);
+            const isLocked = friendProfile.is_private && friendProfile.level === undefined;
             const friendStats = [
                 {label: "Level", value: friendProfile?.level},
                 {label: "XP this month", value: friendProfile?.xp_carryover},
@@ -465,8 +466,10 @@ export default class Profile extends React.Component {
                                                 </View>
                                                 <Text
                                                     style={styles.info}>@{friendProfile.username}</Text>
-                                                <Text
-                                                    style={styles.info}>Level {friendProfile.level}</Text>
+                                                {!isLocked ? (
+                                                    <Text
+                                                        style={styles.info}>Level {friendProfile.level}</Text>
+                                                ) : null}
                                                 {friendProfile.bio ? (
                                                     <Text style={[styles.info, { marginTop: 10}]}>
                                                         {friendProfile.bio}
@@ -555,7 +558,7 @@ export default class Profile extends React.Component {
                                                     )}
                                                 </View>
 
-                                                {friendStats.length > 0 && (
+                                                {!isLocked && friendStats.length > 0 && (
                                                     <View style={styles.sectionCard}>
                                                         <Text style={styles.sectionTitle}>Stats</Text>
                                                         <View style={styles.statGrid}>
@@ -569,6 +572,16 @@ export default class Profile extends React.Component {
                                                     </View>
                                                 )}
 
+                                                {isLocked ? (
+                                                    <View style={[styles.sectionCard, {alignItems: "center"}]}>
+                                                        <Ionicons name="lock-closed-outline" size={32}
+                                                                  color={currentTheme.text}/>
+                                                        <Text style={styles.sectionTitle}>This profile is private</Text>
+                                                        <Text style={styles.mutedText}>
+                                                            Add {friendProfile.firstname} as a friend to see their level, stats and achievements.
+                                                        </Text>
+                                                    </View>
+                                                ) : (
                                                 <View style={styles.sectionCard}>
                                                     <Text style={styles.sectionTitle}>Achievements</Text>
                                                     {friendAchievements.length > 0 ? (
@@ -598,6 +611,7 @@ export default class Profile extends React.Component {
                                                         </Text>
                                                     )}
                                                 </View>
+                                                )}
 
                                                 {publicQuests && publicQuests.length > 0 ? (
                                                     <View style={styles.sectionCard}>
