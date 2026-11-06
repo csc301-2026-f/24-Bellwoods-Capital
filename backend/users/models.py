@@ -80,6 +80,7 @@ class UserMeta(models.Model):
     sex = models.CharField(max_length=1)
     pronouns = ArrayField(models.CharField(max_length=10), size=4, default=list, blank=True)
     bio = models.TextField(blank=True, null=True)
+    is_private = models.BooleanField(default=False)
     pref_alert_time = models.TimeField(auto_now=False, auto_now_add=False,
                                        default=time(hour=9, minute=0, second=0))
     # IANA timezone name (e.g. "America/Toronto") that pref_alert_time and streak days are measured in

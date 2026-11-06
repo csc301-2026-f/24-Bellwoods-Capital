@@ -115,6 +115,22 @@ export default class Settings extends React.Component {
         notificationsAllowed: true,
         showContrastModal: false,
         showColorModal: false,
+        privacyChangeInProgress: null,
+    }
+
+    toggleProfilePrivacy = async (isPrivate) => {
+        if (this.state.privacyChangeInProgress !== null) {
+            return;
+        }
+        this.setState({privacyChangeInProgress: isPrivate});
+        const result = await this.context.setProfilePrivacy(isPrivate);
+        this.setState({privacyChangeInProgress: null});
+
+        if (!result) {
+            Alert.alert("Error", "Couldn't update your privacy setting. Check your connection and try again.");
+        } else if (result.error) {
+            Alert.alert("Error", result.error);
+        }
     }
 
     scheduleNotification = async (notifType) => {
@@ -366,6 +382,7 @@ export default class Settings extends React.Component {
     componentDidMount() {
         this.getData();
         this.getUserEmail();
+        this.context.getUserMeta();
         (async () => {
             if (Device.isDevice) {
                 const {status} = await getPermissionsAsync();
@@ -622,6 +639,38 @@ export default class Settings extends React.Component {
                                         </ListItem>
                                     </View>
                                 )}
+
+                                <View style={styles.cardTitleView}>
+                                    <Text style={styles.cardTitle}>Privacy</Text>
+                                </View>
+                                <SettingsItem
+                                    label="Private Profile"
+                                    icon="eye-slash"
+                                    theme={theme}
+                                    rightElement={
+                                        <Switch
+                                            accessibilityLabel="Private profile"
+                                            value={this.state.privacyChangeInProgress ?? !!this.context.userInfo?.is_private}
+                                            onValueChange={this.toggleProfilePrivacy}
+                                            disabled={this.state.privacyChangeInProgress !== null}
+                                            thumbColor={theme.headerTitle}
+                                            trackColor={{
+                                                false: theme.text + "99",
+                                                true: theme.text
+                                            }}
+                                            style={{alignSelf: "center"}}
+                                        />
+                                    }
+                                />
+                                <Text style={{
+                                    color: theme.text,
+                                    opacity: 0.6,
+                                    fontSize: 13,
+                                    paddingHorizontal: 18,
+                                    paddingBottom: 8,
+                                }}>
+                                    Only your friends can see your level, stats and achievements.
+                                </Text>
 
                                 <View style={styles.cardTitleView}>
                                     <Text style={styles.cardTitle}>Account
