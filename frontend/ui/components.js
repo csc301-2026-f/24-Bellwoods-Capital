@@ -268,7 +268,7 @@ export const Segmented = ({options, value, onChange}) => {
 };
 
 /** On/off switch. The knob slides and the track colour fades between grey and green. */
-export const Toggle = ({value, onValueChange, accessibilityLabel}) => {
+export const Toggle = ({value, onValueChange, accessibilityLabel, disabled = false}) => {
     const t = useRef(new Animated.Value(value ? 1 : 0)).current;
     const reduce = useReduceMotion();
     useEffect(() => {
@@ -279,9 +279,10 @@ export const Toggle = ({value, onValueChange, accessibilityLabel}) => {
     return (
         <Pressable
             onPress={() => onValueChange(!value)}
+            disabled={disabled}
             accessibilityRole="switch"
             accessibilityLabel={accessibilityLabel}
-            accessibilityState={{checked: value}}
+            accessibilityState={{checked: value, disabled}}
             hitSlop={8}
         >
             <Animated.View style={[styles.toggle, {

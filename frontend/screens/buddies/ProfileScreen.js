@@ -88,6 +88,8 @@ const BuddyProfile = ({navigation, username}) => {
     const achievements = Array.isArray(person.achievements) ? person.achievements : [];
     const quests = Array.isArray(person.public_quests) ? person.public_quests : [];
     const questsDone = person.xp_carryover != null ? Math.ceil(person.xp_carryover / 10) : null;
+    // The server leaves out the level and stats when the profile is private and you aren't their buddy.
+    const locked = !!person.is_private && person.level === undefined;
 
     return (
         <Screen
@@ -115,11 +117,13 @@ const BuddyProfile = ({navigation, username}) => {
                 <Button title="Add buddy" icon="user-plus" onPress={() => context.sendBuddyRequest(username)}/>
             )}
 
+            {locked ? null : (
             <View style={{flexDirection: "row", gap: 10}}>
                 <Stat value={person.level} label="Level"/>
                 <Stat value={questsDone} label="Quests done"/>
                 <Stat value={person.xp_carryover} label="XP this month"/>
             </View>
+            )}
 
             {person.bio ? (
                 <Card padded style={{gap: 6}}>
@@ -128,6 +132,18 @@ const BuddyProfile = ({navigation, username}) => {
                 </Card>
             ) : null}
 
+            {locked ? (
+                <Card padded style={{alignItems: "center", gap: 8, paddingVertical: 24}}>
+                    <View style={{width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center",
+                        backgroundColor: colors.sunken}}>
+                        <Icon name="lock-simple" size={22} color={colors.ink2}/>
+                    </View>
+                    <Txt variant="bodyStrong" align="center" accessibilityRole="header">This profile is private</Txt>
+                    <Txt variant="small" color={colors.ink2} align="center">
+                        Add {person.firstname || `@${username}`} as a buddy to see their level, stats and achievements.
+                    </Txt>
+                </Card>
+            ) : (<>
             <Section title="Achievements">
                 {achievements.length ? (
                     <Card style={{paddingHorizontal: 16}}>
@@ -172,6 +188,7 @@ const BuddyProfile = ({navigation, username}) => {
                     </Card>
                 )) : <Txt variant="small" color={colors.ink2}>No public quests yet.</Txt>}
             </Section>
+            </>)}
 
             <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)} gap={6}>
                 <Pressable onPress={removeBuddy} accessibilityRole="button"

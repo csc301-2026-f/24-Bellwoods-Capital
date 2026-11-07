@@ -20,6 +20,8 @@ const SettingsScreen = ({navigation}) => {
     const [pickerOpen, setPickerOpen] = useState(false);
     const [email, setEmail] = useState("");
     const [toast, setToast] = useState(null);
+    // The value being saved, so the switch shows it right away and can't be flipped again until it's done.
+    const [privacySaving, setPrivacySaving] = useState(null);
 
     useEffect(() => {
         (async () => {
@@ -27,6 +29,7 @@ const SettingsScreen = ({navigation}) => {
             setSettings(s || {enabled: true, time: "09:00:00"});
             setEmail(e || "");
         })();
+        context.getUserMeta();
     }, []);
 
     const save = async (change) => {
@@ -37,6 +40,15 @@ const SettingsScreen = ({navigation}) => {
             setSettings(prev);
             setToast("Couldn’t save. Try again.");
         }
+    };
+
+    const setPrivate = async (isPrivate) => {
+        if (privacySaving !== null) return;
+        setPrivacySaving(isPrivate);
+        const result = await context.setProfilePrivacy(isPrivate);
+        setPrivacySaving(null);
+        if (!result) setToast("Couldn’t update your privacy setting. Check your connection and try again.");
+        else if (result.error) setToast(result.error);
     };
 
     const resetPassword = () => {
@@ -72,6 +84,17 @@ const SettingsScreen = ({navigation}) => {
             </Group>
             <Txt variant="caption" color={colors.ink2} style={{marginTop: 8, marginHorizontal: 4}}>
                 Sent only if your streak would end tonight. Uses your phone’s time zone.
+            </Txt>
+
+            <Group label="Privacy">
+                <ListRow title="Private profile"
+                         right={<Toggle value={privacySaving ?? !!context.userInfo?.is_private}
+                                        accessibilityLabel="Private profile"
+                                        disabled={privacySaving !== null}
+                                        onValueChange={setPrivate}/>}/>
+            </Group>
+            <Txt variant="caption" color={colors.ink2} style={{marginTop: 8, marginHorizontal: 4}}>
+                Only your buddies can see your level, stats and achievements.
             </Txt>
 
             <Group label="Account">

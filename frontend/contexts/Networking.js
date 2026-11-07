@@ -791,6 +791,7 @@ export class NetworkContextProvider extends React.Component {
                     profile_picture: respJson.profile_picture,
                     bio: respJson.bio || "", // the || "" is because the bio is optional
                     pronouns: respJson.pronouns || [], // empty list for empty pronouns since optional
+                    is_private: respJson.is_private || false, // profile is public to all unless true
                 },
             });
             return respJson;
@@ -2232,6 +2233,42 @@ export class NetworkContextProvider extends React.Component {
             return respJson;
         } catch (e) {
             console.log("setBio failed", e);
+            return null;
+        }
+    };
+
+    setProfilePrivacy = async (isPrivate) => {
+        const data = {
+            method: "POST",
+            headers: {
+                Accept: "application/json",
+                "Content-Type": "application/json",
+                Authorization: "Token " + this.state.token,
+            },
+            body: JSON.stringify({
+                is_private: isPrivate,
+            }),
+        };
+
+        try {
+            let fetchResponse = await fetch(
+                url + "/api/auth/set-profile-privacy/",
+                data
+            );
+            let respJson = await fetchResponse.json();
+            if (!fetchResponse.ok) {
+                console.log(respJson.error || "setting profile privacy did not work");
+                return respJson;
+            }
+            this.setState((prevState) => ({
+                userInfo: {
+                    ...prevState.userInfo,
+                    is_private: respJson.is_private,
+                },
+            }));
+            return respJson;
+        } catch (e) {
+            console.log("setProfilePrivacy failed", e);
             return null;
         }
     };
@@ -4233,6 +4270,7 @@ export class NetworkContextProvider extends React.Component {
                     setDisplayName: this.setDisplayName,
                     setPronouns: this.setPronouns,
                     setBio: this.setBio,
+                    setProfilePrivacy: this.setProfilePrivacy,
                     uploadProfilePicture: this.uploadProfilePicture,
                     requestEmailChange: this.requestEmailChange,
 
