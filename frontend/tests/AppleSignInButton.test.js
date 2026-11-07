@@ -4,6 +4,14 @@ import {render, fireEvent, act, waitFor} from '@testing-library/react-native';
 import {NetworkContext} from '../contexts/Networking';
 import AppleSignInButton, {resetAppleSignInForTests} from '../components/AppleSignInButton';
 
+// LogIn's password eye icon (Ionicons) loads fonts, which needs the native font module.
+jest.mock('expo-font', () => ({
+  useFonts: () => [true],
+  isLoaded: jest.fn(() => true),
+  loadAsync: jest.fn(() => Promise.resolve()),
+}));
+
+
 const mockConfig = {environment: 'bare'};
 const mockApple = {missing: false, module: null};
 

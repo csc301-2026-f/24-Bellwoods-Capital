@@ -3,9 +3,17 @@ import {Alert, Platform} from 'react-native';
 import {render, fireEvent, act} from '@testing-library/react-native';
 import {NetworkContext} from '../contexts/Networking';
 import GoogleSignInButton, {
+
     isGoogleSignInAvailable,
     resetGoogleSignInForTests,
 } from '../components/GoogleSignInButton';
+
+// LogIn's password eye icon (Ionicons) loads fonts, which needs the native font module.
+jest.mock('expo-font', () => ({
+  useFonts: () => [true],
+  isLoaded: jest.fn(() => true),
+  loadAsync: jest.fn(() => Promise.resolve()),
+}));
 
 // Each test sets these, then the button re-checks availability.
 const mockConfig = {clientId: 'test-client-id', iosClientId: 'test-ios-client-id', environment: 'bare'};
