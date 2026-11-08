@@ -8,8 +8,9 @@ name: App builds
 #   - iOS: an App Store-signed IPA, installed through TestFlight once submitted.
 #
 # The builds run on EAS, not here. This job only starts them and finishes in
-# about two minutes, so it barely uses the repo's Actions minutes. Download links
-# appear on expo.dev under the thriveapp/thrive project, and in this run's log.
+# about two minutes, so it barely uses the repo's Actions minutes. A green run
+# here only means the builds were started: check expo.dev (thriveapp/thrive) to
+# see whether they succeeded and to download the APK/IPA.
 #
 # Needs one repo secret: EXPO_TOKEN, an access token from the thriveapp Expo
 # account (expo.dev > Account settings > Access tokens).
