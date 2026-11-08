@@ -213,7 +213,7 @@ const QuestCard = ({
                         alignItems: "center",
                         flex: 1,
                     }}>
-                        {!isDailyQuest && !viewingOnly && (
+                        {!isDailyQuest && !viewingOnly && !item.is_unlocked && (
                             <Ionicons
                                 name={favorited ? "heart" : "heart-outline"}
                                 accessible
@@ -251,7 +251,7 @@ const QuestCard = ({
                                 />
                             </>
                         )}
-                        {!isSharedQuest && (!viewingOnly || onUnhide) && (
+                        {!isSharedQuest && !item.is_unlocked && (!viewingOnly || onUnhide) && (
                             <Ionicons name="share-social-outline" size={24}
                                       accessible
                                       accessibilityRole="button"
@@ -261,7 +261,7 @@ const QuestCard = ({
                                       style={{marginRight: 20}}
                                       onPress={() => setChatModalVisible(true)}/>
                         )}
-                        {onHide && !viewingOnly && (
+                        {onHide && !viewingOnly && !item.is_unlocked && (
                             <Ionicons name="eye-off-outline" size={24}
                                       accessible
                                       accessibilityRole="button"

@@ -29,6 +29,7 @@ export default class FeaturedQuests extends React.Component {
         selectedJourneys: new Set(),
         questToHide: null,
         undoableHiddenQuest: null,
+        undoableHiddenIndex: null,
         selectedTimes: new Set(),
         selectedDifficulties: new Set(),
         selectedRecent: new Set(),
@@ -37,6 +38,7 @@ export default class FeaturedQuests extends React.Component {
     };
 
     hideInProgress = false;
+    undoInProgress = false;
 
     componentDidMount = async () => {
         this.loadLastCompleted();
@@ -261,14 +263,14 @@ export default class FeaturedQuests extends React.Component {
 
                 // Include quests not linked to any predefined journey.
                 this.props.allQuests.forEach((quest) => {
-                    if (!allJourneyQuestIds.has(quest.id)) {
+                    if (!quest.is_unlocked && !allJourneyQuestIds.has(quest.id)) {
                         selectedQuestIds.add(quest.id);
                     }
                 });
             }
 
             filteredQuests = filteredQuests.filter((quest) =>
-                selectedQuestIds.has(quest.id)
+                quest.is_unlocked ? selectedOthers : selectedQuestIds.has(quest.id)
             );
         }
 
@@ -297,10 +299,13 @@ export default class FeaturedQuests extends React.Component {
         if (!questToHide || this.hideInProgress) return;
         this.hideInProgress = true;
         this.dismissHideConfirmation();
+        const originalIndex = this.props.allQuests.findIndex(
+            (quest) => !quest.is_unlocked && quest.id === questToHide.id
+        );
         try {
             const result = await this.context.hideQuest(questToHide.id);
             if (result) {
-                this.setState({undoableHiddenQuest:questToHide});
+                this.setState({undoableHiddenQuest:questToHide, undoableHiddenIndex: originalIndex});
             }
         } finally {
             this.hideInProgress = false;
@@ -308,18 +313,24 @@ export default class FeaturedQuests extends React.Component {
     };
 
     undoHideQuest = async (quest) => {
-        if (!quest) {
+        if (!quest || this.undoInProgress) {
             return;
         }
-        this.setState({undoableHiddenQuest: null});
-        const result = await this.context.unhideQuest(quest.id);
-        if (result) {
-            await this.context.getFeaturedQuests(true);
+        this.undoInProgress = true;
+        const {undoableHiddenIndex} = this.state;
+        this.setState({undoableHiddenQuest: null, undoableHiddenIndex: null});
+        try {
+            const result = await this.context.unhideQuest(quest.id);
+            if (result) {
+                this.context.insertHiddenQuestInPlace(quest, undoableHiddenIndex);
+            }
+        } finally {
+            this.undoInProgress = false;
         }
     };
 
     dismissUndoPrompt = async () => {
-        this.setState({undoableHiddenQuest: null});
+        this.setState({undoableHiddenQuest: null, undoableHiddenIndex: null});
     };
 
     renderItem = ({item}) => {
@@ -708,7 +719,9 @@ export default class FeaturedQuests extends React.Component {
                                 <FlatList
                                     nestedScrollEnabled
                                     data={this.searchFilterQuests()}
-                                    keyExtractor={(item) => item.name}
+                                    keyExtractor={(item) =>
+                                        `${item.is_unlocked ? "locked" : "quest"}-${item.id}`
+                                    }
                                     renderItem={this.renderItem}
                                 />
                             </View>

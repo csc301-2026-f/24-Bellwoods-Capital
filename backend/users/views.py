@@ -523,6 +523,17 @@ def fetch_all_users(request):
         return Response({"users": [], "error": str(e)}, status=500)
 
 
+def allowed_to_access_full_profile(viewer, owner, meta):
+    """Helper for fetch_user_by_username to check if a profile is viewable
+    based on its privacy settings and friends list
+    """
+    if meta is None or not meta.is_private:
+        return True
+    if not viewer.is_authenticated:
+        return False
+    return viewer == owner or owner.buddy.filter(pk=viewer.pk).exists()
+
+
 @api_view(['POST'])
 @permission_classes([])
 def fetch_user_by_username(request):
@@ -541,6 +552,8 @@ def fetch_user_by_username(request):
             level = getattr(meta, "level", None)
             xp_carryover = getattr(meta, "xp_carryover", None)
             level_xp_requirement = meta.get_level_xp_requirement() if hasattr(meta, "get_level_xp_requirement") else None
+            pronouns = meta.pronouns or []
+            bio = meta.bio or ""
         else:
             profile_picture = None
             firstname = user.first_name or ""
@@ -548,14 +561,29 @@ def fetch_user_by_username(request):
             level = None
             xp_carryover = None
             level_xp_requirement = None
+            pronouns = []
+            bio = ""
+        if not allowed_to_access_full_profile(request.user, user, meta):
+            return Response({"user": {
+                "username": user.username,
+                "firstname": firstname,
+                "lastname": lastname,
+                "profile_picture": profile_picture,
+                "is_private": True,
+                "pronouns": pronouns,
+                "bio": bio,
+            }})
         user_data = {
             "username": user.username,
             "firstname": firstname,
             "lastname": lastname,
             "profile_picture": profile_picture,
+            "is_private": bool(meta and meta.is_private),
             "level": level,
             "xp_carryover": xp_carryover,
             "level_xp_requirement": level_xp_requirement,
+            "pronouns": pronouns,
+            "bio": bio,
         }
         return Response({"user": user_data})
     except Exception as e:
@@ -1268,22 +1296,82 @@ def confirm_email_change(request, uidb64, token):
     else:
         return render(request, 'expired_confirm.html')
 
+MAX_BIO_LENGTH = 150
 """
 Endpoint to create or update the user's bio.
 """
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def set_user_bio(request):
-    # haven't tested this because my backend is not working
-    # however, the follow is simple so it should work: 
-    # 1. get the user
-    # 2. get the bio 
-    # 3. update the bio
-    # 4. save the bio
-    user = request.user
-    bio = request.data.get('bio', '').strip()
-    meta = UserMeta.objects.get(user=user)
+    bio = request.data.get('bio', '')
+    if not isinstance(bio, str):
+        return Response({"error": "Bio must be text."}, status=status.HTTP_400_BAD_REQUEST)
+
+    # case of empty bio is not as issue same as deleting a bio so no need to check "  " etc
+    bio = bio.rstrip()
+    if len(bio) > MAX_BIO_LENGTH:
+        return Response({"error": f"Bio must be {MAX_BIO_LENGTH} characters or fewer."},
+                        status=status.HTTP_400_BAD_REQUEST)
+
+    meta = UserMeta.objects.filter(user=request.user).first()
+    if meta is None:
+        return Response({"error": "User profile not found."}, status=status.HTTP_404_NOT_FOUND)
+
     meta.bio = bio
-    meta.save()
-    return Response({"message": "bio updated"})
+    meta.save(update_fields=["bio"])
+    return Response({"bio": meta.bio}, status=status.HTTP_200_OK)
+
+MAX_PRONOUNS = 4
+MAX_PRONOUN_LENGTH = 10
+"""
+Endpoint to set a user's pronouns as a list of up to 4 short tags, such as he/him/she/her with a 10 char limit
+"""
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def set_user_pronouns(request):
+    pronouns = request.data.get('pronouns', [])
+    if not isinstance(pronouns, list) or not all(isinstance(p, str) for p in pronouns):
+        return Response({"error": "Pronouns must be a list of text."}, status=status.HTTP_400_BAD_REQUEST)
+
+    # no spaces before or after tags, no empty tags, regardless of case remove duplicates keeping order
+    cleaned = []
+    for pronoun in pronouns:
+        pronoun = pronoun.strip()
+        if pronoun and pronoun.lower() not in [p.lower() for p in cleaned]:
+            cleaned.append(pronoun)
+
+    if len(cleaned) > MAX_PRONOUNS:
+        return Response({"error": f"You can add up to {MAX_PRONOUNS} pronouns."},
+                        status=status.HTTP_400_BAD_REQUEST)
+    if any(len(p) > MAX_PRONOUN_LENGTH for p in cleaned):
+        return Response({"error": f"Each pronoun must be {MAX_PRONOUN_LENGTH} characters or fewer."},
+                        status=status.HTTP_400_BAD_REQUEST)
+    if any("/" in p for p in cleaned):
+        return Response({"error": "Pronouns can't contain '/'."}, status=status.HTTP_400_BAD_REQUEST)
+
+    meta = UserMeta.objects.filter(user=request.user).first()
+    if meta is None:
+        return Response({"error": "User profile not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    meta.pronouns = cleaned
+    meta.save(update_fields=["pronouns"])
+    return Response({"pronouns": meta.pronouns}, status=status.HTTP_200_OK)
+
+"""
+Endpoint to make a profile private or public that is viewable to friend only or public open to all
+"""
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def set_profile_privacy(request):
+    is_private = request.data.get('is_private')
+    if not isinstance(is_private, bool):
+        return Response({"error": "is_private must be bool."}, status=status.HTTP_400_BAD_REQUEST)
+
+    meta = UserMeta.objects.filter(user=request.user).first()
+    if meta is None:
+        return Response({"error": "User profile not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    meta.is_private = is_private
+    meta.save(update_fields=["is_private"])
+    return Response({"is_private": meta.is_private}, status=status.HTTP_200_OK)
 
