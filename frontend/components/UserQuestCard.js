@@ -127,11 +127,15 @@ const UserQuestCard = ({
               </ImageBackground>)}
             <Card.Content>
                 <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                    <Text style={styles.title}>{item.name}</Text>
-                    <Title style={{ fontSize: 15, flex: 1, color:'black'}}>{item.difficulty} ★ </Title>
+                    <Text accessibilityRole="header" style={styles.title}>{item.name}</Text>
+                    <Title accessibilityLabel={`Difficulty: ${item.difficulty}`} style={{ fontSize: 15, flex: 1, color:'black'}}>{item.difficulty} ★ </Title>
                     <MaterialIcons
                         style={styles.icon}
                         name='keyboard-control'
+                        accessible
+                        accessibilityRole="button"
+                        accessibilityLabel={`Options for ${item.name}`}
+                        accessibilityState={{expanded: visible}}
                         color="#590de4"
                         size={20}
                         onPress={onMenuPress}
@@ -179,6 +183,7 @@ const UserQuestCard = ({
             <Card.Actions style={{ margin: 0, padding: 0, justifyContent: "flex-end" }}>
                 <Button
                     icon={isntDoable ? "lock" : undefined}
+                    accessibilityLabel={`Start quest: ${item.name}${isntDoable ? ', locked' : ''}`}
                     labelStyle={{ fontSize: 14, color: isntDoable ? '#D0D3D3' : "#561d70"}}
                     onPress={() => handleJourneyTap(item, isntDoable)}
                 >

@@ -60,14 +60,18 @@ export default class QuestDetails extends React.Component {
                                     <Ionicons
                                         style={styles.play}
                                         name="play-circle"
+                                        accessible
+                                        accessibilityRole="button"
+                                        accessibilityLabel={`Play video for ${quest.name}`}
+                                        accessibilityHint="Opens the quest video link"
                                         size={50}
                                         onPress={() => Linking.openURL(quest.video)}
                                     />
                                 )}
                             </View>
 
-                            <Text style={styles.heading2}>{quest.name}</Text>
-                            <Text style={styles.heading3Bold}>Instructions</Text>
+                            <Text accessibilityRole="header" style={styles.heading2}>{quest.name}</Text>
+                            <Text accessibilityRole="header" style={styles.heading3Bold}>Instructions</Text>
                             <Text style={styles.heading3}>{quest.instructions}</Text>
                             <QuestExplanation quest={quest} />
 
@@ -76,6 +80,7 @@ export default class QuestDetails extends React.Component {
                                     style={styles.input}
                                     multiline
                                     placeholder="Enter your response here."
+                                    accessibilityLabel={`Response to ${quest.name}`}
                                     placeholderTextColor={currentTheme.text}
                                     autoCapitalize="none"
                                     selectionColor={currentTheme.headerTitle}
@@ -98,6 +103,7 @@ export default class QuestDetails extends React.Component {
                                         selectionColor={currentTheme.headerTitle}
                                         style={styles.numericInput}
                                         placeholder="0"
+                                        accessibilityLabel={`I completed ${quest.numeric_description}${quest.numeric_unit ? `, in ${quest.numeric_unit}` : ''}`}
                                         placeholderTextColor={currentTheme.text + "99"}
                                         keyboardType="numeric"
                                         onChangeText={(val) =>
@@ -115,6 +121,7 @@ export default class QuestDetails extends React.Component {
                                     autoCapitalize="none"
                                     style={[styles.submitButton, { backgroundColor: currentTheme.headerTitle }]}
                                     title="continue"
+                                    accessibilityHint={quest.is_unlocked ? 'Shows your XP' : 'Opens quest feedback'}
                                     mode="contained"
                                     onPress={async () => {
                                         try {

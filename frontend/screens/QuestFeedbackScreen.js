@@ -107,7 +107,7 @@ export default QuestFeedbackScreen = ({route, navigation}) => {
                         extraScrollHeight={-50}
                         style={{backgroundColor: currentTheme.background}}
                     >
-                        <Text style={styles.heading2}>Great job!</Text>
+                        <Text accessibilityRole="header" style={styles.heading2}>Great job!</Text>
                         <Text style={styles.heading3}>How did you like this
                             quest?</Text>
                         <Text style={styles.blobText}>
@@ -135,6 +135,9 @@ export default QuestFeedbackScreen = ({route, navigation}) => {
                                 maximumValue={10}
                                 step={1}
                                 value={feelingRating}
+                                accessibilityLabel="Rate your feeling after completing the quest"
+                                accessibilityRole="adjustable"
+                                accessibilityValue={{min: 1, max: 10, now: feelingRating}}
                                 onValueChange={setFeelingRating}
                                 minimumTrackTintColor={currentTheme.headerTitle}
                                 maximumTrackTintColor={currentTheme.inactiveTint}
@@ -151,6 +154,9 @@ export default QuestFeedbackScreen = ({route, navigation}) => {
                                 maximumValue={10}
                                 step={1}
                                 value={questRating}
+                                accessibilityLabel="Rate the quest"
+                                accessibilityRole="adjustable"
+                                accessibilityValue={{min: 1, max: 10, now: questRating}}
                                 onValueChange={setQuestRating}
                                 minimumTrackTintColor={currentTheme.headerTitle}
                                 maximumTrackTintColor={currentTheme.inactiveTint}
@@ -169,6 +175,7 @@ export default QuestFeedbackScreen = ({route, navigation}) => {
                                     style={[styles.input, {width: "90%"}]}
                                     multiline
                                     placeholder="Enter your response here"
+                                    accessibilityLabel={quest.survey_question || 'Quest feedback response'}
                                     placeholderTextColor={currentTheme.text}
                                     autoCapitalize="none"
                                     onChangeText={setSurveyAnswer}
@@ -185,6 +192,8 @@ export default QuestFeedbackScreen = ({route, navigation}) => {
                                 style={styles.submitButton}
                                 mode="contained"
                                 onPress={onSubmit}
+                                disabled={submitButtonTapped}
+                                accessibilityLabel={submitButtonTapped ? 'Submitting quest feedback' : 'Submit'}
                             >
                                 <Text
                                     style={styles.submitButtonText}> Submit </Text>

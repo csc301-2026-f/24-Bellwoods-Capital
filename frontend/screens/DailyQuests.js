@@ -128,7 +128,7 @@ const DailyQuests = ({ navigation }) => {
     if (loading) {
         return (
             <View style={{ marginTop: 50, alignItems: "center" }}>
-                <ActivityIndicator color={currentTheme.headerTitle} />
+                <ActivityIndicator accessibilityLabel="Loading daily quests" color={currentTheme.headerTitle} />
             </View>
         );
     }
@@ -161,6 +161,8 @@ const DailyQuests = ({ navigation }) => {
                 ]}
                 onPress={handleGenerateNew}
                 disabled={cooldownActive || generating}
+                accessibilityRole="button"
+                accessibilityState={{disabled: cooldownActive || generating, busy: generating}}
             >
                 <Text style={[styles.generateButtonText, { color: currentTheme.background }]}>
                     {generating

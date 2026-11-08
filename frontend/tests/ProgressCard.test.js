@@ -1,4 +1,5 @@
 import React from 'react';
+import '@testing-library/react-native/extend-expect';
 import TestRenderer, { act } from 'react-test-renderer';
 import JourneyProgressCard from '../components/JourneyProgressCard';
 import { Provider as PaperProvider } from 'react-native-paper';
@@ -57,6 +58,8 @@ describe('<JourneyProgressCard />', () => {
     expect(component.getByText("10m spent")).toBeDefined()
     expect(component.getByText("1h 10m remaining")).toBeDefined()
     expect(component.getByText("2 of 4")).toBeDefined()
+    expect(component.getByRole('progressbar', {name: 'Quest progress for test'}))
+      .toHaveAccessibilityValue({min: 0, max: 4, now: 2, text: '2 of 4 quests completed'});
   });
 
   it('renders modal, checks if hidden initially', () => {
@@ -106,5 +109,7 @@ describe('<JourneyProgressCard />', () => {
                 expect(component.getByTestId("details-modal")).toBeDefined()
             });
         });  
+        fireEvent.press(component.getByRole('button', {name: 'Close quest progress details'}));
+        await waitFor(() => expect(component.queryByTestId('modal-pop-up')).toBeNull());
     });
 });

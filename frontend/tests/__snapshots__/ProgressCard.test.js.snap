@@ -101,6 +101,17 @@ exports[`<JourneyProgressCard /> renders correctly 1`] = `
         </View>
       </View>
       <View
+        accessibilityLabel="Quest progress for test"
+        accessibilityRole="progressbar"
+        accessibilityValue={
+          {
+            "max": 0,
+            "min": 0,
+            "now": 0,
+            "text": "0 of 0 quests completed",
+          }
+        }
+        accessible={true}
         style={
           {
             "alignSelf": "stretch",
@@ -125,7 +136,10 @@ exports[`<JourneyProgressCard /> renders correctly 1`] = `
           }
         >
           <Text
+            accessibilityElementsHidden={true}
+            accessible={false}
             allowFontScaling={false}
+            importantForAccessibility="no"
             selectable={false}
             style={
               [
@@ -186,7 +200,10 @@ exports[`<JourneyProgressCard /> renders correctly 1`] = `
           testID="progress-bar"
         >
           <Text
+            accessibilityElementsHidden={true}
+            accessible={false}
             allowFontScaling={false}
+            importantForAccessibility="no"
             selectable={false}
             style={
               [

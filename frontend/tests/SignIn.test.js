@@ -3,6 +3,14 @@ import TestRenderer, { act } from 'react-test-renderer';
 import SignIn from '../screens/Authentication/LogIn';
 import { NetworkContext } from "../contexts/Networking"
 
+// LogIn's password eye icon (Ionicons) loads fonts, which needs the native font module.
+jest.mock('expo-font', () => ({
+  useFonts: () => [true],
+  isLoaded: jest.fn(() => true),
+  loadAsync: jest.fn(() => Promise.resolve()),
+}));
+
+
 const mockNavigate = jest.fn();
 const mockNavigation = {
   navigate: mockNavigate,
@@ -26,23 +34,26 @@ describe('<SignIn />', () => {
   });
 
   it('toggles the checkbox state', async () => {
-    const testRenderer = TestRenderer.create(
-      <NetworkContext.Provider value={mockNetworkContext}>
-        <SignIn navigation={mockNavigation} />
-      </NetworkContext.Provider>
-    );
-
-    const rememberMeText = testRenderer.root.findByProps({ children: 'Remember Me' });
-
-    // Find the CheckBox component
-    const checkBox = testRenderer.root.findByProps({ testID: 'rememberMeCheckBox' });
-
-    expect(checkBox.props.value).toBe(false);
-
+    let testRenderer;
+    // Let the screen finish loading the remembered sign-in before toggling.
     await act(async () => {
-      checkBox.props.onValueChange();
+      testRenderer = TestRenderer.create(
+        <NetworkContext.Provider value={mockNetworkContext}>
+          <SignIn navigation={mockNavigation} />
+        </NetworkContext.Provider>
+      );
     });
 
-    expect(checkBox.props.value).toBe(true);
+    testRenderer.root.findByProps({ children: 'Remember me' });
+
+    // Remember me is on by default and only remembers the username or email, never the password.
+    const findCheckBox = () => testRenderer.root.findByProps({ testID: 'rememberMeCheckBox' });
+    expect(findCheckBox().props.value).toBe(true);
+
+    await act(async () => {
+      findCheckBox().props.onValueChange();
+    });
+
+    expect(findCheckBox().props.value).toBe(false);
   });
 });

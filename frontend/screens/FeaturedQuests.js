@@ -128,6 +128,9 @@ export default class FeaturedQuests extends React.Component {
                         flex: 1,
                     }}>
                         <Icon
+                            accessible={false}
+                            accessibilityElementsHidden
+                            importantForAccessibility="no"
                             name={
                                 this.state.selectedJourneys.has(journey.id)
                                     ? "checkbox-marked"
@@ -167,6 +170,9 @@ export default class FeaturedQuests extends React.Component {
         >
             <View style={{flexDirection: "row", alignItems: "center", flex: 1}}>
                 <Icon
+                    accessible={false}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no"
                     name={
                         this.state.selectedOthers
                             ? "checkbox-marked"
@@ -572,6 +578,7 @@ export default class FeaturedQuests extends React.Component {
                             <View style={styles.searchContainer}>
                                 <TextInput
                                     placeholder="Search Quests"
+                                    accessibilityLabel="Search quests"
                                     placeholderTextColor={theme.text + "99"}
                                     style={styles.searchInput}
                                     onChangeText={this.handleSearch}
@@ -586,16 +593,20 @@ export default class FeaturedQuests extends React.Component {
                                         style={styles.filterButton}
                                         onPress={() => this.handleSearch("")}
                                         testID="clear-search"
+                                        accessibilityRole="button"
+                                        accessibilityLabel="Clear quest search"
                                     >
-                                        <Icon name="close-circle" size={22} color={theme.text}/>
+                                        <Icon accessible={false} accessibilityElementsHidden importantForAccessibility="no" name="close-circle" size={22} color={theme.text}/>
                                     </TouchableOpacity>
                                 )}
                                 <TouchableOpacity
                                     style={styles.filterButton}
                                     onPress={() => this.setFilterModalVisible(true)}
                                     testID="filter-icon"
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Filter quests"
                                 >
-                                    <Icon name="filter-variant" size={24} color={theme.text}/>
+                                    <Icon accessible={false} accessibilityElementsHidden importantForAccessibility="no" name="filter-variant" size={24} color={theme.text}/>
                                 </TouchableOpacity>
                             </View>
                             <Modal
@@ -607,8 +618,8 @@ export default class FeaturedQuests extends React.Component {
                                 }}
                             >
                                 <View style={styles.modalOverlay}>
-                                    <View style={styles.modalContent}>
-                                        <Text style={styles.modalHeading}>Filter Quests</Text>
+                                    <View accessibilityViewIsModal style={styles.modalContent}>
+                                        <Text accessibilityRole="header" style={styles.modalHeading}>Filter Quests</Text>
 
                                         {/* Journeys heading, styled like the other sections; Others counts as one selection. */}
                                         <View style={{width: "100%"}}>
@@ -675,6 +686,7 @@ export default class FeaturedQuests extends React.Component {
                                                 <TouchableOpacity 
                                                     style={[styles.modalButton, {backgroundColor: theme.cardBackground}]}
                                                     onPress={this.resetFilter}
+                                                    accessibilityRole="button"
                                                 >
                                                     <Text style={[styles.modalButtonText, {color: theme.text}]}>
                                                         Reset
@@ -685,6 +697,7 @@ export default class FeaturedQuests extends React.Component {
                                             {/* Filter/close button. */}
                                             <TouchableOpacity
                                                 style={styles.modalButton}
+                                                accessibilityRole="button"
                                                 onPress={() => {
                                                     if (hasSelection) {
                                                         this.applyFilter();

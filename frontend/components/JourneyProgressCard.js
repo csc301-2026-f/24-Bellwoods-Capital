@@ -155,9 +155,11 @@ const JourneyProgressCard = (props) => {
                             />
                             <TouchableOpacity
                                 onPress={() => setShowModal(false)}
+                                accessibilityRole="button"
+                                accessibilityLabel="Close quest progress details"
                                 style={styles.closeButton}
                             >
-                                <Ionicons name="close" size={20} color={"white"} />
+                                <Ionicons accessible={false} accessibilityElementsHidden importantForAccessibility="no" name="close" size={20} color={"white"} />
                             </TouchableOpacity>
                         </View>
 
@@ -198,13 +200,18 @@ const JourneyProgressCard = (props) => {
                     </View>
                 </View>
 
-                <View style={styles.progressBarContainer}>
+                <View
+                    accessible
+                    accessibilityRole="progressbar"
+                    accessibilityLabel={`Quest progress for ${incompleteJourney.name}`}
+                    accessibilityValue={{min: 0, max: incompleteJourney.quests.length, now: completeQuestsNum, text: `${completeQuestsNum} of ${incompleteJourney.quests.length} quests completed`}}
+                    style={styles.progressBarContainer}>
                     <View style={dynamicStyles.progressBarBackground}>
                         <Icon name="flag-checkered" size={22} color={currentTheme.inactiveTint} style={{
                             position: 'absolute',
                             right: 10,
                             top: 8
-                        }}/>
+                        }} accessible={false} accessibilityElementsHidden importantForAccessibility="no"/>
                     </View>
                     <LinearGradient testID="progress-bar"
                                     colors={[currentTheme.filledProgressBar1, currentTheme.filledProgressBar2]}
@@ -217,7 +224,7 @@ const JourneyProgressCard = (props) => {
                             position: 'absolute',
                             right: 15,
                             top: 7
-                        }}/>
+                        }} accessible={false} accessibilityElementsHidden importantForAccessibility="no"/>
                     </LinearGradient>
                 </View>
 

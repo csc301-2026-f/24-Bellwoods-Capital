@@ -145,6 +145,24 @@ class UserTestCase(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('token', response.data)
 
+    def test_login_with_email(self):
+        """Test that an active account can receive a token using its email address."""
+        response = self.client.post(reverse('api-user-login'), {
+            'identifier': 'TEST.EMAIL@gmail.com',
+            'password': 'p@$$w0rd'
+        }, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('token', response.data)
+        self.assertEqual(response.data['username'], self.user.username)
+
+    def test_activation_check_accepts_email(self):
+        """Test that the activation check finds an account by email address."""
+        response = self.client.get(reverse('api-user-is-active'), {
+            'identifier': 'TEST.EMAIL@gmail.com'
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data['active'])
+
     def test_get_user_meta(self):
         """Test fetching user meta data."""
         response = self.client.get(reverse('api-user-set-notification-time'), format='json')

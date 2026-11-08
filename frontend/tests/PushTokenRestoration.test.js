@@ -32,8 +32,12 @@ describe('push registration during authentication with concurrent React updates'
         // Exercise real React scheduling, not the synchronous setState in the node harness.
         jest.useRealTimers();
         jest.clearAllMocks();
+        // The login endpoint now returns the real username too, and signIn checks the response is OK.
         global.fetch = jest.fn(async endpoint => ({
-            json: async () => endpoint.includes('is_active') ? {active: true} : {token: 'login-auth'},
+            ok: true,
+            json: async () => endpoint.includes('is_active')
+                ? {active: true}
+                : {token: 'login-auth', username: 'localtester'},
         }));
         storage = new Map([['token', 'saved-auth'], ['username', 'localtester']]);
         AsyncStorage.getItem.mockImplementation(async key => storage.get(key) || null);
