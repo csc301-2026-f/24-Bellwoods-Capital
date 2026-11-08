@@ -5,7 +5,9 @@ name: App builds
 #
 # Both use the existing "production" profile in frontend/eas.json:
 #   - Android: an APK you can install directly.
-#   - iOS: an App Store-signed IPA, installed through TestFlight once submitted.
+#   - iOS: an App Store-signed IPA, built with Xcode 26 (Apple's minimum) and
+#     sent to TestFlight automatically once it finishes (--auto-submit uses the
+#     "production" submit profile and the App Store Connect key stored on EAS).
 #
 # The builds run on EAS, not here. This job only starts them and finishes in
 # about two minutes, so it barely uses the repo's Actions minutes. A green run
@@ -60,11 +62,22 @@ jobs:
       # EAS reads the app config, which loads the config plugins in node_modules.
       - run: npm ci
 
-      - name: Start builds on EAS
+      - name: Start Android APK build on EAS
         run: >
           eas build
-          --platform all
+          --platform android
           --profile production
+          --non-interactive
+          --no-wait
+          --message "main @ ${GITHUB_SHA::7}"
+
+      # Only iOS is auto-submitted: the APK can't be uploaded to Google Play.
+      - name: Start iOS build on EAS and submit it to TestFlight
+        run: >
+          eas build
+          --platform ios
+          --profile production
+          --auto-submit
           --non-interactive
           --no-wait
           --message "main @ ${GITHUB_SHA::7}"

@@ -35,6 +35,9 @@
       "android": {
         "buildType": "apk"
       },
+      "ios": {
+        "image": "macos-sequoia-15.6-xcode-26.0"
+      },
       "autoIncrement": true
     }
   },
