@@ -23,7 +23,9 @@ on:
       - ".github/workflows/eas-build.yml"
   workflow_dispatch:
 
-# If several merges land close together, only the newest one starts builds.
+# If a second merge lands while this job is still starting builds (about two
+# minutes), the older run is cancelled before it reaches EAS. Builds that have
+# already been sent to EAS keep running; cancelling here doesn't stop them.
 concurrency:
   group: eas-build
   cancel-in-progress: true
