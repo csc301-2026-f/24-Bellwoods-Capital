@@ -15,6 +15,8 @@ jest.mock('expo-font', () => ({
 const mockConfig = {environment: 'bare'};
 const mockApple = {missing: false, module: null};
 
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
+
 jest.mock('expo-constants', () => {
     const actual = jest.requireActual('expo-constants');
     const constants = new Proxy(actual.default || {}, {
@@ -187,8 +189,8 @@ describe('<AppleSignInButton />', () => {
 });
 
 describe('Log In screen with the Apple button', () => {
-    const LogIn = require('../screens/Authentication/LogIn').default;
-    const navigation = {navigate: jest.fn()};
+    const LogIn = require('../screens/onboarding/AuthScreens').LogIn;
+    const navigation = {navigate: jest.fn(), goBack: jest.fn(), canGoBack: () => true};
     const originalOS = Platform.OS;
 
     beforeEach(() => {
@@ -203,7 +205,7 @@ describe('Log In screen with the Apple button', () => {
     function renderLogIn() {
         return render(
             <NetworkContext.Provider value={{signIn: jest.fn(), appleSignIn: jest.fn()}}>
-                <LogIn navigation={navigation} route={{params: ''}} />
+                <LogIn navigation={navigation} route={{params: {}}} />
             </NetworkContext.Provider>
         );
     }
@@ -211,7 +213,7 @@ describe('Log In screen with the Apple button', () => {
     it('shows the Apple button at the end of the login form on iOS', async () => {
         setup();
         const screen = renderLogIn();
-        expect(screen.getByText('Sign in')).toBeTruthy();
+        expect(screen.getByText('Log in')).toBeTruthy();
         expect(screen.getByText('Forgot password?')).toBeTruthy();
         await waitFor(() => expect(screen.getByText('Continue with Apple')).toBeTruthy());
     });
@@ -220,7 +222,7 @@ describe('Log In screen with the Apple button', () => {
         setup({os: 'android'});
         const screen = renderLogIn();
         await act(async () => {});
-        expect(screen.getByText('Sign in')).toBeTruthy();
+        expect(screen.getByText('Log in')).toBeTruthy();
         expect(screen.queryByText('Continue with Apple')).toBeNull();
     });
 });

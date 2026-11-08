@@ -50,11 +50,15 @@ const SIFT_OVERLAP = 0.35;
  * Every row is driven by one shared `siftProgress` value (0 → 1), so the
  * passed rows move exactly when the user's row passes them.
  *
+ * `indexOffset`: how many of the top places are shown outside the FlatList
+ * (the redesign's podium shows 1st to 3rd above it). Rows still pass their
+ * full-board index to <RankUpRow>; scrolling subtracts the offset.
+ *
  * Render the FlatList and <RankUpCelebration> inside
  * <RankUpProvider value={rankUpState}>, spread `rankUpState.listProps` onto
  * the FlatList, and wrap each row in <RankUpRow>.
  */
-export function useRankUp(username, {visibleCount = Infinity, board} = {}) {
+export function useRankUp(username, {visibleCount = Infinity, board, indexOffset = 0} = {}) {
     const [rankUp, setRankUp] = useState(null);
     const previous = useRef(null); // {period, month, usernames}
     const nextId = useRef(0);
@@ -162,12 +166,19 @@ export function useRankUp(username, {visibleCount = Infinity, board} = {}) {
         const index = pendingScroll.current;
         if (index === null || !listRef.current) return;
         try {
-            listRef.current.scrollToIndex({index, viewPosition: 0.3, animated: !isReduceMotionOn()});
+            if (index < indexOffset) {
+                // A place shown above the list (the podium): scroll to the top.
+                listRef.current.scrollToOffset({offset: 0, animated: !isReduceMotionOn()});
+            } else {
+                listRef.current.scrollToIndex({
+                    index: index - indexOffset, viewPosition: 0.3, animated: !isReduceMotionOn(),
+                });
+            }
             pendingScroll.current = null;
         } catch (error) {
             // Row not there yet; try again when the content changes.
         }
-    }, []);
+    }, [indexOffset]);
 
     useEffect(() => {
         pendingScroll.current = rankUp ? rankUp.newIndex : null;

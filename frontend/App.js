@@ -1,25 +1,23 @@
 import "react-native-gesture-handler";
-import React from "react";
-import {NavigationContainer} from "@react-navigation/native";
-import WelcomeScreen from "./screens/WelcomeScreen";
-import SplashScreen from "./screens/Authentication/SplashScreen";
+import React, {useContext, useEffect, useState} from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import {NavigationContainer, DefaultTheme} from "@react-navigation/native";
+import {StatusBar, Platform} from "react-native";
+import {Provider as PaperProvider} from "react-native-paper";
+import {SafeAreaProvider} from "react-native-safe-area-context";
+import {useFonts} from "expo-font";
+import {Fraunces_300Light, Fraunces_400Regular, Fraunces_400Regular_Italic} from "@expo-google-fonts/fraunces";
+import {Geist_400Regular, Geist_500Medium, Geist_600SemiBold} from "@expo-google-fonts/geist";
+import * as Notifications from "expo-notifications";
+import * as NavigationBar from "expo-navigation-bar";
 import LoginStackNavigator from "./navigation/LoginStackNavigator";
 import {MainStack} from "./navigation/MainStackNavigator";
-import {StatusBar, StyleSheet, Text, View, Bar} from 'react-native';
-import {LinearGradient} from 'expo-linear-gradient';
-import {Button} from 'react-native-elements';
-import {MD3DarkTheme, Provider as PaperProvider} from 'react-native-paper';
-import {DefaultTheme} from '@react-navigation/native';
 import {NetworkContext, NetworkContextProvider} from "./contexts/Networking";
 import {ThemeContext, ThemeProvider} from "./contexts/ThemeContext";
-import * as Notifications from 'expo-notifications';
-import {Platform} from "react-native";
-
-// Import the new tutorial components
-import {TutorialOverlay} from "./components/TutorialOverlay";
-import {useTutorial} from "./hooks/useTutorial";
+import {Splash} from "./screens/onboarding/AuthScreens";
+import {setupKey} from "./screens/onboarding/SetupScreens";
 import WelcomeBack from "./components/animations/WelcomeBack";
-import * as NavigationBar from 'expo-navigation-bar';
+import {notificationRoute} from "./utils/notificationRoute";
 
 // SDK 52 foreground presentation behavior, shared by Android and iOS.
 Notifications.setNotificationHandler({
@@ -30,39 +28,49 @@ Notifications.setNotificationHandler({
     }),
 });
 
-// Create a component that wraps the main content with tutorial
-const MainContentWithTutorial = () => {
-    const {showTutorial, isChecking, completeTutorial} = useTutorial();
+// Shows the splash while the saved session is checked.
+const Boot = () => {
+    const context = useContext(NetworkContext);
+    useEffect(() => {
+        context.loadToken();
+    }, []);
+    return <Splash/>;
+};
 
+// The signed-in app. "Welcome back" plays once per login or restored session, but not for someone
+// who hasn't finished setup yet (a brand-new account goes straight into the setup screens).
+const SignedIn = () => {
+    const context = useContext(NetworkContext);
+    const [setupDone, setSetupDone] = useState(null);
+    useEffect(() => {
+        AsyncStorage.getItem(setupKey(context.username))
+            .then((v) => setSetupDone(v === "true"), () => setSetupDone(false));
+    }, []);
     return (
         <>
-            <NetworkContext.Consumer>
-                {(context) => {
-                    return context.isLoading ? (
-                        <SplashScreen/>
-                    ) : context.isAuthenticated ? (
-                        <>
-                            <MainStack/>
-                            {/* Mounted with the authenticated branch, so it plays once per
-                                login or restored session. First-run users get the tutorial
-                                instead. */}
-                            <WelcomeBack ready={!isChecking} skip={showTutorial}/>
-                        </>
-                    ) : (
-                        <LoginStackNavigator/>
-                    );
-                }}
-            </NetworkContext.Consumer>
-
-            <TutorialOverlay
-                visible={showTutorial}
-                onComplete={completeTutorial}
-            />
+            <MainStack/>
+            <WelcomeBack ready={setupDone !== null} skip={!setupDone}/>
         </>
     );
 };
 
-export default class App extends React.Component {
+// Splash while the saved session loads, then the signed-in app or the welcome flow.
+// The redesign replaces the old tutorial overlay with the "How it works" onboarding screen.
+const MainContent = () => (
+    <NetworkContext.Consumer>
+        {(context) => {
+            return context.isLoading ? (
+                <Boot/>
+            ) : context.isAuthenticated ? (
+                <SignedIn/>
+            ) : (
+                <LoginStackNavigator/>
+            );
+        }}
+    </NetworkContext.Consumer>
+);
+
+class AppContent extends React.Component {
     navigationRef = React.createRef();
 
     constructor(props) {
@@ -82,11 +90,36 @@ export default class App extends React.Component {
             this.setState({notification});
         });
 
-        this.responseListener = Notifications.addNotificationResponseReceivedListener(response => {
-            console.log("Notification response received:", response);
-        });
+        // Streak reminders open Today; quest reminders open that quest.
+        this.responseListener = Notifications.addNotificationResponseReceivedListener(this.openNotification);
+        // A tap that launched the app can arrive before this listener exists.
+        Notifications.getLastNotificationResponseAsync?.().then((response) => response && this.openNotification(response))
+            .catch(() => {});
 
     }
+
+    openedNotification = null;
+    pendingRoute = null;
+
+    openNotification = (response) => {
+        const id = response?.notification?.request?.identifier;
+        if (id && id === this.openedNotification) return;
+        this.openedNotification = id;
+        this.pendingRoute = notificationRoute(response?.notification?.request?.content?.data);
+        this.flushPendingRoute();
+    };
+
+    // Waits until you're signed in and on the tabs (e.g. when the tap launched the app), then opens the route.
+    flushPendingRoute = () => {
+        const nav = this.navigationRef.current;
+        if (!this.pendingRoute || !nav?.isReady()) return;
+        const root = nav.getRootState();
+        // Not while signed out or still in first-time setup: those don't show the tabs yet.
+        if (root?.routes?.[root.index]?.name !== "Tabs") return;
+        const route = this.pendingRoute;
+        this.pendingRoute = null;
+        nav.navigate(...route);
+    };
 
     componentWillUnmount() {
         if (this.notificationListener) {
@@ -106,6 +139,7 @@ export default class App extends React.Component {
         console.log("Rendering");
 
         return (
+            <SafeAreaProvider>
             <PaperProvider>
                 <ThemeProvider>
                     <NetworkContextProvider>
@@ -128,13 +162,14 @@ export default class App extends React.Component {
                                 }
                                 return (
                                     <NavigationContainer
-                                        ref={this.navigationRef} theme={Theme}>
+                                        ref={this.navigationRef} theme={Theme}
+                                        onReady={this.flushPendingRoute} onStateChange={this.flushPendingRoute}>
                                         <StatusBar
                                             barStyle={themeContext.currentTheme.statusBar}
                                             backgroundColor={themeContext.currentTheme.background}
                                             translucent={false}
                                         />
-                                        <MainContentWithTutorial/>
+                                        <MainContent/>
                                     </NavigationContainer>
                                 );
                             }}
@@ -142,6 +177,18 @@ export default class App extends React.Component {
                     </NetworkContextProvider>
                 </ThemeProvider>
             </PaperProvider>
+            </SafeAreaProvider>
         );
     }
+}
+
+export default function App() {
+    const [fontsLoaded] = useFonts({
+        Fraunces_300Light, Fraunces_400Regular, Fraunces_400Regular_Italic,
+        Geist_400Regular, Geist_500Medium, Geist_600SemiBold,
+    });
+    if (!fontsLoaded) {
+        return null;
+    }
+    return <AppContent/>;
 }

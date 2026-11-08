@@ -19,6 +19,8 @@ jest.mock('expo-font', () => ({
 const mockConfig = {clientId: 'test-client-id', iosClientId: 'test-ios-client-id', environment: 'bare'};
 const mockGoogle = {missing: false, module: null};
 
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
+
 jest.mock('expo-constants', () => {
     const actual = jest.requireActual('expo-constants');
     const constants = new Proxy(actual.default || {}, {
@@ -264,8 +266,8 @@ describe('<GoogleSignInButton />', () => {
 
 describe('Sign Up screen with the Google button', () => {
     // Imported here so the mocks above apply.
-    const SignUp1 = require('../screens/Authentication/SignUp1').default;
-    const navigation = {navigate: jest.fn()};
+    const SignUp1 = require('../screens/onboarding/AuthScreens').CreateAccount;
+    const navigation = {navigate: jest.fn(), goBack: jest.fn(), canGoBack: () => true};
 
     beforeEach(() => {
         jest.spyOn(console, 'log').mockImplementation(() => {});
@@ -301,8 +303,8 @@ describe('Sign Up screen with the Google button', () => {
 });
 
 describe('Log In screen with the Google button', () => {
-    const LogIn = require('../screens/Authentication/LogIn').default;
-    const navigation = {navigate: jest.fn()};
+    const LogIn = require('../screens/onboarding/AuthScreens').LogIn;
+    const navigation = {navigate: jest.fn(), goBack: jest.fn(), canGoBack: () => true};
 
     beforeEach(() => {
         jest.spyOn(console, 'log').mockImplementation(() => {});
@@ -315,15 +317,15 @@ describe('Log In screen with the Google button', () => {
     function renderLogIn() {
         return render(
             <NetworkContext.Provider value={{signIn: jest.fn(), googleSignIn: jest.fn()}}>
-                <LogIn navigation={navigation} route={{params: ''}} />
+                <LogIn navigation={navigation} route={{params: {}}} />
             </NetworkContext.Provider>
         );
     }
 
-    it('offers "Continue with Google" under Sign in when Google is available', () => {
+    it('offers "Continue with Google" under Log in when Google is available', () => {
         setup();
         const screen = renderLogIn();
-        expect(screen.getByText('Sign in')).toBeTruthy();
+        expect(screen.getByText('Log in')).toBeTruthy();
         expect(screen.getByText('or')).toBeTruthy();
         expect(screen.getByText('Continue with Google')).toBeTruthy();
     });
@@ -331,7 +333,7 @@ describe('Log In screen with the Google button', () => {
     it('shows only the normal login form when Google is unavailable', () => {
         setup({google: 'missing'});
         const screen = renderLogIn();
-        expect(screen.getByText('Sign in')).toBeTruthy();
+        expect(screen.getByText('Log in')).toBeTruthy();
         expect(screen.queryByText('Continue with Google')).toBeNull();
         expect(screen.queryByText('or')).toBeNull();
     });

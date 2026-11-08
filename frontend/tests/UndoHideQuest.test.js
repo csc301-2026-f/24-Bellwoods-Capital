@@ -1,27 +1,132 @@
+import React from "react";
+import {act, fireEvent, screen, waitFor, within} from "@testing-library/react-native";
+import ExploreScreen, {filterQuests} from "../screens/explore/ExploreScreen";
+import UnlockScreen from "../screens/explore/UnlockScreen";
+import QuestDetailScreen from "../screens/quest/QuestDetailScreen";
 import {NetworkContextProvider} from "../contexts/Networking";
-import FeaturedQuests from "../screens/FeaturedQuests";
+import {renderScreen} from "./helpers/renderScreen";
 
+jest.mock("@react-navigation/native", () => require("./helpers/renderScreen").mockNavigation());
+jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
+jest.mock("../components/ChatSelectModal", () => ({ChatSelectModal: () => null}));
 jest.mock("../contexts/networkingHelpers/BackendURL", () => "http://backend.test");
+jest.useRealTimers();
+// These walk through real sheets and a short delay between them, which is slow when the whole suite runs at once.
+jest.setTimeout(20000);
 
-const questA = {id: 1, name: "Quest A"};
-const questB = {id: 2, name: "Quest B"};
-const questC = {id: 3, name: "Quest C"};
-const questD = {id: 4, name: "Quest D"};
-
-// Lets us call a component's methods without rendering it: setState just merges into this.state
-function useFakeSetState(component) {
+// Lets us call the provider's methods without rendering it: setState just merges into this.state.
+function fakeSetState(component) {
     component.setState = (update) => {
         const changes = typeof update === "function" ? update(component.state, component.props) : update;
         component.state = {...component.state, ...changes};
     };
 }
 
+const questA = {id: 1, name: "Quest A"};
+const questB = {id: 2, name: "Quest B"};
+const questC = {id: 3, name: "Quest C"};
+const questD = {id: 4, name: "Quest D"};
+
+// Renders Explore's Quests list with these quests.
+const renderExplore = (quests, extra = {}) => {
+    const network = {
+        journeys: [],
+        getFeaturedQuests: jest.fn().mockResolvedValue(quests),
+        fetchQuestHistory: jest.fn().mockResolvedValue([]),
+        getActiveJourneys: jest.fn().mockResolvedValue([]),
+        getCoins: jest.fn().mockResolvedValue(10),
+        getFeaturedJourneys: jest.fn().mockResolvedValue([]),
+        getHiddenQuests: jest.fn().mockResolvedValue([]),
+        hideQuest: jest.fn().mockResolvedValue({hidden: true}),
+        unhideQuest: jest.fn().mockResolvedValue({hidden: false}),
+        ...extra,
+    };
+    return {...renderScreen(ExploreScreen, {network}), network};
+};
+const rowNames = () => screen.getAllByRole("button", {name: /^View quest: /})
+    .map((r) => r.props.accessibilityLabel.replace(/^View quest: /, "").split(",")[0]);
+// Long-press a row, choose Hide this quest, then confirm.
+const hideQuest = async (name) => {
+    fireEvent(screen.getByRole("button", {name: new RegExp(`^View quest: ${name}`)}), "longPress");
+    fireEvent.press(await screen.findByText("Hide this quest", {}, {timeout: 5000}));
+    fireEvent.press(await screen.findByTestId("confirm-hide-quest", {}, {timeout: 5000}));
+    await act(async () => {});
+};
+
+// Hide and Undo in exactly the same spot (PRs #73 and #85), on the redesigned Explore screen.
+describe("Explore hide and Undo", () => {
+    it("hides a quest, then Undo puts it back in its original spot without reloading the list", async () => {
+        const {network} = renderExplore([questA, questB, questC, questD]);
+        await screen.findByText("Quest C", {}, {timeout: 5000});
+        await hideQuest("Quest C");
+        expect(network.hideQuest).toHaveBeenCalledWith(3);
+        expect(rowNames()).toEqual(["Quest A", "Quest B", "Quest D"]);
+        expect(screen.getByText("Quest hidden")).toBeTruthy();
+
+        await act(async () => { fireEvent.press(screen.getByText("Undo")); });
+        expect(network.unhideQuest).toHaveBeenCalledWith(3);
+        expect(rowNames()).toEqual(["Quest A", "Quest B", "Quest C", "Quest D"]);
+        expect(network.getFeaturedQuests).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText("Quest hidden")).toBeNull();
+    });
+
+    it.each([["the first", questA, 0], ["the last", questD, 3]])("restores %s quest in place", async (_, quest, index) => {
+        renderExplore([questA, questB, questC, questD]);
+        await screen.findByText(quest.name);
+        await hideQuest(quest.name);
+        await act(async () => { fireEvent.press(screen.getByText("Undo")); });
+        expect(rowNames()[index]).toBe(quest.name);
+        expect(rowNames()).toHaveLength(4);
+    });
+
+    it("doesn't offer Undo when hiding fails", async () => {
+        renderExplore([questA, questB], {hideQuest: jest.fn().mockResolvedValue(null)});
+        await screen.findByText("Quest B");
+        await hideQuest("Quest B");
+        expect(screen.queryByText("Undo")).toBeNull();
+        expect(rowNames()).toEqual(["Quest A", "Quest B"]);
+    });
+
+    it("doesn't put the quest back when unhiding fails", async () => {
+        renderExplore([questA, questB], {unhideQuest: jest.fn().mockResolvedValue(null)});
+        await screen.findByText("Quest B");
+        await hideQuest("Quest B");
+        await act(async () => { fireEvent.press(screen.getByText("Undo")); });
+        expect(rowNames()).toEqual(["Quest A"]);
+    });
+
+    it("restores only once when Undo is pressed twice quickly", async () => {
+        let finish;
+        const {network} = renderExplore([questA, questB], {
+            unhideQuest: jest.fn(() => new Promise((resolve) => { finish = resolve; })),
+        });
+        await screen.findByText("Quest B");
+        await hideQuest("Quest B");
+        const undo = screen.getByText("Undo");
+        fireEvent.press(undo);
+        fireEvent.press(undo);
+        await act(async () => finish({hidden: false}));
+        expect(network.unhideQuest).toHaveBeenCalledTimes(1);
+        expect(rowNames()).toEqual(["Quest A", "Quest B"]);
+    });
+
+    it("keeps a purchased quest that has the same id, and restores to the right spot", async () => {
+        const purchased = {id: 3, name: "Bought quest", is_unlocked: true};
+        renderExplore([questA, purchased, questB, questC]);
+        await screen.findByText("Quest C", {}, {timeout: 5000});
+        await hideQuest("Quest C");
+        expect(rowNames()).toEqual(["Quest A", "Bought quest", "Quest B"]);
+        await act(async () => { fireEvent.press(screen.getByText("Undo")); });
+        expect(rowNames()).toEqual(["Quest A", "Bought quest", "Quest B", "Quest C"]);
+    });
+});
+
 describe("insertHiddenQuestInPlace", () => {
     let provider;
 
     beforeEach(() => {
         provider = new NetworkContextProvider({});
-        useFakeSetState(provider);
+        fakeSetState(provider);
         provider.state = {...provider.state, allQuests: [questA, questB, questD]};
     });
 
@@ -65,104 +170,5 @@ describe("insertHiddenQuestInPlace", () => {
         provider.state = {...provider.state, allQuests: [questA, purchasedQuest, questB, questD]};
         provider.insertHiddenQuestInPlace(questC, 3);
         expect(provider.state.allQuests).toEqual([questA, purchasedQuest, questB, questC, questD]);
-    });
-});
-
-describe("FeaturedQuests hide and Undo", () => {
-    let screen;
-    let context;
-
-    beforeEach(() => {
-        screen = new FeaturedQuests({allQuests: [questA, questB, questC, questD], allJourneys: []});
-        useFakeSetState(screen);
-        context = {
-            hideQuest: jest.fn().mockResolvedValue({quest_id: questC.id, hidden: true}),
-            unhideQuest: jest.fn().mockResolvedValue({quest_id: questC.id, hidden: false}),
-            insertHiddenQuestInPlace: jest.fn(),
-            getFeaturedQuests: jest.fn(),
-        };
-        screen.context = context;
-    });
-
-    async function hide(quest) {
-        screen.handleHideQuest(quest);
-        await screen.confirmHideQuest();
-    }
-
-    it("remembers the hidden quest's original position", async () => {
-        await hide(questC);
-        expect(screen.state.undoableHiddenQuest).toBe(questC);
-        expect(screen.state.undoableHiddenIndex).toBe(2);
-    });
-
-    it("Undo restores the quest to its original position", async () => {
-        await hide(questC);
-        await screen.undoHideQuest(questC);
-        expect(context.unhideQuest).toHaveBeenCalledWith(questC.id);
-        expect(context.insertHiddenQuestInPlace).toHaveBeenCalledWith(questC, 2);
-    });
-
-    it("Undo does not reload (reshuffle) the quest list", async () => {
-        await hide(questC);
-        await screen.undoHideQuest(questC);
-        expect(context.getFeaturedQuests).not.toHaveBeenCalled();
-    });
-
-    it("Undo works for the first quest in the list", async () => {
-        await hide(questA);
-        await screen.undoHideQuest(questA);
-        expect(context.insertHiddenQuestInPlace).toHaveBeenCalledWith(questA, 0);
-    });
-
-    it("Undo works for the last quest in the list", async () => {
-        await hide(questD);
-        await screen.undoHideQuest(questD);
-        expect(context.insertHiddenQuestInPlace).toHaveBeenCalledWith(questD, 3);
-    });
-
-    it("Undo clears the Undo prompt", async () => {
-        await hide(questC);
-        await screen.undoHideQuest(questC);
-        expect(screen.state.undoableHiddenQuest).toBeNull();
-        expect(screen.state.undoableHiddenIndex).toBeNull();
-    });
-
-    it("does not offer Undo when hiding fails", async () => {
-        context.hideQuest.mockResolvedValue(null);
-        await hide(questC);
-        expect(screen.state.undoableHiddenQuest).toBeNull();
-        expect(screen.state.undoableHiddenIndex).toBeNull();
-    });
-
-    it("does not put the quest back when unhiding fails", async () => {
-        await hide(questC);
-        context.unhideQuest.mockResolvedValue(null);
-        await screen.undoHideQuest(questC);
-        expect(context.insertHiddenQuestInPlace).not.toHaveBeenCalled();
-    });
-
-    it("does nothing when Undo is pressed with no quest", async () => {
-        await screen.undoHideQuest(null);
-        expect(context.unhideQuest).not.toHaveBeenCalled();
-        expect(context.insertHiddenQuestInPlace).not.toHaveBeenCalled();
-    });
-
-    it("dismissing the Undo prompt forgets the saved position", async () => {
-        await hide(questC);
-        await screen.dismissUndoPrompt();
-        expect(screen.state.undoableHiddenQuest).toBeNull();
-        expect(screen.state.undoableHiddenIndex).toBeNull();
-    });
-        it("pressing Undo twice quickly only restores the quest once", async () => {
-        await hide(questC);
-        await Promise.all([screen.undoHideQuest(questC), screen.undoHideQuest(questC)]);
-        expect(context.unhideQuest).toHaveBeenCalledTimes(1);
-        expect(context.insertHiddenQuestInPlace).toHaveBeenCalledTimes(1);
-    });
-    it("saves the hidden quest's position, not a purchased quest with the same id", async () => {
-        const purchasedQuest = {id: 3, name: "Purchased Quest", is_unlocked: true};
-        screen.props = {...screen.props, allQuests: [purchasedQuest, questA, questB, questC, questD]};
-        await hide(questC);
-        expect(screen.state.undoableHiddenIndex).toBe(3);
     });
 });

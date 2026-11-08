@@ -2,6 +2,7 @@ import React, {useContext, useEffect, useState} from "react";
 import {ActivityIndicator, Alert, Platform, StyleSheet, View} from "react-native";
 import Constants from "expo-constants";
 import {NetworkContext} from "../contexts/Networking";
+import {colors, radius, size} from "../theme/tokens";
 
 /*
  * "Continue with Apple" button. iOS only.
@@ -117,12 +118,12 @@ const AppleSignInButton = () => {
     return (
         <View style={styles.container}>
             {loading ? (
-                <ActivityIndicator color="#000000" />
+                <ActivityIndicator color={colors.ink} />
             ) : (
                 <AppleAuthenticationButton
                     buttonType={apple.AppleAuthenticationButtonType.CONTINUE}
                     buttonStyle={apple.AppleAuthenticationButtonStyle.BLACK}
-                    cornerRadius={8}
+                    cornerRadius={radius.button}
                     style={styles.button}
                     onPress={onPress}
                     testID="apple-sign-in-button"
@@ -132,14 +133,16 @@ const AppleSignInButton = () => {
     );
 };
 
+// Apple's own native button (its guidelines require it), sized like the redesign's buttons.
 const styles = StyleSheet.create({
     container: {
-        alignItems: "center",
-        marginTop: 16,
+        alignSelf: "stretch",
+        height: size.button,
+        justifyContent: "center",
     },
     button: {
-        width: 300,
-        height: 44,
+        width: "100%",
+        height: size.button,
     },
 });
 

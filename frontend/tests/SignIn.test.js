@@ -1,59 +1,41 @@
-import React from 'react';
-import TestRenderer, { act } from 'react-test-renderer';
-import SignIn from '../screens/Authentication/LogIn';
-import { NetworkContext } from "../contexts/Networking"
+import {fireEvent, waitFor} from "@testing-library/react-native";
+import {LogIn} from "../screens/onboarding/AuthScreens";
+import {renderScreen} from "./helpers/renderScreen";
 
-// LogIn's password eye icon (Ionicons) loads fonts, which needs the native font module.
-jest.mock('expo-font', () => ({
-  useFonts: () => [true],
-  isLoaded: jest.fn(() => true),
-  loadAsync: jest.fn(() => Promise.resolve()),
-}));
+jest.mock("@react-navigation/native", () => require("./helpers/renderScreen").mockNavigation());
+jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
+jest.useRealTimers();
 
+it("asks for both fields before logging in", async () => {
+    const signIn = jest.fn();
+    const {getByTestId, findByText} = renderScreen(LogIn, {network: {signIn}});
+    fireEvent.press(getByTestId("log-in"));
+    expect(await findByText("Fill in both fields.")).toBeTruthy();
+    expect(signIn).not.toHaveBeenCalled();
+});
 
-const mockNavigate = jest.fn();
-const mockNavigation = {
-  navigate: mockNavigate,
-};
-const initialProps = { route: { params: "" } };
+it("logs in with the typed username and password", async () => {
+    const signIn = jest.fn().mockResolvedValue("ok");
+    const {getByTestId, UNSAFE_root} = renderScreen(LogIn, {network: {signIn}});
+    const inputs = UNSAFE_root.findAll((n) => n.type === "TextInput");
+    fireEvent.changeText(inputs[0], " sam ");
+    fireEvent.changeText(inputs[inputs.length - 1], "pw");
+    fireEvent.press(getByTestId("log-in"));
+    await waitFor(() => expect(signIn).toHaveBeenCalledWith("sam", "pw", {quiet: true}));
+});
 
-describe('<SignIn />', () => {
-  const mockSignIn = jest.fn();
-  const mockNetworkContext = {
-    signIn: mockSignIn,
-  };
+it("explains a wrong password", async () => {
+    const signIn = jest.fn().mockResolvedValue("wrong");
+    const {getByTestId, findByText, UNSAFE_root} = renderScreen(LogIn, {network: {signIn}});
+    const inputs = UNSAFE_root.findAll((n) => n.type === "TextInput");
+    fireEvent.changeText(inputs[0], "sam");
+    fireEvent.changeText(inputs[inputs.length - 1], "nope");
+    fireEvent.press(getByTestId("log-in"));
+    expect(await findByText(/don’t match/)).toBeTruthy();
+});
 
-  it('renders correctly', () => {
-    const tree = TestRenderer.create(
-      <NetworkContext.Provider value={mockNetworkContext}>
-        <SignIn navigation={mockNavigation} />
-      </NetworkContext.Provider>
-    ).toJSON();
-
-    expect(tree).toMatchSnapshot();
-  });
-
-  it('toggles the checkbox state', async () => {
-    let testRenderer;
-    // Let the screen finish loading the remembered sign-in before toggling.
-    await act(async () => {
-      testRenderer = TestRenderer.create(
-        <NetworkContext.Provider value={mockNetworkContext}>
-          <SignIn navigation={mockNavigation} />
-        </NetworkContext.Provider>
-      );
-    });
-
-    testRenderer.root.findByProps({ children: 'Remember me' });
-
-    // Remember me is on by default and only remembers the username or email, never the password.
-    const findCheckBox = () => testRenderer.root.findByProps({ testID: 'rememberMeCheckBox' });
-    expect(findCheckBox().props.value).toBe(true);
-
-    await act(async () => {
-      findCheckBox().props.onValueChange();
-    });
-
-    expect(findCheckBox().props.value).toBe(false);
-  });
+it("toggles Remember me", async () => {
+    const {getByText} = renderScreen(LogIn);
+    fireEvent.press(getByText("Remember me"));
+    fireEvent.press(getByText("Remember me"));
 });

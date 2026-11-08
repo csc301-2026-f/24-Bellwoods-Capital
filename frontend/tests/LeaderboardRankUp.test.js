@@ -5,8 +5,7 @@ import {act, fireEvent, render, screen, within} from '@testing-library/react-nat
 import {NetworkContext} from '../contexts/Networking';
 import {ThemeContext} from '../contexts/ThemeContext';
 import {neutralLightTheme} from '../themes/themes';
-import FriendsLeaderboard from '../screens/FriendsLeaderboard';
-import GlobalLeaderboard from '../screens/GlobalLeaderboard';
+import BuddiesScreen from '../screens/buddies/BuddiesScreen';
 import {
     computeRankChange,
     easeInOutSine,
@@ -51,6 +50,7 @@ jest.mock('../components/animations/reduceMotion', () => ({
     isReduceMotionOn: () => mockReduceMotion,
     useReduceMotion: () => mockReduceMotion,
 }));
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 
 beforeEach(async () => {
     mockReduceMotion = false;
@@ -162,11 +162,29 @@ describe('seen rank storage', () => {
     });
 });
 
-const renderWithContexts = (ui, netContext) => render(
-    <ThemeContext.Provider value={{currentTheme: neutralLightTheme}}>
-        <NetworkContext.Provider value={netContext}>{ui}</NetworkContext.Provider>
-    </ThemeContext.Provider>
-);
+// The leaderboard lives in the Buddies tab (Chats | Leaderboard). Ranks 1-3 sit on a podium above
+// the list, so a climb that stays below the podium glides a list row, and a climb onto the podium
+// pops your podium spot instead.
+const navigation = {navigate: jest.fn()};
+const renderBoard = async (netContext, {scope = 'Everyone'} = {}) => {
+    const utils = render(
+        <ThemeContext.Provider value={{currentTheme: neutralLightTheme}}>
+            <NetworkContext.Provider value={netContext}><BuddiesScreen navigation={navigation}/></NetworkContext.Provider>
+        </ThemeContext.Provider>
+    );
+    await flush();
+    await act(async () => {
+        fireEvent.press(screen.getByRole('tab', {name: 'Leaderboard'}));
+    });
+    await flush();
+    if (scope === 'Buddies') {
+        await act(async () => {
+            fireEvent.press(screen.getByRole('radio', {name: 'Buddies'}));
+        });
+        await flush();
+    }
+    return utils;
+};
 
 // Let the screen's async fetch resolve.
 const flush = async () => {
@@ -199,78 +217,98 @@ const continuePastCelebration = () => {
 const friend = (id, username, xp) => ({
     id, username, firstname: username.toUpperCase(), lastname: 'Friend', monthly_xp: xp,
 });
+// Six buddies ahead of "me" at 10 XP, so I start 7th, below the podium.
+const BUDDIES = [
+    friend(1, 'alex', 90), friend(2, 'blair', 80), friend(3, 'casey', 70),
+    friend(4, 'drew', 50), friend(5, 'eli', 30), friend(6, 'finn', 20),
+];
+const chatsContext = {
+    getChats: jest.fn(async () => []),
+    getAllChatMetadata: jest.fn(async () => ({})),
+    fetchBuddyRequest: jest.fn(async () => []),
+};
+const row = (username) => screen.getByLabelText(new RegExp(`@${username},`));
+const queryRow = (username) => screen.queryByLabelText(new RegExp(`@${username},`));
 
-describe('<FriendsLeaderboard /> rank-up', () => {
+describe('Buddies leaderboard rank-up', () => {
     let myXp;
     let netContext;
 
     beforeEach(() => {
         myXp = 10;
         netContext = {
+            ...chatsContext,
             username: 'me',
             // Deliberately never updated, like the real context value captured
             // by the screen's closure. The screen must use getUserMeta's result.
             userInfo: {firstname: 'Me', lastname: 'User', monthlyXP: 0, lastMonthXP: 0},
             getUserMeta: jest.fn(async () => ({monthly_xp: myXp, last_month_xp: 0})),
-            fetchBuddy: jest.fn(async () => [
-                friend(1, 'alex', 50),
-                friend(2, 'blair', 30),
-                friend(3, 'casey', 20),
-            ]),
+            fetchBuddy: jest.fn(async () => BUDDIES),
         };
     });
 
     it('does not animate on the first load', async () => {
-        renderWithContexts(<FriendsLeaderboard/>, netContext);
-        await flush();
-        expect(screen.getByText('@me')).toBeTruthy();
+        await renderBoard(netContext, {scope: 'Buddies'});
+        expect(row('me')).toBeTruthy();
+        expect(screen.getByLabelText('7. You, @me, 10 XP')).toBeTruthy();
         expect(screen.queryByTestId('rank-up-celebration')).toBeNull();
     });
 
     it('celebrates full screen, then climbs the list after Continue', async () => {
-        renderWithContexts(<FriendsLeaderboard/>, netContext);
-        await flush(); // me is 4th with 10 XP
+        await renderBoard(netContext, {scope: 'Buddies'}); // me is 7th with 10 XP
 
-        myXp = 40; // now 2nd, ahead of blair and casey
+        myXp = 40; // now 5th, ahead of eli and finn
         await pullToRefresh();
 
         // 1. Full-screen celebration: photo in a ring, green fill, new rank, one line.
         expect(screen.getByTestId('rank-up-celebration')).toBeTruthy();
-        expect(screen.getByTestId('rank-up-avatar')).toBeTruthy();
         // "Me User" has no photo, so the portrait shows initials.
         expect(within(screen.getByTestId('rank-up-avatar')).getByText('MU')).toBeTruthy();
         expect(screen.getByTestId('rank-up-wave', {includeHiddenElements: true})).toBeTruthy();
-        expect(screen.getByText('You went up 2 places · Friends')).toBeTruthy();
+        expect(screen.getByText('You went up 2 places · Buddies')).toBeTruthy();
         // The rank starts at the old one and lands on the new one as the ring closes.
-        expect(screen.getByText('4th')).toBeTruthy();
+        expect(screen.getByText('7th')).toBeTruthy();
         advance(RING_CLOSES_MS);
-        expect(screen.getByText('2nd')).toBeTruthy();
-        expect(screen.queryByText('4th')).toBeNull();
+        expect(screen.getByText('5th')).toBeTruthy();
+        expect(screen.queryByText('7th')).toBeNull();
         // The row waits behind it, held at its old spot.
         expect(screen.getByTestId('rank-up-moving-row')).toBeTruthy();
 
-        // 2. Continue closes it; the row climbs with a solid backing and no badge.
+        // 2. Continue closes it; the row climbs with a solid backing.
         continuePastCelebration();
         expect(screen.queryByTestId('rank-up-celebration')).toBeNull();
         expect(screen.getByTestId('rank-up-moving-row')).toBeTruthy();
         expect(screen.getAllByTestId('rank-up-backdrop')).toHaveLength(1);
-        expect(screen.queryByText(/Ranks?!/)).toBeNull();
 
         // 3. Once it has settled, every row is back to normal.
         advance(siftTotalMs(2) + 100);
         expect(screen.queryByTestId('rank-up-moving-row')).toBeNull();
         expect(screen.queryByTestId('rank-up-backdrop')).toBeNull();
+        expect(screen.getByLabelText('5. You, @me, 40 XP')).toBeTruthy();
+    });
+
+    it('celebrates a climb onto the podium, with no list row to glide', async () => {
+        await renderBoard(netContext, {scope: 'Buddies'});
+        myXp = 85; // 2nd
+        await pullToRefresh();
+        expect(screen.getByText('You went up 5 places · Buddies')).toBeTruthy();
+        expect(screen.queryByTestId('rank-up-moving-row')).toBeNull();
+
+        continuePastCelebration();
+        expect(screen.queryByTestId('rank-up-celebration')).toBeNull();
+        expect(screen.getByLabelText('2. You, @me, 85 XP')).toBeTruthy();
+        advance(siftTotalMs(5) + 100);
+        expect(screen.getByLabelText('2. You, @me, 85 XP')).toBeTruthy();
     });
 
     it('shows everything at once and lets Continue skip ahead', async () => {
-        renderWithContexts(<FriendsLeaderboard/>, netContext);
-        await flush();
+        await renderBoard(netContext, {scope: 'Buddies'});
         myXp = 40;
         await pullToRefresh();
 
         // Rank, caption and button are there from the start, before the green.
-        expect(screen.getByText('4th')).toBeTruthy();
-        expect(screen.getByText('You went up 2 places · Friends')).toBeTruthy();
+        expect(screen.getByText('7th')).toBeTruthy();
+        expect(screen.getByText('You went up 2 places · Buddies')).toBeTruthy();
         fireEvent.press(screen.getByText('Continue'));
         // The row starts climbing while the celebration is still dissolving.
         advance(200);
@@ -282,47 +320,41 @@ describe('<FriendsLeaderboard /> rank-up', () => {
     });
 
     it('celebrates a climb earned while away from the leaderboard', async () => {
-        const first = renderWithContexts(<FriendsLeaderboard/>, netContext);
-        await flush(); // seen at 4th
-        first.unmount();
+        const first = await renderBoard(netContext, {scope: 'Buddies'});
+        first.unmount(); // seen at 7th
 
         myXp = 40; // earned elsewhere in the app
-        renderWithContexts(<FriendsLeaderboard/>, netContext);
-        await flush();
+        await renderBoard(netContext, {scope: 'Buddies'});
         expect(screen.getByTestId('rank-up-celebration')).toBeTruthy();
-        expect(screen.getByText('You went up 2 places · Friends')).toBeTruthy();
-        expect(screen.getByText('4th')).toBeTruthy();
+        expect(screen.getByText('You went up 2 places · Buddies')).toBeTruthy();
+        expect(screen.getByText('7th')).toBeTruthy();
 
         // Seen now, so opening it again does not celebrate twice.
         continuePastCelebration();
         advance(siftTotalMs(2) + 100);
         screen.unmount();
-        renderWithContexts(<FriendsLeaderboard/>, netContext);
-        await flush();
+        await renderBoard(netContext, {scope: 'Buddies'});
         expect(screen.queryByTestId('rank-up-celebration')).toBeNull();
     });
 
     it('ignores a rank seen in an earlier month', async () => {
-        await saveSeenRank(seenRankKey('friends', 'me', 'current'), 3, '2000-01');
+        await saveSeenRank(seenRankKey('friends', 'me', 'current'), 6, '2000-01');
         myXp = 40;
-        renderWithContexts(<FriendsLeaderboard/>, netContext);
-        await flush();
-        expect(screen.getByText('@me')).toBeTruthy(); // loaded, 2nd
+        await renderBoard(netContext, {scope: 'Buddies'});
+        expect(row('me')).toBeTruthy(); // loaded, 5th
         expect(screen.queryByTestId('rank-up-celebration')).toBeNull();
     });
 
     it('with Reduce Motion on, shows the new rank at once and skips the climb', async () => {
         mockReduceMotion = true;
-        renderWithContexts(<FriendsLeaderboard/>, netContext);
-        await flush(); // 4th
+        await renderBoard(netContext, {scope: 'Buddies'}); // 7th
         myXp = 40;
         await pullToRefresh();
 
-        // The finished state from the start: no counting from 4th.
+        // The finished state from the start: no counting from 7th.
         expect(screen.getByTestId('rank-up-celebration')).toBeTruthy();
-        expect(screen.getByText('2nd')).toBeTruthy();
-        expect(screen.queryByText('4th')).toBeNull();
-        expect(screen.getByText('You went up 2 places · Friends')).toBeTruthy();
+        expect(screen.getByText('5th')).toBeTruthy();
+        expect(screen.queryByText('7th')).toBeNull();
         // The green fades in at full size instead of spreading out.
         const wave = screen.getByTestId('rank-up-wave', {includeHiddenElements: true});
         expect(StyleSheet.flatten(wave.props.style).transform).toBeUndefined();
@@ -337,23 +369,21 @@ describe('<FriendsLeaderboard /> rank-up', () => {
 
     it('starts fresh in a new month, even if the board stayed open', async () => {
         jest.setSystemTime(new Date(2026, 9, 31, 23, 50));
-        renderWithContexts(<FriendsLeaderboard/>, netContext);
-        await flush(); // 4th in October
+        await renderBoard(netContext, {scope: 'Buddies'}); // 7th in October
 
         jest.setSystemTime(new Date(2026, 10, 1, 0, 10));
-        myXp = 40; // 2nd, but only because November started over
+        myXp = 40; // 5th, but only because November started over
         await pullToRefresh();
         expect(screen.queryByTestId('rank-up-celebration')).toBeNull();
 
         // November's first ranking is the new baseline: a real climb still counts.
         myXp = 60;
         await pullToRefresh();
-        expect(screen.getByText('You went up 1 place · Friends')).toBeTruthy();
+        expect(screen.getByText('You went up 1 place · Buddies')).toBeTruthy();
     });
 
     it('does not celebrate over another tab when a fetch finishes late', async () => {
-        renderWithContexts(<FriendsLeaderboard/>, netContext);
-        await flush(); // 4th
+        await renderBoard(netContext, {scope: 'Buddies'}); // 7th
 
         // A refresh starts, then the user switches tabs before it comes back.
         let respond;
@@ -368,7 +398,7 @@ describe('<FriendsLeaderboard /> rank-up', () => {
         });
         await setFocused(false);
         await act(async () => {
-            respond([friend(1, 'alex', 50), friend(2, 'blair', 30), friend(3, 'casey', 20)]);
+            respond(BUDDIES);
             await refreshing;
         });
         await flush();
@@ -377,11 +407,13 @@ describe('<FriendsLeaderboard /> rank-up', () => {
         // The climb wasn't used up: coming back to the board celebrates it.
         await setFocused(true);
         await flush();
-        expect(screen.getByText('You went up 2 places · Friends')).toBeTruthy();
+        expect(screen.getByText('You went up 2 places · Buddies')).toBeTruthy();
     });
 
-    // Starts a pull-to-refresh whose friends list only arrives when `respond` is called.
-    const startSlowRefresh = async () => {
+    it('ignores an old refresh that finishes after a newer load', async () => {
+        await renderBoard(netContext, {scope: 'Buddies'});
+
+        // Refresh, leave, and come back before the refresh returns.
         let respond;
         netContext.fetchBuddy.mockImplementationOnce(() => new Promise((resolve) => {
             respond = resolve;
@@ -391,83 +423,78 @@ describe('<FriendsLeaderboard /> rank-up', () => {
         await act(async () => {
             refreshing = list.props.refreshControl.props.onRefresh();
         });
-        return async (friends) => {
-            await act(async () => {
-                respond(friends);
-                await refreshing;
-            });
-            await flush();
-        };
-    };
-
-    it('ignores an old refresh that finishes after a newer load', async () => {
-        renderWithContexts(<FriendsLeaderboard/>, netContext);
-        await flush();
-
-        // Refresh, leave, and come back before the refresh returns.
-        const finishOldRefresh = await startSlowRefresh();
         await setFocused(false);
-        netContext.fetchBuddy.mockImplementation(async () => [friend(1, 'alex', 50), friend(4, 'drew', 45)]);
+        netContext.fetchBuddy.mockImplementation(async () => [...BUDDIES, friend(7, 'gale', 45)]);
         await setFocused(true);
         await flush();
-        expect(screen.getByText('@drew')).toBeTruthy();
+        expect(row('gale')).toBeTruthy();
 
-        // The old response (with blair, no drew) arrives last but changes nothing.
-        await finishOldRefresh([friend(1, 'alex', 50), friend(2, 'blair', 30)]);
-        expect(screen.getByText('@drew')).toBeTruthy();
-        expect(screen.queryByText('@blair')).toBeNull();
-    });
-
-    it('does not show a this-month celebration after switching to last month', async () => {
-        renderWithContexts(<FriendsLeaderboard/>, netContext);
-        await flush(); // 4th this month
-
-        myXp = 40; // a climb this month...
-        const finishRefresh = await startSlowRefresh();
-        // ...but the user switches to last month before it comes back.
+        // The old response (without gale) arrives last but changes nothing.
         await act(async () => {
-            fireEvent.press(screen.getByText('This Month'));
+            respond(BUDDIES);
+            await refreshing;
         });
         await flush();
-        expect(screen.getByText('Last Month')).toBeTruthy();
+        expect(row('gale')).toBeTruthy();
+    });
 
-        await finishRefresh([friend(1, 'alex', 50), friend(2, 'blair', 30), friend(3, 'casey', 20)]);
+    it('keeps each board separate: switching to Everyone and back is not a climb', async () => {
+        netContext.fetchAllUsers = jest.fn(async () => [
+            friend(1, 'alex', 90), {id: 9, username: 'me', firstname: 'Me', lastname: 'User', monthly_xp: 10},
+        ]);
+        await renderBoard(netContext, {scope: 'Buddies'}); // 7th of buddies
+        await act(async () => {
+            fireEvent.press(screen.getByRole('radio', {name: 'Everyone'}));
+        });
+        await flush(); // 2nd of everyone: a different board, not a climb
+        expect(screen.queryByTestId('rank-up-celebration')).toBeNull();
+        await act(async () => {
+            fireEvent.press(screen.getByRole('radio', {name: 'Buddies'}));
+        });
+        await flush();
         expect(screen.queryByTestId('rank-up-celebration')).toBeNull();
     });
 
     it('does not animate when the user drops', async () => {
         myXp = 40;
-        renderWithContexts(<FriendsLeaderboard/>, netContext);
-        await flush();
+        await renderBoard(netContext, {scope: 'Buddies'});
 
         myXp = 0;
         await pullToRefresh();
         expect(screen.queryByTestId('rank-up-celebration')).toBeNull();
         expect(screen.queryByTestId('rank-up-moving-row')).toBeNull();
     });
+
+    it('does not play while the Chats tab is showing', async () => {
+        render(
+            <ThemeContext.Provider value={{currentTheme: neutralLightTheme}}>
+                <NetworkContext.Provider value={netContext}><BuddiesScreen navigation={navigation}/></NetworkContext.Provider>
+            </ThemeContext.Provider>
+        );
+        await flush();
+        expect(netContext.fetchBuddy).not.toHaveBeenCalled();
+        expect(queryRow('me')).toBeNull();
+    });
 });
 
-describe('<GlobalLeaderboard /> rank-up', () => {
+describe('Everyone leaderboard rank-up', () => {
+    const everyone = (myXp) => [
+        friend(1, 'alex', 90), friend(2, 'blair', 80), friend(3, 'casey', 70), friend(4, 'drew', 20),
+        {id: 9, username: 'me', firstname: 'Me', lastname: 'User', monthly_xp: myXp},
+    ];
+
     it('celebrates a one-place climb', async () => {
         let myXp = 5;
-        const netContext = {
-            username: 'me',
-            fetchAllUsers: jest.fn(async () => [
-                friend(1, 'alex', 50),
-                friend(2, 'blair', 10),
-                {id: 9, username: 'me', firstname: 'Me', lastname: 'User', monthly_xp: myXp},
-            ]),
-        };
-        renderWithContexts(<GlobalLeaderboard/>, netContext);
-        await flush();
+        const netContext = {...chatsContext, username: 'me', fetchAllUsers: jest.fn(async () => everyone(myXp))};
+        await renderBoard(netContext);
         expect(screen.queryByTestId('rank-up-celebration')).toBeNull();
 
         myXp = 25;
         await pullToRefresh();
-        expect(screen.getByText('3rd')).toBeTruthy();
-        expect(screen.getByText('You went up 1 place · Global')).toBeTruthy();
+        expect(screen.getByText('5th')).toBeTruthy();
+        expect(screen.getByText('You went up 1 place · Everyone')).toBeTruthy();
         advance(RING_CLOSES_MS);
-        expect(screen.getByText('2nd')).toBeTruthy();
+        expect(screen.getByText('4th')).toBeTruthy();
 
         continuePastCelebration();
         expect(screen.getByTestId('rank-up-moving-row')).toBeTruthy();
@@ -476,15 +503,8 @@ describe('<GlobalLeaderboard /> rank-up', () => {
     });
 
     it('does not animate when nothing changed', async () => {
-        const netContext = {
-            username: 'me',
-            fetchAllUsers: jest.fn(async () => [
-                friend(1, 'alex', 50),
-                {id: 9, username: 'me', firstname: 'Me', lastname: 'User', monthly_xp: 5},
-            ]),
-        };
-        renderWithContexts(<GlobalLeaderboard/>, netContext);
-        await flush();
+        const netContext = {...chatsContext, username: 'me', fetchAllUsers: jest.fn(async () => everyone(5))};
+        await renderBoard(netContext);
         await pullToRefresh();
         expect(screen.queryByTestId('rank-up-celebration')).toBeNull();
     });

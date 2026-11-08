@@ -14,6 +14,7 @@
           "defaultChannel": "default"
         }
       ],
+      "expo-font",
       [
         "@react-native-google-signin/google-signin",
         {
@@ -24,9 +25,9 @@
       "expo-apple-authentication"
     ],
     "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff",
+      "image": "./assets/splash-thrive.png",
+      "resizeMode": "cover",
+      "backgroundColor": "#2F5D46",
       "plugins": [
         [
           "expo-image-picker",

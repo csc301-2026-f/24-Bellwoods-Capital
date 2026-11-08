@@ -7,10 +7,13 @@ import {
     View,
 } from "react-native";
 import ThumbsUpIcon from "./ThumbsUpIcon";
+import {categories, colors} from "../theme/tokens";
 
 const DURATION_MS = 3200;
 const PARTICLE_COUNT = 48;
-const COLORS = ["#F9C74F", "#F9844A", "#F3729B", "#90BE6D", "#43AADE", "#A98BE8"];
+// The redesign's quiet palette: evergreen and gold, plus the journey category colours.
+const COLORS = [colors.accent, colors.gold, categories.gratitude.dot, categories.kindness.dot,
+    categories.mindfulness.dot, categories.movement.dot, categories.sleep.dot];
 
 function getBadgeSize({width, height}) {
     const shortestSide = Math.min(width, height);
@@ -173,7 +176,9 @@ const styles = StyleSheet.create({
         borderRadius: 2,
     },
     badge: {
-        backgroundColor: "#FFF4D6",
+        backgroundColor: colors.accentTint,
+        borderWidth: 1,
+        borderColor: colors.line,
         alignItems: "center",
         justifyContent: "center",
     },

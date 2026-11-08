@@ -244,7 +244,8 @@ export class NetworkContextProvider extends React.Component {
     };
 
     // Send a new user registration date to the server, get a new token
-    signUp = async (username, password, email, firstName, lastName, age, sex, phone_number) => {
+    signUp = async (username, password, email, firstName, lastName, age, sex, phone_number, {quiet = false} = {}) => {
+        // Returns {ok, message}. With quiet, the result is not shown as an alert.
         const data = {
             method: "POST",
             headers: {
@@ -274,26 +275,30 @@ export class NetworkContextProvider extends React.Component {
             console.log(fetchResponse.ok)
 
             if (!fetchResponse.ok) {
-                this.registerFailAlert(respJson);
+                if (!quiet) this.registerFailAlert(respJson);
                 console.log(respJson);
                 this.setState({
                     registerSuccess: "f",
                 });
+                return {ok: false, message: respJson?.response || "Something went wrong. Try again."};
             } else {
-                this.registerSuccessAlert();
+                if (!quiet) this.registerSuccessAlert();
                 console.log("The user was registered, not activated yet.");
                 this.setState({
                     registerSuccess: "t",
                 });
+                return {ok: true};
             }
         } catch (e) {
             console.log("signUp fails");
             console.log(e);
+            return {ok: false, message: "Couldn't reach Thrive. Check your connection and try again."};
         }
     };
 
     // Send a username or email and password to the server, then load the signed-in account.
-    signIn = async (login, password) => {
+    signIn = async (login, password, {quiet = false} = {}) => {
+        // Returns "ok", "inactive", "wrong" or "network". With quiet, errors are not shown as alerts.
         const version = ++this.authVersion;
         const identifier = login.trim();
         // Check that the user has activated their account before trying to sign in
@@ -312,17 +317,17 @@ export class NetworkContextProvider extends React.Component {
             );
             let respJson = await fetchResponse.json();
             if (respJson.active === false) {
-                this.notActivatedAlert();
-                return false;
+                if (!quiet) this.notActivatedAlert();
+                return "inactive";
             } else if (respJson.active === "Unsuccessful" || respJson.active !== true) {
-                this.WrongPasswordAlert();
-                return false;
+                if (!quiet) this.WrongPasswordAlert();
+                return "wrong";
             }
         } catch (e) {
             console.log("Activation check failed");
             console.log(e);
-            this.displayNoConnectionAlert(e);
-            return false;
+            if (!quiet) this.displayNoConnectionAlert(e);
+            return "network";
         }
         const data2 = {
             method: "POST",
@@ -340,7 +345,7 @@ export class NetworkContextProvider extends React.Component {
             let fetchResponse = await fetch(url + "/api/auth/login/", data2);
             let respJson = await fetchResponse.json();
 
-            if (version !== this.authVersion) return false;
+            if (version !== this.authVersion) return "ok";
             if (fetchResponse.ok && respJson.token && respJson.username) {
                 console.log("Authenticated!");
                 const token = respJson.token;
@@ -358,22 +363,22 @@ export class NetworkContextProvider extends React.Component {
                 });
                 await this.setToken(token);
                 await AsyncStorage.setItem("username", username);
-                if (version !== this.authVersion) return false;
+                if (version !== this.authVersion) return "ok";
                 await this.checkIfAdmin();
                 await this.getUserMeta(token);
-                return true;
+                return "ok";
             } else {
                 console.log("Authentication Failed!");
-                this.WrongPasswordAlert();
-                return false;
+                if (!quiet) this.WrongPasswordAlert();
+                return "wrong";
                 // await this.fetchBuddy();
                 // await this.fetchBuddyRequest();
             }
         } catch (e) {
             console.log("signIn failed");
             console.log(e);
-            this.displayNoConnectionAlert(e);
-            return false;
+            if (!quiet) this.displayNoConnectionAlert(e);
+            return "network";
         }
     };
 
@@ -566,7 +571,8 @@ export class NetworkContextProvider extends React.Component {
     };
 
     //Send forgot password email to the user
-    ForgotPassword = async (email) => {
+    ForgotPassword = async (email, {quiet = false} = {}) => {
+        // Returns true if the reset email was sent. With quiet, the result is not shown as an alert.
         const data = {
             method: "POST",
             headers: {
@@ -582,20 +588,23 @@ export class NetworkContextProvider extends React.Component {
             let fetchResponse = await fetch(url + "/api/auth/reset_password/", data);
             let respJson = await fetchResponse.json();
             if (respJson.response === "Unsuccessful") {
-                this.forgotFailAlert();
+                if (!quiet) this.forgotFailAlert();
                 this.setState({
                     registerSuccess: "f",
                 });
+                return false;
             } else {
-                this.forgotSuccessAlert();
+                if (!quiet) this.forgotSuccessAlert();
                 console.log("Forgot password request successfully recorded.");
                 this.setState({
                     registerSuccess: "t",
                 });
+                return true;
             }
         } catch (e) {
             console.log("ForgotPassword fails");
             console.log(e);
+            return false;
         }
     };
 
@@ -939,6 +948,7 @@ export class NetworkContextProvider extends React.Component {
             this.setState({
                 coins: respJson.coins,
             });
+            return respJson.coins;
         } catch (e) {
             console.log("getCoins failed");
             console.log(e);
@@ -1226,30 +1236,20 @@ export class NetworkContextProvider extends React.Component {
                 numeric_field: numericField,
             }),
         };
-        const data2 = {
-            method: "GET",
-            headers: {
-                Authorization: "Token " + this.state.token,
-            },
-        };
         try {
             let fetchResponse = await fetch(
                 url + "/api/progress/completeQuest/" + questId + "/",
                 data
             );
             const respJson = await fetchResponse.json();
+            if (!fetchResponse.ok || respJson?.Success !== "Success") return null;
             if (journeyId === "FeaturedQuests") {
-                return [];
+                return respJson;
             }
-            let fetchResp = await fetch(
-                url + "/api/progress/checkCompleteJourney/" + journeyId + "/",
-                data2
-            );
-            await fetchResp.json();
-            // if(respJ.response == "true"){
-            //   return true
-            // }
-            return respJson;
+            // This check also retires the completed journey's progress. Preserve
+            // its result here; checking again on the XP screen loses the event.
+            const completion = await this.checkCompleteJourney(journeyId);
+            return {...respJson, journeyCompleted: completion?.response === "true"};
         } catch (e) {
             console.log("completeJourney fails");
             console.log(e);
@@ -1464,6 +1464,7 @@ export class NetworkContextProvider extends React.Component {
                 url + "/api/progress/checkCompleteJourney/" + jid + "/",
                 data
             );
+            if (!fetchResponse.ok) return null;
             return await fetchResponse.json();
         } catch (e) {
             console.log("checkCompleteJourney fails");
@@ -1557,7 +1558,8 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
-    getHiddenQuests = async () => {
+    getHiddenQuests = async ({quiet = false} = {}) => {
+        // With quiet, a failure returns null without an alert (used for the hidden-quest counts).
         const data = {
             method: "GET",
             headers: {
@@ -1576,7 +1578,7 @@ export class NetworkContextProvider extends React.Component {
             return quests;
         } catch (error) {
             console.error("getHiddenQuests failed:", error);
-            this.displayNoConnectionAlert(error);
+            if (!quiet) this.displayNoConnectionAlert(error);
             return null;
         }
     };
@@ -2291,6 +2293,59 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
+    // Save the topics picked during onboarding (also used by recommendations)
+    setUserInterests = async (interests) => {
+        try {
+            const response = await fetch(url + "/api/auth/set-user-interests/", {
+                method: "POST",
+                headers: {
+                    Accept: "application/json",
+                    "Content-Type": "application/json",
+                    Authorization: "Token " + this.state.token,
+                },
+                body: JSON.stringify({interests}),
+            });
+            return response.ok;
+        } catch (e) {
+            console.log("setUserInterests failed", e);
+            return false;
+        }
+    };
+
+    // Streak reminder settings: {enabled, time ("HH:MM:SS"), timezone}
+    getStreakReminderSettings = async () => {
+        try {
+            const response = await fetch(url + "/api/auth/get_streak_reminder_settings/", {
+                method: "GET",
+                headers: {Authorization: "Token " + this.state.token},
+            });
+            if (!response.ok) return null;
+            return await response.json();
+        } catch (e) {
+            console.log("getStreakReminderSettings failed", e);
+            return null;
+        }
+    };
+
+    setStreakReminderSettings = async (settings) => {
+        try {
+            const response = await fetch(url + "/api/auth/set_streak_reminder_settings/", {
+                method: "POST",
+                headers: {
+                    Accept: "application/json",
+                    "Content-Type": "application/json",
+                    Authorization: "Token " + this.state.token,
+                },
+                body: JSON.stringify(settings),
+            });
+            if (!response.ok) return null;
+            return await response.json();
+        } catch (e) {
+            console.log("setStreakReminderSettings failed", e);
+            return null;
+        }
+    };
+
     getRecommendedQuests = async (limit = 5) => {
         const data = {
             method: "GET",
@@ -2642,14 +2697,13 @@ export class NetworkContextProvider extends React.Component {
             if (!fetchResponse.ok) {
                 console.log("newQuest failed with status:", fetchResponse.status);
                 console.log(respJson);
-                this.displayInvalidInfoAlert();
+                // The quest screen owns failure alerts to avoid duplicate dialogs.
                 return [];
             }
             return respJson;
         } catch (e) {
             console.log("newQuest fails");
             console.log(e);
-            this.displayInvalidInfoAlert();
             return [];
         }
     };
@@ -2736,13 +2790,15 @@ export class NetworkContextProvider extends React.Component {
             }),
         };
         try {
-            await fetch(
+            const response = await fetch(
                 url + "/api/auth/accept_buddy_request/",
                 data
             );
+            return response.ok;
         } catch (e) {
             console.log("acceptBuddyRequest fails");
             console.log(e);
+            return false;
         }
     };
 
@@ -4224,6 +4280,9 @@ export class NetworkContextProvider extends React.Component {
 
                     // Methods for recommendation algorithm
                     getRecommendedQuests: this.getRecommendedQuests,
+                    setUserInterests: this.setUserInterests,
+                    getStreakReminderSettings: this.getStreakReminderSettings,
+                    setStreakReminderSettings: this.setStreakReminderSettings,
 
                     // Methods for surveys
                     getSurveyInfo: this.getSurveyInfo,

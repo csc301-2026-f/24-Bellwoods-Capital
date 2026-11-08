@@ -1,3 +1,5 @@
+import {thriveLightTheme} from "../theme/tokens";
+
 export const neutralLightTheme = {
     background: "#FFFFFF",
     text: "#333333",
@@ -250,4 +252,7 @@ export const greenAmoledTheme = {
     navigationBar: 'light'
 };
 
-export const theme = purpleLightTheme;
+// The redesign's palette, in the same shape as the themes above (see theme/tokens.js).
+export {thriveLightTheme};
+
+export const theme = thriveLightTheme;

@@ -1,68 +1,55 @@
-import React from 'react';
-import '@testing-library/react-native/extend-expect';
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
-import {Provider as PaperProvider} from 'react-native-paper';
-import QuestFeedbackScreen from '../screens/QuestFeedbackScreen';
-import {NetworkContext} from '../contexts/Networking';
+import "@testing-library/react-native/extend-expect";
+import {act, fireEvent, screen} from "@testing-library/react-native";
+import CheckInScreen from "../screens/quest/CheckInScreen";
+import {makeNavigation, renderScreen} from "./helpers/renderScreen";
 
-jest.mock('../screens/Achievements', () => ({
-    notifyOfNewlyCompletedAchievements: jest.fn(),
-}));
+// Screen-reader labels for the post-quest check-in (from the quest accessibility work on main).
 
-const quest = {id: 1, name: 'Take a walk', survey_question: 'What did you notice?'};
-const renderFeedback = (network = {}, navigation = {navigate: jest.fn()}) => render(
-    <PaperProvider>
-        <NetworkContext.Provider value={network}>
-            <QuestFeedbackScreen
-                route={{params: {quest, journey: null, answer: 'Done', numericField: ''}}}
-                navigation={navigation}
-            />
-        </NetworkContext.Provider>
-    </PaperProvider>
-);
+jest.mock("@react-navigation/native", () => require("./helpers/renderScreen").mockNavigation());
+jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
+jest.mock("../screens/Achievements", () => ({notifyOfNewlyCompletedAchievements: jest.fn()}));
+jest.useRealTimers();
 
-it('labels feedback inputs and exposes the current slider values', () => {
-    renderFeedback();
+const quest = {id: 1, name: "Take a walk", survey_question: "What did you notice?"};
+const params = {quest, journey: null, answer: "Done", numericField: ""};
 
-    const feeling = screen.getByLabelText('Rate your feeling after completing the quest');
-    const rating = screen.getByLabelText('Rate the quest');
-    expect(feeling.props.accessibilityRole).toBe('adjustable');
-    expect(rating.props.accessibilityRole).toBe('adjustable');
-    expect(feeling).toHaveAccessibilityValue({min: 1, max: 10, now: 5});
-    expect(rating).toHaveAccessibilityValue({min: 1, max: 10, now: 5});
+it("groups and labels the ratings and the survey question", () => {
+    renderScreen(CheckInScreen, {params});
+    expect(screen.getByRole("header", {name: "How did that feel?"})).toBeTruthy();
+    expect(screen.getByLabelText("Rate your feeling after completing the quest").props.accessibilityRole)
+        .toBe("radiogroup");
+    expect(screen.getByLabelText("Would you do it again?").props.accessibilityRole).toBe("radiogroup");
 
-    fireEvent(feeling, 'change', {nativeEvent: {value: 7}});
-    fireEvent(rating, 'change', {nativeEvent: {value: 9}});
-    expect(screen.getByLabelText('Rate your feeling after completing the quest'))
-        .toHaveAccessibilityValue({min: 1, max: 10, now: 7});
-    expect(screen.getByLabelText('Rate the quest'))
-        .toHaveAccessibilityValue({min: 1, max: 10, now: 9});
+    const great = screen.getByRole("radio", {name: "Great"});
+    expect(great.props.accessibilityState).toMatchObject({selected: false});
+    fireEvent.press(great);
+    expect(screen.getByRole("radio", {name: "Great"}).props.accessibilityState).toMatchObject({selected: true});
     expect(screen.getByLabelText(quest.survey_question)).toBeTruthy();
 });
 
-it('exposes Submit as disabled while feedback is pending and prevents repeat submissions', async () => {
-    let finishSubmission;
-    const pending = new Promise(resolve => { finishSubmission = resolve; });
+it("announces saving and ignores repeat taps while the check-in is sent", async () => {
+    let finish;
+    const pending = new Promise((resolve) => { finish = resolve; });
     const network = {
         getUserMeta: jest.fn().mockResolvedValue({level: 1, xp_carryover: 5, level_xp_requirement: 100}),
         getAllAchievements: jest.fn().mockResolvedValue([]),
+        getCoins: jest.fn().mockResolvedValue(10),
         completeQuest: jest.fn(() => pending),
         getStreak: jest.fn(),
     };
-    const navigation = {navigate: jest.fn()};
-    renderFeedback(network, navigation);
+    const navigation = makeNavigation();
+    renderScreen(CheckInScreen, {network, params, navigation});
 
-    await act(async () => {
-        fireEvent.press(screen.getByRole('button', {name: 'Submit', disabled: false}));
-    });
-
-    const submitting = screen.getByRole('button', {name: 'Submitting quest feedback', disabled: true});
-    expect(submitting).toBeDisabled();
-    await act(async () => fireEvent.press(submitting));
-    expect(network.getUserMeta).toHaveBeenCalledTimes(1);
+    // Press without awaiting the handler: it only resolves once the (pending) save finishes.
+    const press = async (element) => act(async () => { fireEvent.press(element); });
+    await press(screen.getByRole("button", {name: "Save and finish"}));
+    const saving = screen.getByRole("button", {name: "Submitting quest feedback"});
+    expect(saving).toBeDisabled();
+    await press(saving);
+    await press(screen.getByRole("button", {name: "Skip check-in"}));
     expect(network.completeQuest).toHaveBeenCalledTimes(1);
 
-    await act(async () => finishSubmission());
-    expect(navigation.navigate).toHaveBeenCalledWith('XP', expect.objectContaining({quest}));
-    expect(screen.getByRole('button', {name: 'Submit', disabled: false})).toBeEnabled();
+    await act(async () => finish());
+    expect(navigation.navigate).toHaveBeenCalledWith("XP", expect.objectContaining({quest}));
+    expect(screen.getByRole("button", {name: "Save and finish"})).toBeEnabled();
 });

@@ -1,21 +1,17 @@
 import React from "react";
 import {Alert} from "react-native";
-import {render, fireEvent} from "@testing-library/react-native";
-import {Provider as PaperProvider} from "react-native-paper";
-import Profile from "../screens/Profile";
+import {act, fireEvent, screen, waitFor} from "@testing-library/react-native";
+import ProfileScreen from "../screens/buddies/ProfileScreen";
 import {NetworkContextProvider} from "../contexts/Networking";
-import {purpleLightTheme} from "../themes/themes";
+import {renderScreen} from "./helpers/renderScreen";
 
-jest.mock("../contexts/networkingHelpers/BackendURL", () => "http://backend.test");
-jest.mock("expo-notifications", () => ({addPushTokenListener: jest.fn()}));
-jest.mock("@expo/vector-icons", () => ({
-    MaterialIcons: "MaterialIcons",
-    Ionicons: "Ionicons",
-}));
-jest.mock("react-native-vector-icons/FontAwesome5", () => ({__esModule: true, default: "Icon"}));
-jest.mock("react-native-vector-icons/MaterialCommunityIcons", () => ({__esModule: true, default: "Icon"}));
+jest.mock("@react-navigation/native", () => require("./helpers/renderScreen").mockNavigation());
+jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
+jest.mock("expo-image-picker", () => ({launchImageLibraryAsync: jest.fn(), requestMediaLibraryPermissionsAsync: jest.fn(),
+    MediaTypeOptions: {Images: "Images"}}));
+jest.useRealTimers();
 
-// Lets us call a component's methods without rendering it: setState just merges into this.state
+// Lets us call the provider's methods without rendering it: setState just merges into this.state.
 function fakeSetState(component) {
     component.setState = (update) => {
         const changes = typeof update === "function" ? update(component.state, component.props) : update;
@@ -23,76 +19,78 @@ function fakeSetState(component) {
     };
 }
 
-function createProfile(context, state = {}) {
-    const profile = new Profile({navigation: {navigate: jest.fn()}, route: {params: {}}});
-    fakeSetState(profile);
-    profile.context = context;
-    profile.state = {...profile.state, ...state};
-    return profile;
-}
+// Edit profile is the Profile screen for yourself (no username param).
+const editProfile = (userInfo = {}, extra = {}) => {
+    const network = {
+        username: "me", userInfo: {firstname: "Pat", lastname: "Lee", ...userInfo},
+        getUserEmail: jest.fn().mockResolvedValue("me@example.com"),
+        getUserMeta: jest.fn().mockResolvedValue({}),
+        setBio: jest.fn().mockResolvedValue({bio: "x"}), setPronouns: jest.fn().mockResolvedValue({pronouns: []}),
+        ...extra,
+    };
+    return {...renderScreen(ProfileScreen, {network}), network};
+};
+const save = async () => {
+    await act(async () => { fireEvent.press(screen.getByText("Save changes")); });
+};
 
-describe("Edit Profile bio input", () => {
-    function renderEditModal(profile) {
-        return render(<PaperProvider>{profile.renderEditModal(purpleLightTheme)}</PaperProvider>);
-    }
-
-    it("shows how many characters the bio has out of 150", () => {
-        const profile = createProfile({userInfo: {}}, {isEmailModalVisible: true, bioInput: "I love hiking"});
-        const {getByText} = renderEditModal(profile);
-        expect(getByText("13/150")).toBeTruthy();
-    });
-
-    it("stops the user from typing more than 150 characters", () => {
-        const profile = createProfile({userInfo: {}}, {isEmailModalVisible: true, bioInput: ""});
-        const {getByLabelText} = renderEditModal(profile);
-        expect(getByLabelText("Bio").props.maxLength).toBe(150);
-    });
-
-    it("typing in the bio box updates the bio being edited", () => {
-        const profile = createProfile({userInfo: {}}, {isEmailModalVisible: true, bioInput: ""});
-        const {getByLabelText} = renderEditModal(profile);
-        fireEvent.changeText(getByLabelText("Bio"), "hello");
-        expect(profile.state.bioInput).toBe("hello");
-    });
+// Someone else's profile.
+const friendProfile = (person) => renderScreen(ProfileScreen, {
+    params: {username: "sam"},
+    network: {
+        username: "me", buddies: [],
+        fetchUserByUsername: jest.fn().mockResolvedValue({username: "sam", firstname: "Sam", lastname: "Ray", ...person}),
+        getUserAchievements: jest.fn().mockResolvedValue([]), getAllAchievements: jest.fn().mockResolvedValue([]),
+        fetchBuddy: jest.fn().mockResolvedValue([]), fetchBuddyByUsername: jest.fn().mockResolvedValue(null),
+        fetchUserQuestHistory: jest.fn().mockResolvedValue([]),
+    },
 });
 
-describe("saveBio", () => {
-    let context;
-
-    beforeEach(() => {
-        jest.spyOn(Alert, "alert").mockImplementation(() => {});
-        context = {
-            setBio: jest.fn().mockResolvedValue({bio: "I love hiking"}),
-            getUserMeta: jest.fn(),
-        };
-    });
-
-    afterEach(() => {
-        Alert.alert.mockRestore();
+// Bio (PR #78), on the redesigned Edit profile and buddy profile.
+describe("Edit profile bio", () => {
+    it("shows how many characters the bio has out of 150, and stops at 150", () => {
+        editProfile({bio: "hello"});
+        expect(screen.getByText("5 / 150")).toBeTruthy();
+        expect(screen.getByDisplayValue("hello").props.maxLength).toBe(150);
+        fireEvent.changeText(screen.getByDisplayValue("hello"), "hello there");
+        expect(screen.getByText("11 / 150")).toBeTruthy();
     });
 
     it("saves the bio and refreshes the profile", async () => {
-        const profile = createProfile(context, {bioInput: "I love hiking"});
-        await profile.saveBio();
-        expect(context.setBio).toHaveBeenCalledWith("I love hiking");
-        expect(context.getUserMeta).toHaveBeenCalled();
-        expect(Alert.alert).not.toHaveBeenCalled();
+        const {network} = editProfile({bio: "old"});
+        fireEvent.changeText(screen.getByDisplayValue("old"), "new bio");
+        await save();
+        expect(network.setBio).toHaveBeenCalledWith("new bio");
+        expect(network.getUserMeta).toHaveBeenCalled();
     });
 
-    it("shows the server's error message when the bio is rejected", async () => {
-        context.setBio.mockResolvedValue({error: "Bio must be 150 characters or fewer."});
-        const profile = createProfile(context, {bioInput: "too long"});
-        await profile.saveBio();
-        expect(Alert.alert).toHaveBeenCalledWith("Error", "Bio must be 150 characters or fewer.");
-        expect(context.getUserMeta).not.toHaveBeenCalled();
+    it("shows the server's error, or a connection error, instead of failing silently", async () => {
+        const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+        editProfile({bio: "old"}, {setBio: jest.fn().mockResolvedValue({error: "Bio must be 150 characters or fewer."})});
+        fireEvent.changeText(screen.getByDisplayValue("old"), "new");
+        await save();
+        expect(alert).toHaveBeenCalledWith("Some changes weren’t saved", "Bio must be 150 characters or fewer.");
+        screen.unmount();
+        alert.mockClear();
+        editProfile({bio: "old"}, {setBio: jest.fn().mockResolvedValue(null)});
+        fireEvent.changeText(screen.getByDisplayValue("old"), "new");
+        await save();
+        expect(alert).toHaveBeenCalledWith("Some changes weren’t saved",
+            "Couldn’t save your bio. Check your connection and try again.");
+        alert.mockRestore();
+    });
+});
+
+describe("Buddy profile bio", () => {
+    it("shows a buddy's bio on their profile", async () => {
+        friendProfile({bio: "I like walks"});
+        expect(await screen.findByText("I like walks")).toBeTruthy();
     });
 
-    it("shows a connection error instead of failing silently", async () => {
-        context.setBio.mockResolvedValue(null);
-        const profile = createProfile(context, {bioInput: "I love hiking"});
-        await profile.saveBio();
-        expect(Alert.alert).toHaveBeenCalledWith("Error", expect.stringContaining("Couldn't save your bio"));
-        expect(context.getUserMeta).not.toHaveBeenCalled();
+    it("shows no About card when they haven't written one", async () => {
+        friendProfile({bio: ""});
+        await screen.findByText("@sam");
+        expect(screen.queryByText("About")).toBeNull();
     });
 });
 
@@ -132,25 +130,5 @@ describe("setBio", () => {
         const result = await provider.setBio("hello");
         expect(result).toBeNull();
         expect(provider.state.userInfo.bio).toBe("old bio");
-    });
-});
-
-describe("Friend profile bio", () => {
-    const friend = {username: "hiker", firstname: "Ann", lastname: "Lee", level: 3, xp_carryover: 20};
-
-    function renderFriendProfile(friendProfile) {
-        const profile = createProfile({username: "me"}, {isFriendProfile: true, loading: false, friendProfile});
-        return render(<PaperProvider>{profile.render()}</PaperProvider>);
-    }
-
-    it("shows a friend's bio on their profile", () => {
-        const {getByText} = renderFriendProfile({...friend, bio: "I love hiking"});
-        expect(getByText("I love hiking")).toBeTruthy();
-    });
-
-    it("shows no bio when the friend hasn't written one", () => {
-        const {getByText, queryByText} = renderFriendProfile({...friend, bio: ""});
-        expect(getByText("@hiker")).toBeTruthy();
-        expect(queryByText("I love hiking")).toBeNull();
     });
 });

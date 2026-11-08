@@ -1,8 +1,8 @@
 import React, {useContext, useState} from "react";
-import {TouchableOpacity, Text, ActivityIndicator, Alert, StyleSheet, View, Platform} from "react-native";
+import {Alert, StyleSheet, View, Platform} from "react-native";
 import Constants from "expo-constants";
-import Icon from "react-native-vector-icons/MaterialCommunityIcons";
 import {NetworkContext} from "../contexts/Networking";
+import {Button, Txt, colors} from "../ui";
 
 /*
  * "Continue with Google" button.
@@ -126,76 +126,33 @@ const GoogleSignInButton = ({onIdToken, style, showDivider}) => {
         }
     };
 
+    // Styled like the redesign's secondary button, so it sits under the main Log in / Continue button.
     return (
         <View style={[styles.container, style]}>
             {showDivider && (
                 <View style={styles.dividerRow}>
-                    <View style={styles.dividerLine} />
-                    <Text style={styles.dividerText}>or</Text>
-                    <View style={styles.dividerLine} />
+                    <View style={styles.dividerLine}/>
+                    <Txt variant="caption" color={colors.muted}>or</Txt>
+                    <View style={styles.dividerLine}/>
                 </View>
             )}
-            <TouchableOpacity
-                style={styles.button}
+            <Button
+                title="Continue with Google"
+                variant="secondary"
+                icon="google-logo"
                 onPress={handlePress}
-                disabled={loading}
-                accessibilityRole="button"
+                loading={loading}
                 accessibilityLabel="Continue with Google"
                 testID="google-sign-in-button"
-            >
-                {loading ? (
-                    <ActivityIndicator color="#3c4043" />
-                ) : (
-                    <>
-                        <Icon name="google" size={20} color="#3c4043" style={styles.icon} />
-                        <Text style={styles.text}>Continue with Google</Text>
-                    </>
-                )}
-            </TouchableOpacity>
+            />
         </View>
     );
 };
 
 const styles = StyleSheet.create({
-    container: {
-        alignItems: "center",
-        marginTop: 16,
-    },
-    button: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        width: 300,
-        height: 44,
-        borderRadius: 22,
-        borderWidth: 1,
-        borderColor: "#dadce0",
-        backgroundColor: "#ffffff",
-    },
-    icon: {
-        marginRight: 10,
-    },
-    dividerRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        width: 300,
-        marginBottom: 16,
-    },
-    dividerLine: {
-        flex: 1,
-        height: 1,
-        backgroundColor: "#dadce0",
-    },
-    dividerText: {
-        marginHorizontal: 12,
-        fontSize: 14,
-        color: "#80868b",
-    },
-    text: {
-        fontSize: 16,
-        fontWeight: "500",
-        color: "#3c4043",
-    },
+    container: {alignSelf: "stretch", gap: 16},
+    dividerRow: {flexDirection: "row", alignItems: "center", gap: 12},
+    dividerLine: {flex: 1, height: 1, backgroundColor: colors.line},
 });
 
 export default GoogleSignInButton;

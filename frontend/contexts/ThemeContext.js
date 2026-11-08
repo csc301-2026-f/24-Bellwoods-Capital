@@ -14,6 +14,7 @@ import {
     greenLightTheme,
     greenDarkTheme,
     greenAmoledTheme,
+    thriveLightTheme,
 } from '../themes/themes';
 
 // Default value used only when a component renders outside ThemeProvider
@@ -26,6 +27,7 @@ export const ThemeContext = createContext({
 });
 
 const THEME_MAP = {
+    thriveLightTheme,
     neutralLightTheme,
     neutralDarkTheme,
     neutralAmoledTheme,
@@ -41,8 +43,8 @@ const THEME_MAP = {
 };
 
 export const ThemeProvider = ({ children }) => {
-    const [currentThemeName, setCurrentThemeName] = useState('purpleLightTheme');
-    const [currentTheme, setCurrentTheme] = useState(purpleLightTheme);
+    const [currentThemeName, setCurrentThemeName] = useState('thriveLightTheme');
+    const [currentTheme, setCurrentTheme] = useState(thriveLightTheme);
 
     // Load saved theme on mount
     useEffect(() => {
@@ -52,7 +54,8 @@ export const ThemeProvider = ({ children }) => {
     const loadTheme = async () => {
         try {
             const savedTheme = await AsyncStorage.getItem('selectedTheme');
-            if (savedTheme && THEME_MAP[savedTheme]) {
+            // The redesign has a single light theme, so older saved colour themes are ignored.
+            if (savedTheme === 'thriveLightTheme') {
                 setCurrentThemeName(savedTheme);
                 setCurrentTheme(THEME_MAP[savedTheme]);
             }

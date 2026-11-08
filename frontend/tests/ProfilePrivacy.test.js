@@ -1,29 +1,18 @@
 import React from "react";
-import {Alert} from "react-native";
-import {render, fireEvent} from "@testing-library/react-native";
-import {Provider as PaperProvider} from "react-native-paper";
-import Profile from "../screens/Profile";
-import Settings from "../screens/reminders/Settings";
+import {act, fireEvent, screen} from "@testing-library/react-native";
+import ProfileScreen from "../screens/buddies/ProfileScreen";
+import SettingsScreen from "../screens/you/SettingsScreen";
 import {NetworkContextProvider} from "../contexts/Networking";
+import {renderScreen} from "./helpers/renderScreen";
 
+jest.mock("@react-navigation/native", () => require("./helpers/renderScreen").mockNavigation());
+jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
+jest.mock("expo-image-picker", () => ({launchImageLibraryAsync: jest.fn(), requestMediaLibraryPermissionsAsync: jest.fn(),
+    MediaTypeOptions: {Images: "Images"}}));
 jest.mock("../contexts/networkingHelpers/BackendURL", () => "http://backend.test");
-jest.mock("expo-notifications", () => ({
-    addPushTokenListener: jest.fn(),
-    scheduleNotificationAsync: jest.fn(),
-    cancelScheduledNotificationAsync: jest.fn(),
-    getPermissionsAsync: jest.fn(async () => ({status: "granted"})),
-    requestPermissionsAsync: jest.fn(async () => ({status: "granted"})),
-}));
-jest.mock("expo-device", () => ({isDevice: false}));
-jest.mock("@expo/vector-icons", () => ({
-    MaterialIcons: "MaterialIcons",
-    Ionicons: "Ionicons",
-    FontAwesome: "FontAwesome",
-}));
-jest.mock("react-native-vector-icons/FontAwesome5", () => ({__esModule: true, default: "Icon"}));
-jest.mock("react-native-vector-icons/MaterialCommunityIcons", () => ({__esModule: true, default: "Icon"}));
+jest.useRealTimers();
 
-// Lets us call a component's methods without rendering it: setState just merges into this.state
+// Lets us call the provider's methods without rendering it: setState just merges into this.state.
 function fakeSetState(component) {
     component.setState = (update) => {
         const changes = typeof update === "function" ? update(component.state, component.props) : update;
@@ -31,6 +20,7 @@ function fakeSetState(component) {
     };
 }
 
+// Private profiles (PR #97), on the redesigned Settings and buddy profile.
 describe("setProfilePrivacy", () => {
     let provider;
     const originalFetch = global.fetch;
@@ -96,157 +86,117 @@ describe("getUserMeta privacy", () => {
     });
 });
 
-describe("Settings Private Profile switch", () => {
-    let context;
-
-    function createSettings() {
-        const settings = new Settings({});
-        fakeSetState(settings);
-        settings.context = context;
-        return settings;
-    }
-
-    function renderSettings(settings) {
-        return render(<PaperProvider>{settings.render()}</PaperProvider>);
-    }
-
-    beforeEach(() => {
-        jest.spyOn(Alert, "alert").mockImplementation(() => {});
-        context = {
+describe("Settings private profile switch", () => {
+    const renderSettings = (extra = {}) => {
+        const network = {
             userInfo: {is_private: false},
+            getStreakReminderSettings: jest.fn().mockResolvedValue({enabled: true, time: "09:00:00"}),
+            getUserEmail: jest.fn().mockResolvedValue("me@example.com"),
+            getUserMeta: jest.fn().mockResolvedValue({}),
             setProfilePrivacy: jest.fn().mockResolvedValue({is_private: true}),
+            ...extra,
         };
+        renderScreen(SettingsScreen, {network});
+        return network;
+    };
+    const toggle = () => screen.getByRole("switch", {name: "Private profile"});
+
+    it("shows the saved setting and loads it on open", async () => {
+        const network = renderSettings({userInfo: {is_private: true}});
+        await act(async () => {});
+        expect(toggle().props.accessibilityState.checked).toBe(true);
+        expect(network.getUserMeta).toHaveBeenCalled();
     });
 
-    afterEach(() => {
-        Alert.alert.mockRestore();
+    it("shows the profile as public when the setting hasn't loaded yet", async () => {
+        renderSettings({userInfo: {}});
+        await act(async () => {});
+        expect(toggle().props.accessibilityState.checked).toBe(false);
     });
 
-    it("shows the saved setting", () => {
-        context.userInfo.is_private = true;
-        const {getByLabelText} = renderSettings(createSettings());
-        expect(getByLabelText("Private profile").props.value).toBe(true);
+    it("explains what a private profile hides", async () => {
+        renderSettings();
+        await act(async () => {});
+        expect(screen.getByText("Only your buddies can see your level, stats and achievements.")).toBeTruthy();
     });
 
-    it("shows the profile as public when the setting hasn't loaded yet", () => {
-        context.userInfo = {};
-        const {getByLabelText} = renderSettings(createSettings());
-        expect(getByLabelText("Private profile").props.value).toBe(false);
+    it("saves the new setting, showing it and locking the switch while saving", async () => {
+        const network = renderSettings({setProfilePrivacy: jest.fn(() => new Promise(() => {}))});
+        await act(async () => {});
+        fireEvent.press(toggle());
+        expect(network.setProfilePrivacy).toHaveBeenCalledWith(true);
+        expect(toggle().props.accessibilityState).toEqual({checked: true, disabled: true});
+        fireEvent.press(toggle());
+        expect(network.setProfilePrivacy).toHaveBeenCalledTimes(1);
     });
 
-    it("explains what a private profile hides", () => {
-        const {getByText} = renderSettings(createSettings());
-        expect(getByText("Only your friends can see your level, stats and achievements.")).toBeTruthy();
+    it("flips back and explains when the save fails", async () => {
+        renderSettings({setProfilePrivacy: jest.fn().mockResolvedValue(null)});
+        await act(async () => {});
+        await act(async () => { fireEvent.press(toggle()); });
+        expect(toggle().props.accessibilityState.checked).toBe(false);
+        expect(screen.getByText(/Couldn’t update your privacy setting/)).toBeTruthy();
     });
 
-    it("flipping the switch saves the new setting", () => {
-        const settings = createSettings();
-        const {getByLabelText} = renderSettings(settings);
-        fireEvent(getByLabelText("Private profile"), "valueChange", true);
-        expect(context.setProfilePrivacy).toHaveBeenCalledWith(true);
-    });
-
-    it("shows the new value and locks the switch while saving", () => {
-        context.setProfilePrivacy = jest.fn(() => new Promise(() => {}));
-        const settings = createSettings();
-        settings.toggleProfilePrivacy(true);
-        const {getByLabelText} = renderSettings(settings);
-        expect(getByLabelText("Private profile").props.value).toBe(true);
-        expect(getByLabelText("Private profile").props.disabled).toBe(true);
-    });
-
-    it("ignores another flip while a save is in progress", () => {
-        context.setProfilePrivacy = jest.fn(() => new Promise(() => {}));
-        const settings = createSettings();
-        settings.toggleProfilePrivacy(true);
-        settings.toggleProfilePrivacy(false);
-        expect(context.setProfilePrivacy).toHaveBeenCalledTimes(1);
-    });
-
-    it("goes back to the saved value after a successful save", async () => {
-        const settings = createSettings();
-        await settings.toggleProfilePrivacy(true);
-        expect(settings.state.privacyChangeInProgress).toBeNull();
-        expect(Alert.alert).not.toHaveBeenCalled();
-    });
-
-    it("flips back and shows a connection error when the save fails", async () => {
-        context.setProfilePrivacy.mockResolvedValue(null);
-        const settings = createSettings();
-        await settings.toggleProfilePrivacy(true);
-        const {getByLabelText} = renderSettings(settings);
-        expect(getByLabelText("Private profile").props.value).toBe(false);
-        expect(Alert.alert).toHaveBeenCalledWith("Error", expect.stringContaining("Couldn't update your privacy setting"));
-    });
-
-    it("shows the server's error message when the change is rejected", async () => {
-        context.setProfilePrivacy.mockResolvedValue({error: "is_private must be bool."});
-        const settings = createSettings();
-        await settings.toggleProfilePrivacy(true);
-        expect(Alert.alert).toHaveBeenCalledWith("Error", "is_private must be bool.");
+    it("shows the server's error when the change is rejected", async () => {
+        renderSettings({setProfilePrivacy: jest.fn().mockResolvedValue({error: "is_private must be bool."})});
+        await act(async () => {});
+        await act(async () => { fireEvent.press(toggle()); });
+        expect(screen.getByText("is_private must be bool.")).toBeTruthy();
     });
 });
 
-describe("Friend profile privacy", () => {
-    function renderFriendProfile(friendProfile, isFriend = false) {
-        const profile = new Profile({navigation: {navigate: jest.fn()}, route: {params: {username: friendProfile.username}}});
-        fakeSetState(profile);
-        profile.context = {username: "me"};
-        profile.state = {...profile.state, isFriendProfile: true, loading: false, friendProfile, isFriend};
-        return render(<PaperProvider>{profile.render()}</PaperProvider>);
-    }
-
-    // What the backend sends a stranger for a private profile
+describe("Buddy profile privacy", () => {
+    const renderProfile = (person, isBuddy = false) => renderScreen(ProfileScreen, {
+        params: {username: "hiker"},
+        network: {
+            username: "me", buddies: [],
+            fetchUserByUsername: jest.fn().mockResolvedValue(person),
+            fetchBuddyByUsername: jest.fn().mockResolvedValue(isBuddy ? {username: "hiker"} : null),
+        },
+    });
+    // What the backend sends a stranger for a private profile.
     const lockedProfile = {
         username: "hiker", firstname: "Ann", lastname: "Lee", profile_picture: null, is_private: true,
         bio: "I love hiking", pronouns: ["she", "her"],
     };
     const fullProfile = {
         username: "hiker", firstname: "Ann", lastname: "Lee", profile_picture: null,
-        level: 3, xp_carryover: 20, bio: "I love hiking", pronouns: ["she", "her"],
+        level: 3, xp_carryover: 20, bio: "I love hiking", pronouns: ["she", "her"], achievements: [], public_quests: [],
     };
 
-    it("shows a locked message on a private profile", () => {
-        const {getByText} = renderFriendProfile(lockedProfile);
-        expect(getByText("This profile is private")).toBeTruthy();
-        expect(getByText("Add Ann as a friend to see their level, stats and achievements.")).toBeTruthy();
+    it("shows who they are, and a locked message, on a private profile", async () => {
+        renderProfile(lockedProfile);
+        expect(await screen.findByText("This profile is private")).toBeTruthy();
+        expect(screen.getByText("Add Ann as a buddy to see their level, stats and achievements.")).toBeTruthy();
+        expect(screen.getByText("Ann Lee")).toBeTruthy();
+        expect(screen.getByText("@hiker · she/her")).toBeTruthy();
+        expect(screen.getByText("I love hiking")).toBeTruthy();
     });
 
-    it("still shows who the user is on a private profile", () => {
-        const {getByText} = renderFriendProfile(lockedProfile);
-        expect(getByText("Ann Lee")).toBeTruthy();
-        expect(getByText("@hiker")).toBeTruthy();
+    it("hides the level, stats, achievements and public quests on a private profile", async () => {
+        renderProfile(lockedProfile);
+        await screen.findByText("This profile is private");
+        expect(screen.queryByText("Level")).toBeNull();
+        expect(screen.queryByText("Achievements")).toBeNull();
+        expect(screen.queryByText("Public quests")).toBeNull();
     });
 
-    it("still shows the bio and pronouns on a private profile", () => {
-        const {getByText} = renderFriendProfile(lockedProfile);
-        expect(getByText("I love hiking")).toBeTruthy();
-        expect(getByText("she/her")).toBeTruthy();
+    it("still lets you add a private profile as a buddy", async () => {
+        renderProfile(lockedProfile);
+        expect(await screen.findByText("Add buddy")).toBeTruthy();
     });
 
-    it("hides the level, stats and achievements on a private profile", () => {
-        const {queryByText} = renderFriendProfile(lockedProfile);
-        expect(queryByText(/Level/)).toBeNull();
-        expect(queryByText("Stats")).toBeNull();
-        expect(queryByText("Achievements")).toBeNull();
-        expect(queryByText("Public Quests")).toBeNull();
+    it("shows a buddy's private profile in full", async () => {
+        renderProfile({...fullProfile, is_private: true}, true);
+        expect(await screen.findByText("Achievements")).toBeTruthy();
+        expect(screen.queryByText("This profile is private")).toBeNull();
+        expect(screen.getByText("Level")).toBeTruthy();
     });
 
-    it("still lets you send a friend request to a private profile", () => {
-        const {getByText} = renderFriendProfile(lockedProfile);
-        expect(getByText(/Send Friend/)).toBeTruthy();
-    });
-
-    it("shows a friend's private profile in full", () => {
-        const {getByText, queryByText} = renderFriendProfile({...fullProfile, is_private: true}, true);
-        expect(queryByText("This profile is private")).toBeNull();
-        expect(getByText("I love hiking")).toBeTruthy();
-        expect(getByText("Level 3")).toBeTruthy();
-    });
-
-    it("shows a public profile in full", () => {
-        const {getByText, queryByText} = renderFriendProfile({...fullProfile, is_private: false});
-        expect(queryByText("This profile is private")).toBeNull();
-        expect(getByText("Achievements")).toBeTruthy();
+    it("shows a public profile in full", async () => {
+        renderProfile({...fullProfile, is_private: false});
+        expect(await screen.findByText("Achievements")).toBeTruthy();
+        expect(screen.queryByText("This profile is private")).toBeNull();
     });
 });

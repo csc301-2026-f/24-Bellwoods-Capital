@@ -1,21 +1,17 @@
 import React from "react";
 import {Alert} from "react-native";
-import {render, fireEvent} from "@testing-library/react-native";
-import {Provider as PaperProvider} from "react-native-paper";
-import Profile from "../screens/Profile";
+import {act, fireEvent, screen, waitFor} from "@testing-library/react-native";
+import ProfileScreen from "../screens/buddies/ProfileScreen";
 import {NetworkContextProvider} from "../contexts/Networking";
-import {purpleLightTheme} from "../themes/themes";
+import {renderScreen} from "./helpers/renderScreen";
 
-jest.mock("../contexts/networkingHelpers/BackendURL", () => "http://backend.test");
-jest.mock("expo-notifications", () => ({addPushTokenListener: jest.fn()}));
-jest.mock("@expo/vector-icons", () => ({
-    MaterialIcons: "MaterialIcons",
-    Ionicons: "Ionicons",
-}));
-jest.mock("react-native-vector-icons/FontAwesome5", () => ({__esModule: true, default: "Icon"}));
-jest.mock("react-native-vector-icons/MaterialCommunityIcons", () => ({__esModule: true, default: "Icon"}));
+jest.mock("@react-navigation/native", () => require("./helpers/renderScreen").mockNavigation());
+jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
+jest.mock("expo-image-picker", () => ({launchImageLibraryAsync: jest.fn(), requestMediaLibraryPermissionsAsync: jest.fn(),
+    MediaTypeOptions: {Images: "Images"}}));
+jest.useRealTimers();
 
-// Lets us call a component's methods without rendering it: setState just merges into this.state
+// Lets us call the provider's methods without rendering it: setState just merges into this.state.
 function fakeSetState(component) {
     component.setState = (update) => {
         const changes = typeof update === "function" ? update(component.state, component.props) : update;
@@ -23,172 +19,128 @@ function fakeSetState(component) {
     };
 }
 
-function createProfile(context, state = {}) {
-    const profile = new Profile({navigation: {navigate: jest.fn()}, route: {params: {}}});
-    fakeSetState(profile);
-    profile.context = context;
-    profile.state = {...profile.state, ...state};
-    return profile;
-}
+// Edit profile is the Profile screen for yourself (no username param).
+const editProfile = (userInfo = {}, extra = {}) => {
+    const network = {
+        username: "me", userInfo: {firstname: "Pat", lastname: "Lee", ...userInfo},
+        getUserEmail: jest.fn().mockResolvedValue("me@example.com"),
+        getUserMeta: jest.fn().mockResolvedValue({}),
+        setBio: jest.fn().mockResolvedValue({bio: "x"}), setPronouns: jest.fn().mockResolvedValue({pronouns: []}),
+        ...extra,
+    };
+    return {...renderScreen(ProfileScreen, {network}), network};
+};
+const save = async () => {
+    await act(async () => { fireEvent.press(screen.getByText("Save changes")); });
+};
 
-function renderEditModal(profile) {
-    return render(<PaperProvider>{profile.renderEditModal(purpleLightTheme)}</PaperProvider>);
-}
-
-describe("Edit Profile pronouns input", () => {
-    it("shows each pronoun as a chip with a count out of 4", () => {
-        const profile = createProfile({userInfo: {}}, {isEmailModalVisible: true, pronounsInput: ["he", "him"]});
-        const {getByText} = renderEditModal(profile);
-        expect(getByText("he")).toBeTruthy();
-        expect(getByText("him")).toBeTruthy();
-        expect(getByText("2/4")).toBeTruthy();
-    });
-
-    it("stops the user from typing more than 10 characters in a pronoun", () => {
-        const profile = createProfile({userInfo: {}}, {isEmailModalVisible: true, pronounsInput: []});
-        const {getByLabelText} = renderEditModal(profile);
-        expect(getByLabelText("New pronoun").props.maxLength).toBe(10);
-    });
-
-    it("typing in the pronoun box updates the pronoun being added", () => {
-        const profile = createProfile({userInfo: {}}, {isEmailModalVisible: true, pronounsInput: []});
-        const {getByLabelText} = renderEditModal(profile);
-        fireEvent.changeText(getByLabelText("New pronoun"), "they");
-        expect(profile.state.pronounTagInput).toBe("they");
-    });
-
-    it("pressing Add adds the typed pronoun", () => {
-        const profile = createProfile({userInfo: {}},
-            {isEmailModalVisible: true, pronounsInput: ["they"], pronounTagInput: "them"});
-        const {getByLabelText} = renderEditModal(profile);
-        fireEvent.press(getByLabelText("Add pronoun"));
-        expect(profile.state.pronounsInput).toEqual(["they", "them"]);
-    });
-
-    it("pressing a chip's X removes that pronoun", () => {
-        const profile = createProfile({userInfo: {}}, {isEmailModalVisible: true, pronounsInput: ["he", "him", "they"]});
-        const {getByLabelText} = renderEditModal(profile);
-        fireEvent.press(getByLabelText("Remove him"));
-        expect(profile.state.pronounsInput).toEqual(["he", "they"]);
-    });
-
-    it("locks the pronoun box once there are 4 pronouns", () => {
-        const profile = createProfile({userInfo: {}},
-            {isEmailModalVisible: true, pronounsInput: ["he", "him", "they", "them"]});
-        const {getByLabelText, getByText} = renderEditModal(profile);
-        expect(getByLabelText("New pronoun").props.editable).toBe(false);
-        expect(getByText("4/4")).toBeTruthy();
-    });
+// Someone else's profile.
+const friendProfile = (person) => renderScreen(ProfileScreen, {
+    params: {username: "sam"},
+    network: {
+        username: "me", buddies: [],
+        fetchUserByUsername: jest.fn().mockResolvedValue({username: "sam", firstname: "Sam", lastname: "Ray", ...person}),
+        getUserAchievements: jest.fn().mockResolvedValue([]), getAllAchievements: jest.fn().mockResolvedValue([]),
+        fetchBuddy: jest.fn().mockResolvedValue([]), fetchBuddyByUsername: jest.fn().mockResolvedValue(null),
+        fetchUserQuestHistory: jest.fn().mockResolvedValue([]),
+    },
 });
 
-describe("addPronoun", () => {
-    beforeEach(() => {
-        jest.spyOn(Alert, "alert").mockImplementation(() => {});
+// Pronouns (PR #92), on the redesigned Edit profile and buddy profile.
+describe("Edit profile pronouns", () => {
+    const addPronoun = (text) => {
+        fireEvent.changeText(screen.getByLabelText("New pronoun"), text);
+        fireEvent(screen.getByLabelText("New pronoun"), "submitEditing");
+    };
+
+    it("shows each pronoun as a chip that can be removed", async () => {
+        editProfile({pronouns: ["they", "them"]});
+        expect(screen.getByText("they")).toBeTruthy();
+        fireEvent.press(screen.getByLabelText("Remove they"));
+        expect(screen.queryByText("they")).toBeNull();
+        expect(screen.getByText("them")).toBeTruthy();
     });
 
-    afterEach(() => {
-        Alert.alert.mockRestore();
+    it("limits a pronoun to 10 characters", () => {
+        editProfile();
+        expect(screen.getByLabelText("New pronoun").props.maxLength).toBe(10);
     });
 
-    it("trims spaces and clears the box after adding", () => {
-        const profile = createProfile({userInfo: {}}, {pronounsInput: [], pronounTagInput: "  she "});
-        profile.addPronoun();
-        expect(profile.state.pronounsInput).toEqual(["she"]);
-        expect(profile.state.pronounTagInput).toBe("");
+    it("adds a trimmed pronoun and clears the box, with Add or the keyboard", () => {
+        editProfile();
+        addPronoun("  they ");
+        expect(screen.getByText("they")).toBeTruthy();
+        expect(screen.getByLabelText("New pronoun").props.value).toBe("");
+        fireEvent.changeText(screen.getByLabelText("New pronoun"), "them");
+        fireEvent.press(screen.getByLabelText("Add pronoun"));
+        expect(screen.getByText("them")).toBeTruthy();
     });
 
-    it("ignores an empty or spaces-only pronoun", () => {
-        const profile = createProfile({userInfo: {}}, {pronounsInput: ["she"], pronounTagInput: "   "});
-        profile.addPronoun();
-        expect(profile.state.pronounsInput).toEqual(["she"]);
-    });
-
-    it("skips a duplicate pronoun, ignoring case", () => {
-        const profile = createProfile({userInfo: {}}, {pronounsInput: ["she"], pronounTagInput: "SHE"});
-        profile.addPronoun();
-        expect(profile.state.pronounsInput).toEqual(["she"]);
-        expect(profile.state.pronounTagInput).toBe("");
-        expect(Alert.alert).not.toHaveBeenCalled();
+    it("ignores an empty pronoun and skips a repeat, ignoring case", () => {
+        editProfile({pronouns: ["they"]});
+        addPronoun("   ");
+        addPronoun("THEY");
+        expect(screen.queryByText("THEY")).toBeNull();
+        expect(screen.getAllByText("they")).toHaveLength(1);
     });
 
     it("rejects a pronoun with a slash and explains why", () => {
-        const profile = createProfile({userInfo: {}}, {pronounsInput: [], pronounTagInput: "she/her"});
-        profile.addPronoun();
-        expect(profile.state.pronounsInput).toEqual([]);
-        expect(Alert.alert).toHaveBeenCalledWith("Error", expect.stringContaining("/"));
+        editProfile();
+        addPronoun("he/him");
+        expect(screen.queryByText("he/him")).toBeNull();
+        expect(screen.getByText("Add each pronoun on its own, without “/”.")).toBeTruthy();
     });
 
-    it("does not add a 5th pronoun", () => {
-        const profile = createProfile({userInfo: {}},
-            {pronounsInput: ["he", "him", "they", "them"], pronounTagInput: "xe"});
-        profile.addPronoun();
-        expect(profile.state.pronounsInput).toEqual(["he", "him", "they", "them"]);
+    it("locks the box at 4 pronouns", () => {
+        editProfile({pronouns: ["a", "b", "c", "d"]});
+        expect(screen.getByLabelText("New pronoun").props.editable).toBe(false);
+        expect(screen.getByLabelText("New pronoun").props.placeholder).toBe("That’s the most you can add (4)");
+    });
+
+    it("saves the pronouns when they changed", async () => {
+        const {network} = editProfile({pronouns: ["he"]});
+        addPronoun("him");
+        await save();
+        expect(network.setPronouns).toHaveBeenCalledWith(["he", "him"]);
+        expect(network.getUserMeta).toHaveBeenCalled();
+    });
+
+    it("doesn't save the pronouns when they didn't change", async () => {
+        const {network} = editProfile({pronouns: ["he"]});
+        await save();
+        expect(network.setPronouns).not.toHaveBeenCalled();
+    });
+
+    it("shows the server's error, or a connection error, instead of failing silently", async () => {
+        const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+        editProfile({}, {setPronouns: jest.fn().mockResolvedValue({error: "You can add up to 4 pronouns."})});
+        addPronoun("they");
+        await save();
+        expect(alert).toHaveBeenCalledWith("Some changes weren’t saved", "You can add up to 4 pronouns.");
+        screen.unmount();
+        alert.mockClear();
+        editProfile({}, {setPronouns: jest.fn().mockResolvedValue(null)});
+        addPronoun("they");
+        await save();
+        expect(alert).toHaveBeenCalledWith("Some changes weren’t saved",
+            "Couldn’t save your pronouns. Check your connection and try again.");
+        alert.mockRestore();
     });
 });
 
-describe("Saving pronouns", () => {
-    let context;
-
-    beforeEach(() => {
-        jest.spyOn(Alert, "alert").mockImplementation(() => {});
-        context = {
-            userInfo: {pronouns: ["he"]},
-            username: "me",
-            setPronouns: jest.fn().mockResolvedValue({pronouns: ["they", "them"]}),
-            getUserMeta: jest.fn(),
-        };
+describe("Buddy profile pronouns", () => {
+    it("shows a buddy's pronouns next to their username", async () => {
+        friendProfile({pronouns: ["they", "them"]});
+        expect(await screen.findByText(/@sam · they\/them/)).toBeTruthy();
+        expect(screen.getByLabelText("@sam, Pronouns: they, them")).toBeTruthy();
     });
 
-    afterEach(() => {
-        Alert.alert.mockRestore();
-    });
-
-    it("saves the pronouns and refreshes the profile", async () => {
-        const profile = createProfile(context, {pronounsInput: ["they", "them"]});
-        await profile.savePronouns();
-        expect(context.setPronouns).toHaveBeenCalledWith(["they", "them"]);
-        expect(context.getUserMeta).toHaveBeenCalled();
-        expect(Alert.alert).not.toHaveBeenCalled();
-    });
-
-    it("shows the server's error message when the pronouns are rejected", async () => {
-        context.setPronouns.mockResolvedValue({error: "You can add up to 4 pronouns."});
-        const profile = createProfile(context, {pronounsInput: ["a", "b", "c", "d"]});
-        await profile.savePronouns();
-        expect(Alert.alert).toHaveBeenCalledWith("Error", "You can add up to 4 pronouns.");
-        expect(context.getUserMeta).not.toHaveBeenCalled();
-    });
-
-    it("shows a connection error instead of failing silently", async () => {
-        context.setPronouns.mockResolvedValue(null);
-        const profile = createProfile(context, {pronounsInput: ["they"]});
-        await profile.savePronouns();
-        expect(Alert.alert).toHaveBeenCalledWith("Error", expect.stringContaining("Couldn't save your pronouns"));
-        expect(context.getUserMeta).not.toHaveBeenCalled();
-    });
-
-    // Stubs out the other saves so pressing Save only tells us about pronouns
-    function pressSave(profile) {
-        profile.saveNewEmail = jest.fn();
-        profile.saveDisplayName = jest.fn();
-        profile.saveNewUsername = jest.fn();
-        profile.saveBio = jest.fn();
-        profile.addPhoneNumber = jest.fn();
-        profile.savePronouns = jest.fn();
-        const {getByText} = renderEditModal(profile);
-        fireEvent.press(getByText("Save"));
-    }
-
-    it("pressing Save saves the pronouns when they changed", () => {
-        const profile = createProfile(context, {isEmailModalVisible: true, pronounsInput: ["they"]});
-        pressSave(profile);
-        expect(profile.savePronouns).toHaveBeenCalled();
-    });
-
-    it("pressing Save does not save the pronouns when they didn't change", () => {
-        const profile = createProfile(context, {isEmailModalVisible: true, pronounsInput: ["he"]});
-        pressSave(profile);
-        expect(profile.savePronouns).not.toHaveBeenCalled();
+    it("shows no pronouns when there are none, or on an older profile without the field", async () => {
+        friendProfile({pronouns: []});
+        expect(await screen.findByText("@sam")).toBeTruthy();
+        screen.unmount();
+        friendProfile({});
+        expect(await screen.findByText("@sam")).toBeTruthy();
     });
 });
 
@@ -230,31 +182,5 @@ describe("setPronouns", () => {
         const result = await provider.setPronouns(["they"]);
         expect(result).toBeNull();
         expect(provider.state.userInfo.pronouns).toEqual(["he"]);
-    });
-});
-
-describe("Friend profile pronouns", () => {
-    const friend = {username: "hiker", firstname: "Ann", lastname: "Lee", level: 3, xp_carryover: 20};
-
-    function renderFriendProfile(friendProfile) {
-        const profile = createProfile({username: "me"}, {isFriendProfile: true, loading: false, friendProfile});
-        return render(<PaperProvider>{profile.render()}</PaperProvider>);
-    }
-
-    it("shows a friend's pronouns next to their name", () => {
-        const {getByText, getByLabelText} = renderFriendProfile({...friend, pronouns: ["she", "her"]});
-        expect(getByText("she/her")).toBeTruthy();
-        expect(getByLabelText("Pronouns: she, her")).toBeTruthy();
-    });
-
-    it("shows no pronouns when the friend hasn't set any", () => {
-        const {getByText, queryByLabelText} = renderFriendProfile({...friend, pronouns: []});
-        expect(getByText("@hiker")).toBeTruthy();
-        expect(queryByLabelText(/Pronouns:/)).toBeNull();
-    });
-
-    it("shows no pronouns for an older profile without the field", () => {
-        const {queryByLabelText} = renderFriendProfile(friend);
-        expect(queryByLabelText(/Pronouns:/)).toBeNull();
     });
 });

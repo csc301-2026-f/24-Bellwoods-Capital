@@ -1,30 +1,60 @@
 import React from "react";
-import {Alert} from "react-native";
-import {render, fireEvent, act, waitFor} from "@testing-library/react-native";
-import {Provider as PaperProvider} from "react-native-paper";
-import {NetworkContext, NetworkContextProvider} from "../contexts/Networking";
-import ShopItemCard from "../components/ShopItemCard";
-import QuestCard from "../components/QuestCard";
-import FeaturedQuests from "../screens/FeaturedQuests";
-import ShopScreen from "../screens/ShopScreen";
+import {act, fireEvent, screen, waitFor, within} from "@testing-library/react-native";
+import ExploreScreen, {filterQuests} from "../screens/explore/ExploreScreen";
+import UnlockScreen from "../screens/explore/UnlockScreen";
+import QuestDetailScreen from "../screens/quest/QuestDetailScreen";
+import {NetworkContextProvider} from "../contexts/Networking";
+import {renderScreen} from "./helpers/renderScreen";
 
-jest.mock("expo-notifications", () => ({}));
-jest.mock("@expo/vector-icons", () => ({Ionicons: "Ionicons"}));
+jest.mock("@react-navigation/native", () => require("./helpers/renderScreen").mockNavigation());
+jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
 jest.mock("../components/ChatSelectModal", () => ({ChatSelectModal: () => null}));
-jest.mock("@react-navigation/native", () => ({useIsFocused: () => true}));
-jest.mock("@react-navigation/material-top-tabs", () => ({
-    createMaterialTopTabNavigator: () => ({
-        Navigator: ({children}) => children,
-        Screen: ({children}) => children({navigation: {navigate: jest.fn()}}),
-    }),
-}));
-
+jest.mock("../contexts/networkingHelpers/BackendURL", () => "http://backend.test");
 jest.useRealTimers();
+// These walk through real sheets and a short delay between them, which is slow when the whole suite runs at once.
+jest.setTimeout(20000);
 
-const purchasedQuest = {
-    id: 1, name: "Paid quest", instructions: "Go outside.",
-    unlock_price: 100, is_unlocked: true,
+// Lets us call the provider's methods without rendering it: setState just merges into this.state.
+function fakeSetState(component) {
+    component.setState = (update) => {
+        const changes = typeof update === "function" ? update(component.state, component.props) : update;
+        component.state = {...component.state, ...changes};
+    };
+}
+
+const questA = {id: 1, name: "Quest A"};
+const questB = {id: 2, name: "Quest B"};
+const questC = {id: 3, name: "Quest C"};
+const questD = {id: 4, name: "Quest D"};
+
+// Renders Explore's Quests list with these quests.
+const renderExplore = (quests, extra = {}) => {
+    const network = {
+        journeys: [],
+        getFeaturedQuests: jest.fn().mockResolvedValue(quests),
+        fetchQuestHistory: jest.fn().mockResolvedValue([]),
+        getActiveJourneys: jest.fn().mockResolvedValue([]),
+        getCoins: jest.fn().mockResolvedValue(10),
+        getFeaturedJourneys: jest.fn().mockResolvedValue([]),
+        getHiddenQuests: jest.fn().mockResolvedValue([]),
+        hideQuest: jest.fn().mockResolvedValue({hidden: true}),
+        unhideQuest: jest.fn().mockResolvedValue({hidden: false}),
+        ...extra,
+    };
+    return {...renderScreen(ExploreScreen, {network}), network};
 };
+const rowNames = () => screen.getAllByRole("button", {name: /^View quest: /})
+    .map((r) => r.props.accessibilityLabel.replace(/^View quest: /, "").split(",")[0]);
+// Long-press a row, choose Hide this quest, then confirm.
+const hideQuest = async (name) => {
+    fireEvent(screen.getByRole("button", {name: new RegExp(`^View quest: ${name}`)}), "longPress");
+    fireEvent.press(await screen.findByText("Hide this quest", {}, {timeout: 5000}));
+    fireEvent.press(await screen.findByTestId("confirm-hide-quest", {}, {timeout: 5000}));
+    await act(async () => {});
+};
+
+// Purchased quests in the main quest list (PR #72), on the redesigned Explore, Quest detail and Unlock screens.
+const purchasedQuest = {id: 1, name: "Paid quest", instructions: "Go outside.", unlock_price: 100, is_unlocked: true};
 const originalFetch = global.fetch;
 
 afterEach(() => {
@@ -60,102 +90,48 @@ it("returns a failure without refreshing lists when the purchase request fails",
     expect(provider.getCoins).not.toHaveBeenCalled();
 });
 
-it("keeps a purchased quest when hiding a normal quest with the same id", async () => {
-    const provider = new NetworkContextProvider({});
-    provider.state.allQuests = [{id: 1, name: "Normal quest"}, purchasedQuest];
-    provider.setState = (update) => {
-        provider.state = {...provider.state, ...update(provider.state)};
-    };
-    global.fetch = jest.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({quest_id: 1, hidden: true}),
-    });
-
-    await provider.hideQuest(1);
-
-    expect(provider.state.allQuests).toEqual([purchasedQuest]);
+it("lists a purchased quest as Unlocked, with only Start in its menu", async () => {
+    renderExplore([purchasedQuest, {id: 1, name: "Normal quest"}]);
+    const row = await screen.findByRole("button", {name: /^View quest: Paid quest, Unlocked/});
+    fireEvent(row, "longPress");
+    expect(await screen.findByText("Start quest")).toBeTruthy();
+    expect(screen.queryByText("Hide this quest")).toBeNull();
+    expect(screen.queryByText("Share with a buddy")).toBeNull();
+    expect(screen.queryByText("Add to favourites")).toBeNull();
 });
 
-it.each([true, false])("only removes the shop card after success: %s", async (success) => {
-    const onQuestPurchased = jest.fn();
-    const unlockQuest = jest.fn().mockResolvedValue(
-        success ? {response: "quest purchased sucessfully"} : null
-    );
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
-    const {getByText} = render(
-        <PaperProvider>
-            <NetworkContext.Provider value={{unlockQuest}}>
-                <ShopItemCard
-                    quests={[{...purchasedQuest, is_unlocked: false}]}
-                    navigation={{navigate: jest.fn()}}
-                    onQuestPurchased={onQuestPurchased}
-                />
-            </NetworkContext.Provider>
-        </PaperProvider>
-    );
-    fireEvent.press(getByText(/Unlock with/));
-    const confirm = alert.mock.calls[0][2].find((button) => button.text === "Yes");
-
-    await act(async () => confirm.onPress());
-
-    expect(unlockQuest).toHaveBeenCalledWith(1);
-    if (success) {
-        expect(onQuestPurchased).toHaveBeenCalledWith(1);
-    } else {
-        expect(onQuestPurchased).not.toHaveBeenCalled();
-    }
+it("shows no share or favourite buttons on a purchased quest's detail", () => {
+    renderScreen(QuestDetailScreen, {params: {quest: purchasedQuest}});
+    expect(screen.queryByLabelText("Share Paid quest")).toBeNull();
+    expect(screen.queryByLabelText("Add Paid quest to favourites")).toBeNull();
+    expect(screen.getByTestId("begin-quest")).toBeTruthy();
 });
 
-it("starts a purchased quest from the main list without normal-quest actions", () => {
-    const start = jest.fn();
-    const {getByText, UNSAFE_queryAllByType} = render(
-        <PaperProvider>
-            <QuestCard item={purchasedQuest} index={1} handleJourneyTap={start} onHide={jest.fn()}/>
-        </PaperProvider>
-    );
-    fireEvent.press(getByText("Start Quest"));
-
-    expect(start).toHaveBeenCalledTimes(1);
-    const icons = UNSAFE_queryAllByType("Ionicons").map((icon) => icon.props.name);
-    expect(icons).not.toContain("eye-off-outline");
-    expect(icons).not.toContain("heart-outline");
-    expect(icons).not.toContain("share-social-outline");
-});
-
-it("removes a successfully purchased card from the shop screen", async () => {
+it("removes a bought quest from the shop list", async () => {
+    const locked = {id: 7, name: "Shop quest", unlock_price: 5};
     const network = {
-        coins: 500,
-        getCoins: jest.fn(),
-        getLockedQuests: jest.fn().mockResolvedValue([
-            {...purchasedQuest, is_unlocked: false},
-        ]),
+        journeys: [], coins: 50,
+        getLockedQuests: jest.fn().mockResolvedValue([locked]),
+        getFeaturedQuests: jest.fn().mockResolvedValue([]),
+        getCoins: jest.fn().mockResolvedValue(50),
         unlockQuest: jest.fn().mockResolvedValue({response: "quest purchased sucessfully"}),
     };
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
-    const {findByText, queryByText} = render(
-        <PaperProvider>
-            <NetworkContext.Provider value={network}>
-                <ShopScreen route={{}} navigation={{setOptions: jest.fn()}}/>
-            </NetworkContext.Provider>
-        </PaperProvider>
-    );
-    fireEvent.press(await findByText(/Unlock with/));
-    const confirm = alert.mock.calls[0][2].find((button) => button.text === "Yes");
-
-    await act(async () => confirm.onPress());
-
-    await waitFor(() => expect(queryByText("Paid quest")).toBeNull());
+    renderScreen(UnlockScreen, {network});
+    fireEvent.press(await screen.findByLabelText("Unlock Shop quest with 5 coins"));
+    network.getLockedQuests.mockResolvedValue([]);
+    network.getFeaturedQuests.mockResolvedValue([{...locked, is_unlocked: true}]);
+    await act(async () => { fireEvent.press(await screen.findByText("Unlock for 5 coins")); });
+    expect(network.unlockQuest).toHaveBeenCalledWith(7);
+    await waitFor(() => expect(screen.getByText("Ready to start")).toBeTruthy());
+    expect(screen.queryByLabelText("Unlock Shop quest with 5 coins")).toBeNull();
 });
 
-it("does not match a purchased quest to a journey using the same id", () => {
-    const screen = new FeaturedQuests({
-        allQuests: [{id: 1, name: "Normal quest"}, purchasedQuest],
-        allJourneys: [{id: 2, quests: [{id: 1}]}],
-    });
-    screen.state.selectedJourneys = new Set([2]);
-
-    expect(screen.searchFilterQuests().map((quest) => quest.name)).toEqual(["Normal quest"]);
-    screen.state.selectedJourneys = new Set();
-    screen.state.selectedOthers = true;
-    expect(screen.searchFilterQuests()).toEqual([purchasedQuest]);
+it("never matches a purchased quest to a journey with the same quest id", () => {
+    const journeyQuest = {id: 1, name: "Journey quest"};
+    const journeys = [{id: 9, quests: [journeyQuest]}];
+    const base = {search: "", times: new Set(), difficulties: new Set(), recent: new Set(), lastCompleted: new Map()};
+    expect(filterQuests([journeyQuest, purchasedQuest], journeys, {...base, selectedJourneys: new Set([9])}))
+        .toEqual([journeyQuest]);
+    expect(filterQuests([journeyQuest, purchasedQuest], journeys, {...base, selectedJourneys: new Set(["other"])}))
+        .toEqual([purchasedQuest]);
 });
