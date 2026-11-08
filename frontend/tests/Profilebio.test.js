@@ -16,7 +16,7 @@ jest.mock("react-native-vector-icons/FontAwesome5", () => ({__esModule: true, de
 jest.mock("react-native-vector-icons/MaterialCommunityIcons", () => ({__esModule: true, default: "Icon"}));
 
 // Lets us call a component's methods without rendering it: setState just merges into this.state
-function useFakeSetState(component) {
+function fakeSetState(component) {
     component.setState = (update) => {
         const changes = typeof update === "function" ? update(component.state, component.props) : update;
         component.state = {...component.state, ...changes};
@@ -25,7 +25,7 @@ function useFakeSetState(component) {
 
 function createProfile(context, state = {}) {
     const profile = new Profile({navigation: {navigate: jest.fn()}, route: {params: {}}});
-    useFakeSetState(profile);
+    fakeSetState(profile);
     profile.context = context;
     profile.state = {...profile.state, ...state};
     return profile;
@@ -102,7 +102,7 @@ describe("setBio", () => {
 
     beforeEach(() => {
         provider = new NetworkContextProvider({});
-        useFakeSetState(provider);
+        fakeSetState(provider);
         provider.state = {...provider.state, token: "abc123", userInfo: {firstname: "Bio", bio: "old bio"}};
     });
 
