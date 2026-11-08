@@ -17,6 +17,7 @@ import {ThemeContext, ThemeProvider} from "./contexts/ThemeContext";
 import {Splash} from "./screens/onboarding/AuthScreens";
 import {setupKey} from "./screens/onboarding/SetupScreens";
 import WelcomeBack from "./components/animations/WelcomeBack";
+import {notificationRoute} from "./utils/notificationRoute";
 
 // SDK 52 foreground presentation behavior, shared by Android and iOS.
 Notifications.setNotificationHandler({
@@ -89,15 +90,36 @@ class AppContent extends React.Component {
             this.setState({notification});
         });
 
-        this.responseListener = Notifications.addNotificationResponseReceivedListener(response => {
-            console.log("Notification response received:", response);
-            // Streak reminders open Today, where today's quest is.
-            if (response?.notification?.request?.content?.data?.type === "streak_reminder") {
-                this.navigationRef.current?.navigate("Tabs", {screen: "TodayTab", params: {screen: "Today"}});
-            }
-        });
+        // Streak reminders open Today; quest reminders open that quest.
+        this.responseListener = Notifications.addNotificationResponseReceivedListener(this.openNotification);
+        // A tap that launched the app can arrive before this listener exists.
+        Notifications.getLastNotificationResponseAsync?.().then((response) => response && this.openNotification(response))
+            .catch(() => {});
 
     }
+
+    openedNotification = null;
+    pendingRoute = null;
+
+    openNotification = (response) => {
+        const id = response?.notification?.request?.identifier;
+        if (id && id === this.openedNotification) return;
+        this.openedNotification = id;
+        this.pendingRoute = notificationRoute(response?.notification?.request?.content?.data);
+        this.flushPendingRoute();
+    };
+
+    // Waits until you're signed in and on the tabs (e.g. when the tap launched the app), then opens the route.
+    flushPendingRoute = () => {
+        const nav = this.navigationRef.current;
+        if (!this.pendingRoute || !nav?.isReady()) return;
+        const root = nav.getRootState();
+        // Not while signed out or still in first-time setup: those don't show the tabs yet.
+        if (root?.routes?.[root.index]?.name !== "Tabs") return;
+        const route = this.pendingRoute;
+        this.pendingRoute = null;
+        nav.navigate(...route);
+    };
 
     componentWillUnmount() {
         if (this.notificationListener) {
@@ -140,7 +162,8 @@ class AppContent extends React.Component {
                                 }
                                 return (
                                     <NavigationContainer
-                                        ref={this.navigationRef} theme={Theme}>
+                                        ref={this.navigationRef} theme={Theme}
+                                        onReady={this.flushPendingRoute} onStateChange={this.flushPendingRoute}>
                                         <StatusBar
                                             barStyle={themeContext.currentTheme.statusBar}
                                             backgroundColor={themeContext.currentTheme.background}

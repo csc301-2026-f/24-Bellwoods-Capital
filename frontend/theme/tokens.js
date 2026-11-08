@@ -9,7 +9,7 @@ export const colors = {
     sunken: "#ECE6D9",      // segmented control track, tags, icon wells
     ink: "#1E2420",         // primary text, primary button, active tab
     ink2: "#5F5B52",        // secondary text
-    muted: "#9A958A",       // placeholders, inactive tabs, captions
+    muted: "#6A665C",       // placeholders, inactive tabs, captions (4.5:1+ on canvas, surface and sunken)
     line: "#1E24201A",      // hairlines and dividers (10% ink)
     lineStrong: "#1E24202E",// input and secondary button borders (18% ink)
     accent: "#2F5D46",      // progress only: streaks, completion, toggles, success

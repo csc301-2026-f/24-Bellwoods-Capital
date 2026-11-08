@@ -81,7 +81,7 @@ export const scheduleReminder = async (username, quest, at) => {
             content: {
                 title: "Your quest is waiting",
                 body: quest?.name ? `${quest.name}. A few minutes is all it takes.` : "A few minutes is all it takes.",
-                data: {type: "quest_reminder", questId: quest.id},
+                data: {type: "quest_reminder", questId: quest.id, quest},
             },
             trigger: {type: Notifications.SchedulableTriggerInputTypes.DATE, date: at},
         });
