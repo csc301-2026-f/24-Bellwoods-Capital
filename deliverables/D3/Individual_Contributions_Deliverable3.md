@@ -109,4 +109,12 @@
 
 ### Hayato
 
+**Contributions:**
+- **Apple Sign-In backend (PR #76):** Added `POST /api/auth/apple/`, which checks that the identity token really came from Apple for this app, then finds, creates, or links the Thrive account. It follows the same rules as Google sign-in: only a verified email is accepted, a disabled account stays disabled, an account that was never activated is activated, two sign-ups at the same time do not create two users, and an email already linked to a different Apple ID is rejected.
+- **Apple Sign-In frontend (PR #76):** Built `AppleSignInButton.js` and wired it into the login screen and `Networking.js`. On iOS it uses Apple’s own button, which the App Store requires when Google sign-in is also offered. The button hides itself on Android, in Expo Go, and when the native module is missing, so it cannot crash the login screen. Cancelling the Apple sheet does nothing. Any other failure shows an alert, and username, password, and Google sign-in still work.
+- **Testing:** Wrote 22 backend tests (new and returning users, linking an existing email, bad or expired tokens, the wrong app, unverified email, disabled accounts, Apple being unreachable, and two sign-ups at once) and 11 frontend tests (button visibility, a successful sign-in, cancel, and error alerts).
+- **Code review (PR #64):** Reviewed Saithan’s Google Sign-In. Commented on disabled accounts, putting the button on the login screen, and what happens when Google or the database fails. He fixed those. Collecting age and sex for social sign-up was left for D4 because it was too large for this deliverable.
+- **Mobile testing:** Tested Continue with Apple on the iOS simulator against a local Docker backend. Expo Go cannot show the button, so this was a development build. Signed in with a real Apple Account and confirmed the app opened Home as that user.
+- **Test instructions:** Wrote the TA steps for a new Apple user, a returning Apple user, and cancelling the Apple sheet.
+- **AI Tool Usage:** I used Cursor to help implement Continue with Apple, write the backend and frontend tests, and work through the iOS simulator setup. I decided that Apple accounts should follow the same rules as Google sign-in, reviewed the changes, and tested the real Apple sheet on the simulator.
 *(To be added)*
