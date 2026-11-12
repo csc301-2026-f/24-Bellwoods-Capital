@@ -40,6 +40,9 @@ const BuddyProfile = ({navigation, username}) => {
     const [menuOpen, setMenuOpen] = useState(false);
     const [busy, setBusy] = useState(false);
     const [toast, setToast] = useState(null);
+    // "sent" once you've asked them, "received" if they asked you first.
+    const [requestStatus, setRequestStatus] = useState(null);
+    const [requesting, setRequesting] = useState(false);
 
     useEffect(() => {
         (async () => {
@@ -47,9 +50,33 @@ const BuddyProfile = ({navigation, username}) => {
                 context.fetchBuddyByUsername(context.username, username), context.fetchUserByUsername(username),
             ]);
             setIsBuddy(!!buddy);
+            setRequestStatus(profile?.request_status || null);
             setPerson(profile || {});
         })();
     }, [username]);
+
+    const addBuddy = async () => {
+        if (requesting) return;
+        setRequesting(true);
+        try {
+            const result = await context.sendBuddyRequest(username, {quiet: true});
+            if (result === "sent") {
+                setRequestStatus("sent");
+                setToast("Buddy request sent");
+            } else if (result === "buddies" || result === "already_buddies") {
+                setIsBuddy(true);
+                setRequestStatus(null);
+                setToast(`You and ${person?.firstname || username} are now buddies`);
+                // Same as accepting from Buddy requests: start a chat with them.
+                if (result === "buddies") chatWithBuddy(context, username).catch(() => null);
+                context.fetchBuddyRequest({notify: false});
+            } else {
+                Alert.alert("Couldn’t send the request", "Check your connection and try again.");
+            }
+        } finally {
+            setRequesting(false);
+        }
+    };
 
     const message = async () => {
         setBusy(true);
@@ -115,7 +142,13 @@ const BuddyProfile = ({navigation, username}) => {
             {isBuddy ? (
                 <Button title="Message" icon="chat-circle" loading={busy} onPress={message}/>
             ) : (
-                <Button title="Add buddy" icon="user-plus" onPress={() => context.sendBuddyRequest(username)}/>
+                requestStatus === "sent" ? (
+                    <Button title="Request sent" icon="check" variant="secondary" disabled
+                            accessibilityHint="Waiting for them to accept"/>
+                ) : (
+                    <Button title={requestStatus === "received" ? "Accept buddy request" : "Add buddy"} icon="user-plus"
+                            loading={requesting} onPress={addBuddy}/>
+                )
             )}
 
             {locked ? null : (
@@ -387,7 +420,7 @@ const EditProfile = ({navigation}) => {
                    autoCapitalize="none" helper="We’ll send a link to confirm a new email."/>
             <Field label="Phone number" value={form.phone} onChangeText={(v) => set("phone")(v.replace(/[^\d]/g, ""))}
                    keyboardType="number-pad" maxLength={10} error={errors.phone}
-                   helper="Optional. Lets buddies find you from their contacts."/>
+                   helper="Optional."/>
             <Button title="Save changes" loading={saving} onPress={save} style={{marginTop: 4}}/>
         </Screen>
     );

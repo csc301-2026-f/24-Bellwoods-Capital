@@ -668,6 +668,7 @@ class ProfilePrivacyTest(TestCase):
         self.owner.buddy.remove(friend)
         friend.buddy.remove(self.owner)
         self.assert_locked(self.view_owner(friend_client))
+        
 
 
 class PublicQuestsOnProfileTest(TestCase):
@@ -719,3 +720,105 @@ class PublicQuestsOnProfileTest(TestCase):
         client.force_authenticate(user=self.stranger)
         response = client.post(reverse("api-fetch-user-by-username"), data={"username": "maker"}, format="json")
         self.assertNotIn("public_quests", response.data["user"])
+
+    def test_request_status(self) -> None:
+        Buddy_Request.objects.create(from_user=self.stranger, to_user=self.owner)
+        client = APIClient()
+        client.force_authenticate(user=self.stranger)
+        response = client.post(reverse("api-fetch-user-by-username"), data={"username": "maker"}, format="json")
+        self.assertEqual(response.data["user"]["request_status"], "sent")
+
+
+class SuggestedBuddiesTest(TestCase):
+    """suggested_buddies: friends of buddies first, then other users; ?q searches everyone."""
+
+    def setUp(self) -> None:
+        self.me = self.make_user("me", "5550201", monthly_xp=0)
+        self.robbie = self.make_user("robbie", "5550202", monthly_xp=5)
+        self.ana = self.make_user("ana", "5550203", monthly_xp=0)      # Robbie's buddy
+        self.bo = self.make_user("bo", "5550204", monthly_xp=500)      # not connected, very active
+        self.cy = self.make_user("cy", "5550205", monthly_xp=1)        # Robbie's buddy, asked me
+        self.befriend(self.me, self.robbie)
+        self.befriend(self.robbie, self.ana)
+        self.befriend(self.robbie, self.cy)
+        Buddy_Request.objects.create(from_user=self.cy, to_user=self.me)
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.me)
+
+    def make_user(self, username, phone_number, monthly_xp):
+        user = User.objects.create_user(username=username, email=f"{username}@example.com", password="pass12345")
+        UserMeta.objects.create(user=user, firstname=username.title(), lastname="Test", age=20,
+                                phone_number=phone_number, monthly_xp=monthly_xp)
+        return user
+
+    def befriend(self, a, b):
+        a.buddy.add(b)
+        b.buddy.add(a)
+
+    def get(self, **params):
+        response = self.client.get(reverse("api-suggested-buddies"), params)
+        self.assertEqual(response.status_code, 200)
+        return response.data["users"]
+
+    def test_friends_of_buddies_come_first(self) -> None:
+        users = self.get()
+        names = [u["username"] for u in users]
+        self.assertEqual(names[:2], ["cy", "ana"])  # Cy asked me first; both share Robbie
+        self.assertIn("bo", names)
+        self.assertNotIn("robbie", names)  # already a buddy
+        self.assertNotIn("me", names)
+        cy, ana = users[0], users[1]
+        self.assertEqual(cy["mutual_count"], 1)
+        self.assertEqual(cy["mutual_names"], ["Robbie"])
+        self.assertEqual(cy["status"], "received")
+        self.assertEqual(cy["reason"], "Wants to be your buddy")
+        self.assertEqual(ana["reason"], "Buddies with Robbie")
+        bo = next(u for u in users if u["username"] == "bo")
+        self.assertIsNone(bo["reason"])  # only suggested because he's active
+
+    def test_shared_group_chats_and_interests_count(self) -> None:
+        from inbox.models import Chat
+        dee = self.make_user("dee", "5550206", monthly_xp=0)
+        eve = self.make_user("eve", "5550207", monthly_xp=0)
+        chat = Chat.objects.create(name="Morning walkers")
+        chat.members.add(self.me, dee, self.robbie)
+        UserMeta.objects.get(user=self.me).interests.add("kindness", "sleep")
+        UserMeta.objects.get(user=eve).interests.add("kindness")
+        users = self.get()
+        reasons = {u["username"]: u["reason"] for u in users}
+        self.assertEqual(reasons["dee"], "In Morning walkers with you")
+        self.assertEqual(reasons["eve"], "Also into kindness")
+        names = [u["username"] for u in users]
+        # Mutual buddies outrank a shared chat, which outranks a shared interest, which outranks activity.
+        self.assertLess(names.index("ana"), names.index("dee"))
+        self.assertLess(names.index("dee"), names.index("eve"))
+        self.assertLess(names.index("eve"), names.index("bo"))
+
+    def test_search_filters_everyone_including_buddies(self) -> None:
+        self.assertEqual([u["username"] for u in self.get(q="ro")], ["robbie"])
+        self.assertEqual(self.get(q="ro")[0]["status"], "buddy")
+        self.assertEqual([u["username"] for u in self.get(q="Bo")], ["bo"])
+        self.assertEqual(self.get(q="zzz"), [])
+
+    def test_people_you_asked_move_to_pending(self) -> None:
+        Buddy_Request.objects.create(from_user=self.me, to_user=self.bo)
+        response = self.client.get(reverse("api-suggested-buddies"))
+        self.assertNotIn("bo", [u["username"] for u in response.data["users"]])
+        self.assertEqual([u["username"] for u in response.data["pending"]], ["bo"])
+        self.assertEqual(response.data["pending"][0]["status"], "sent")
+        # Searching still finds them, marked as asked.
+        self.assertEqual(self.get(q="bo")[0]["status"], "sent")
+        self.assertNotIn("pending", self.client.get(reverse("api-suggested-buddies"), {"q": "bo"}).data)
+
+    def test_requires_login(self) -> None:
+        self.assertEqual(APIClient().get(reverse("api-suggested-buddies")).status_code, 401)
+
+    def test_random_match_skips_buddies_people_asked_and_inactive_accounts(self) -> None:
+        Buddy_Request.objects.create(from_user=self.me, to_user=self.bo)
+        Buddy_Request.objects.create(from_user=self.me, to_user=self.ana)
+        User.objects.filter(username="cy").update(is_active=False)
+        for _ in range(5):
+            response = self.client.get(reverse("api-get-random-user"))
+            self.assertEqual(response.data, {"details": "No random buddy match."})  # Robbie is a buddy
+        dee = self.make_user("dee", "5550206", monthly_xp=0)
+        self.assertEqual(self.client.get(reverse("api-get-random-user")).data, {"username": dee.username})
