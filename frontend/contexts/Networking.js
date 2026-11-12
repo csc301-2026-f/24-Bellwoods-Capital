@@ -2846,7 +2846,7 @@ export class NetworkContextProvider extends React.Component {
             headers: {
                 Accept: "application/json",
                 "Content-Type": "application/json",
-                Authorization: null,
+                Authorization: "Token " + this.state.token,
             },
             body: JSON.stringify({
                 from: buddy,
@@ -2872,7 +2872,7 @@ export class NetworkContextProvider extends React.Component {
             headers: {
                 Accept: "application/json",
                 "Content-Type": "application/json",
-                Authorization: null,
+                Authorization: "Token " + this.state.token,
             },
             body: JSON.stringify({
                 from: buddy,
@@ -2910,7 +2910,7 @@ export class NetworkContextProvider extends React.Component {
             headers: {
                 Accept: "application/json",
                 "Content-Type": "application/json",
-                Authorization: null,
+                Authorization: "Token " + this.state.token,
             },
             body: JSON.stringify({
                 user: username,
@@ -2922,7 +2922,11 @@ export class NetworkContextProvider extends React.Component {
                 data
             );
             const responseData = await response.json();
-            const newBuddyRequests = Array.isArray(responseData?.requests) ? responseData.requests : [];
+            if (!response.ok || !Array.isArray(responseData?.requests)) {
+                console.log("fetchBuddyRequest got", response.status, responseData);
+                return [];
+            }
+            const newBuddyRequests = responseData.requests;
             // Signed out or switched accounts while this was loading.
             if (username !== this.state.username) return newBuddyRequests;
 

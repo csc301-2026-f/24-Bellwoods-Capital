@@ -605,7 +605,9 @@ class PushSendingTests(TestCase):
 
         self.register("ExpoPushToken[bob]", user=self.other_user)
 
-        response = APIClient().post(reverse("api-send-buddy-request"), {
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+        response = client.post(reverse("api-send-buddy-request"), {
             "from": self.user.username, "to": self.other_user.username,
         }, format="json")
 

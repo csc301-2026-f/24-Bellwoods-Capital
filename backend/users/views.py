@@ -23,6 +23,7 @@ from rest_framework import status, viewsets
 # Third-party imports
 from rest_framework.authtoken.models import Token
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import NotAuthenticated
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.authtoken.views import ObtainAuthToken
@@ -311,97 +312,134 @@ def upload_profile_picture(request):
     }, status=200)
 
 
+def signed_in_with_defaults(**defaults):
+    """IsAuthenticated, but the 401 body also carries ``defaults``.
+
+    The App Store build (3.0.1) reads ``requests`` / ``is_buddy`` from these
+    responses without checking the status. A bare ``{"detail": ...}`` would
+    hand it ``undefined`` (``newBuddyRequests.some`` throws), so a 401 still
+    gives it an empty value to render.
+    """
+    class SignedIn(IsAuthenticated):
+        def has_permission(self, request, view):
+            if super().has_permission(request, view):
+                return True
+            exc = NotAuthenticated()
+            # Set after construction so DRF keeps the values as they are
+            # (passing them to the constructor turns False into "False").
+            exc.detail = {"detail": NotAuthenticated.default_detail, **defaults}
+            raise exc
+    return SignedIn
+
+
+def acting_as_someone_else(request, field):
+    """True when the body names a user other than the signed-in one.
+
+    Older clients still send their own username in the body; it is only
+    checked, never trusted. Leaving the field out is fine.
+    """
+    claimed = request.data.get(field)
+    return claimed not in (None, "") and claimed != request.user.username
+
+
+def not_your_account(field):
+    return Response(
+        {"detail": f"'{field}' must be your own username."},
+        status=status.HTTP_403_FORBIDDEN,
+    )
+
+
 @api_view(['POST'])
-@permission_classes([])
+@permission_classes([IsAuthenticated])
 def send_buddy_request(request):
-    f = request.data["from"]
-    t = request.data["to"]
-    fu = User.objects.get(username=f)
-    for friend in fu.buddy.all():
-        if friend.username == t:
-            return Response({"response" : 'Already buddy!'})
-    if User.objects.filter(username=t).count() > 0:
-        tu = User.objects.get(username=t)
-        if tu != fu:
-            if Buddy_Request.objects.filter(from_user=fu, to_user=tu):
-                return Response({"response" : 'Buddy request already sent!'})
-
-            elif Buddy_Request.objects.filter(from_user=tu, to_user=fu):
-                buddy_request = Buddy_Request.objects.get(from_user=tu, to_user=fu)
-                fu.buddy.add(tu)
-                tu.buddy.add(fu)
-                buddy_request.delete()
-                return Response({"response" : 'Buddies!'})
-
-            else:
-                buddy_request = Buddy_Request(from_user=fu, to_user=tu)
-                buddy_request.save()
-                # The data lets the app open Buddy requests when this is tapped, and refresh them if it's open.
-                send_push_to_user(tu, None, "You got a buddy request from " + fu.username + "!",
-                                  {"type": "buddy_request", "from": fu.username})
-                return Response({"response" : 'Buddy request sent!'})
-        else:
-            return Response({"response" : 'Same User'})
-    else:
+    """Send a buddy request from the signed-in user to ``to``."""
+    if acting_as_someone_else(request, "from"):
+        return not_your_account("from")
+    t = request.data.get("to")
+    if not t:
+        return Response({"detail": "'to' is required."}, status=status.HTTP_400_BAD_REQUEST)
+    fu = request.user
+    if fu.buddy.filter(username=t).exists():
+        return Response({"response" : 'Already buddy!'})
+    tu = User.objects.filter(username=t).first()
+    if tu is None:
         return Response({"response" : 'No such user'})
+    if tu == fu:
+        return Response({"response" : 'Same User'})
+    if Buddy_Request.objects.filter(from_user=fu, to_user=tu).exists():
+        return Response({"response" : 'Buddy request already sent!'})
+    if Buddy_Request.objects.filter(from_user=tu, to_user=fu).exists():
+        # They already asked us: sending back counts as accepting.
+        fu.buddy.add(tu)
+        tu.buddy.add(fu)
+        Buddy_Request.objects.filter(from_user=tu, to_user=fu).delete()
+        return Response({"response" : 'Buddies!'})
+    Buddy_Request.objects.create(from_user=fu, to_user=tu)
+    # The data lets the app open Buddy requests when this is tapped, and refresh them if it's open.
+    send_push_to_user(tu, None, "You got a buddy request from " + fu.username + "!",
+                      {"type": "buddy_request", "from": fu.username})
+    return Response({"response" : 'Buddy request sent!'})
+
+
+def incoming_request(request):
+    """The request ``from`` someone to the signed-in user, or an error Response."""
+    if acting_as_someone_else(request, "to"):
+        return None, not_your_account("to")
+    f = request.data.get("from")
+    if not f:
+        return None, Response({"detail": "'from' is required."}, status=status.HTTP_400_BAD_REQUEST)
+    buddy_request = Buddy_Request.objects.filter(
+        from_user__username=f, to_user=request.user
+    ).select_related("from_user").first()
+    if buddy_request is None:
+        return None, Response({"detail": "No such buddy request."}, status=status.HTTP_404_NOT_FOUND)
+    return buddy_request, None
+
 
 @api_view(['POST'])
-@permission_classes([])
+@permission_classes([IsAuthenticated])
 def accept_buddy_request(request):
-    f = request.data["from"]
-    t = request.data["to"]
-    fu = User.objects.get(username=f)
-    tu = User.objects.get(username=t)
-    buddy_request = Buddy_Request.objects.get(from_user=fu, to_user=tu)
+    """Accept the buddy request ``from`` sent to the signed-in user."""
+    buddy_request, error = incoming_request(request)
+    if error:
+        return error
+    fu, tu = buddy_request.from_user, request.user
     fu.buddy.add(tu)
     tu.buddy.add(fu)
-    buddy_request.delete()
-    if Buddy_Request.objects.filter(from_user=tu, to_user=fu):
-        buddy_request = Buddy_Request.objects.get(from_user=tu, to_user=fu)
-        buddy_request.delete()
+    # Drop both directions in case they had asked each other.
+    Buddy_Request.objects.filter(from_user=fu, to_user=tu).delete()
+    Buddy_Request.objects.filter(from_user=tu, to_user=fu).delete()
     return Response({"response" : 'Buddy Request Accepted!'})
 
 @api_view(['POST'])
-@permission_classes([])
+@permission_classes([IsAuthenticated])
 def reject_buddy_request(request):
-    f = request.data["from"]
-    t = request.data["to"]
-    fu = User.objects.get(username=f)
-    tu = User.objects.get(username=t)
-    buddy_request = Buddy_Request.objects.get(from_user=fu, to_user=tu)
+    """Reject the buddy request ``from`` sent to the signed-in user."""
+    buddy_request, error = incoming_request(request)
+    if error:
+        return error
     buddy_request.delete()
     return Response({"response" : 'Buddy Request Rejected!'})
 
 
 @api_view(['POST'])
-@permission_classes([])
+@permission_classes([signed_in_with_defaults(requests=[])])
 def fetch_buddy_request(request):
-    u = request.data["user"]
-    user = User.objects.filter(username=u).first()
-
-    if user is not None:
-        brs = Buddy_Request.objects.filter(to_user=user)
-    else:
-        brs = []
-    buddy_requests = []
-
-    for br in brs:
-        buddy_requests.append(br.from_user.username)
-
-    return Response({"requests": buddy_requests})
+    """Usernames of people who sent the signed-in user a buddy request."""
+    if acting_as_someone_else(request, "user"):
+        return not_your_account("user")
+    brs = Buddy_Request.objects.filter(to_user=request.user).select_related("from_user")
+    return Response({"requests": [br.from_user.username for br in brs]})
 
 from django.utils.timezone import now
 # The fetch time complexity of the functions below was improved with assistance from ChatGPT
 @api_view(['POST'])
-@permission_classes([])
+@permission_classes([signed_in_with_defaults(requests=[])])
 def fetch_buddy(request):
-    username = request.data.get("user")
-    if not username:
-        return Response({"requests": []})
-    try:
-        user = User.objects.get(username=username)
-    except User.DoesNotExist:
-        return Response({"requests": []})
+    """The signed-in user's buddies."""
+    if acting_as_someone_else(request, "user"):
+        return not_your_account("user")
+    user = request.user
     buddies_qs = user.buddy.select_related("usermeta").all()
     buddies = []
     start_of_month = now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -455,16 +493,15 @@ def fetch_buddy(request):
 
 
 @api_view(['POST'])
-@permission_classes([])
+@permission_classes([signed_in_with_defaults(is_buddy=False)])
 def fetch_buddy_by_username(request):
-    main_username = request.data.get("username")
+    """Whether ``buddy_username`` is a buddy of the signed-in user."""
+    if acting_as_someone_else(request, "username"):
+        return not_your_account("username")
     buddy_username = request.data.get("buddy_username")
-    if not main_username or not buddy_username:
+    if not buddy_username:
         return Response({"is_buddy": False})
-    main_user = User.objects.filter(username=main_username).first()
-    if not main_user:
-        return Response({"is_buddy": False})
-    is_buddy = main_user.buddy.filter(username=buddy_username).exists()
+    is_buddy = request.user.buddy.filter(username=buddy_username).exists()
     return Response({"is_buddy": is_buddy})
 
 
