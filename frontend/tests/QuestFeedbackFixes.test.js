@@ -1,7 +1,7 @@
 import React from "react";
 import {fireEvent, render, screen} from "@testing-library/react-native";
 import ProfileScreen from "../screens/buddies/ProfileScreen";
-import {moreForToday} from "../screens/today/TodayScreen";
+import {activeJourneyQuests, moreForToday} from "../screens/today/TodayScreen";
 import Illustration from "../ui/Illustration";
 import {questPhoto} from "../utils/questHelpers";
 import {renderScreen} from "./helpers/renderScreen";
@@ -69,6 +69,17 @@ describe("Want more today?", () => {
         const items = moreForToday([], picks, [{quest_name: "Random A"}]);
         expect(items.map((i) => i.quest.name)).toEqual(["Random B", "Random C"]);
         expect(items.every((i) => i.journey === null)).toBe(true);
+    });
+
+    it("loads every active journey but only alerts once when offline", async () => {
+        const context = {
+            getActiveJourneys: jest.fn(async () => [{id: 14, name: "Kindness"}, {id: 18, name: "Sleep"}]),
+            getJourneyProgress: jest.fn(async () => [{id: 5, name: "Give a compliment", completed: true},
+                {id: 6, name: "Hold a door", completed: false}]),
+        };
+        const journeys = await activeJourneyQuests(context);
+        expect(journeys.map((j) => j.next.name)).toEqual(["Hold a door", "Hold a door"]);
+        expect(context.getJourneyProgress.mock.calls).toEqual([[14, {quiet: false}], [18, {quiet: true}]]);
     });
 
     it("shows every active journey even past two", () => {

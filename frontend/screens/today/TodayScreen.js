@@ -15,11 +15,12 @@ import {
 const MAX_JOURNEYS = 5;
 
 /** Progress in each active journey (first is the one Today leads with): its next and following quests. */
-const activeJourneyQuests = async (context) => {
+export const activeJourneyQuests = async (context) => {
     const active = await context.getActiveJourneys();
     if (!Array.isArray(active) || active.length === 0) return [];
-    return Promise.all(active.slice(0, MAX_JOURNEYS).map(async (journey) => {
-        const progress = await context.getJourneyProgress(journey.id);
+    return Promise.all(active.slice(0, MAX_JOURNEYS).map(async (journey, i) => {
+        // One "no connection" alert is enough when you're offline.
+        const progress = await context.getJourneyProgress(journey.id, {quiet: i > 0});
         const list = Array.isArray(progress) && progress.length ? progress : (journey.quests || []);
         const done = list.filter((q) => q.completed).length;
         const next = list.find((q) => !q.completed) || null;

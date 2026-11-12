@@ -112,6 +112,12 @@ export const Sheet = ({visible, onClose, onClosed, children, gap = 14}) => {
     useEffect(() => {
         if (visible && height && windowShown) open();
     }, [height, windowShown]);
+    // In case a platform never reports the window as shown, slide anyway shortly after the first layout.
+    useEffect(() => {
+        if (!height || windowShown) return undefined;
+        const fallback = setTimeout(() => setWindowShown(true), 250);
+        return () => clearTimeout(fallback);
+    }, [height, windowShown]);
     const open = () => Animated.timing(t, {toValue: 1, duration: reduce ? 0 : 320, easing: SHEET_EASE_OUT,
         useNativeDriver: true}).start();
     if (!mounted) return null;

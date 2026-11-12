@@ -1046,7 +1046,8 @@ export class NetworkContextProvider extends React.Component {
     };
 
     // Get progress of a particular journey with a given id
-    getJourneyProgress = async (journeyId) => {
+    // {quiet: true} skips the "no connection" alert, for callers loading several journeys at once.
+    getJourneyProgress = async (journeyId, {quiet = false} = {}) => {
         if (!journeyId) {
             return [];
         }
@@ -1063,7 +1064,7 @@ export class NetworkContextProvider extends React.Component {
             );
             if (!fetchResponse.ok) {
                 console.log("HTTP error!", fetchResponse.status);
-                this.displayNoConnectionAlert();
+                if (!quiet) this.displayNoConnectionAlert();
                 return [];
             }
             const respJson = await fetchResponse.json();
@@ -1071,7 +1072,7 @@ export class NetworkContextProvider extends React.Component {
         } catch (e) {
             console.log("getJourneyProgress fails");
             console.log(e);
-            this.displayNoConnectionAlert(e);
+            if (!quiet) this.displayNoConnectionAlert(e);
             return [];
         }
     };

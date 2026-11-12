@@ -666,7 +666,7 @@ def _person(user, mutual_names, status, reason):
 def suggested_buddies(request):
     """People to show on Add buddies, in one call, most relevant first.
 
-    Relevance: they asked to be your buddy, then mutual buddies, then group chats you share, then shared
+    Only active accounts. Relevance: they asked to be your buddy, then mutual buddies, then group chats you share, then shared
     interests, then how active they are this month. Each person has a short "reason" (None when we only
     know they're active) and "status": "buddy", "sent" (you asked them), "received" (they asked you) or null.
 
@@ -710,7 +710,8 @@ def suggested_buddies(request):
                      .prefetch_related("interests").distinct()):
             interests[meta.user_id] = sorted(set(meta.interests.names()) & my_tags)
 
-    people = User.objects.exclude(id=me.id).select_related("usermeta")
+    # Accounts that were never activated can't sign in to answer a request.
+    people = User.objects.filter(is_active=True).exclude(id=me.id).select_related("usermeta")
     if query:
         people = people.annotate(
             full_name=Concat("usermeta__firstname", Value(" "), "usermeta__lastname"),

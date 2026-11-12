@@ -1,6 +1,7 @@
 import {fireEvent, screen, waitFor} from "@testing-library/react-native";
 import ProfileScreen from "../screens/buddies/ProfileScreen";
 import AddBuddiesScreen from "../screens/buddies/AddBuddiesScreen";
+import BuddiesScreen from "../screens/buddies/BuddiesScreen";
 import {NetworkContextProvider} from "../contexts/Networking";
 import {renderScreen} from "./helpers/renderScreen";
 
@@ -227,6 +228,27 @@ describe("Add buddies", () => {
         await waitFor(() => expect(net.getSuggestedBuddies).toHaveBeenCalled());
         fireEvent.changeText(screen.getByLabelText("Search by name or username"), "bo");
         expect(await screen.findByText("Bo E")).toBeTruthy();
+    });
+});
+
+describe("Buddies badge", () => {
+    const network = (live) => ({
+        buddy_requests: live,
+        getChats: jest.fn(async () => []),
+        getAllChatMetadata: jest.fn(async () => ({})),
+        fetchBuddyRequest: jest.fn(async () => ["sam"]), // what the screen loaded earlier
+    });
+
+    it("shows the live count", async () => {
+        renderScreen(BuddiesScreen, {network: network(["sam", "bo"])});
+        expect(await screen.findByText("2 buddy requests")).toBeTruthy();
+    });
+
+    it("goes away once the live list is empty, even if the screen loaded one earlier", async () => {
+        const net = network([]);
+        renderScreen(BuddiesScreen, {network: net});
+        await waitFor(() => expect(net.fetchBuddyRequest).toHaveBeenCalled());
+        expect(screen.queryByText(/buddy request/)).toBeNull();
     });
 });
 

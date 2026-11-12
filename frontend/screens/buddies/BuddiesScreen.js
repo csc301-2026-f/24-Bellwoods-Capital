@@ -25,9 +25,9 @@ const BuddiesScreen = ({navigation}) => {
     const [tab, setTab] = useState(0);
     const [chats, setChats] = useState(null);
     const [loadedRequests, setRequests] = useState([]);
-    // The app checks for new requests every few seconds (Networking.js), so prefer that live list.
-    const requests = Array.isArray(context.buddy_requests) && context.buddy_requests.length
-        ? context.buddy_requests : loadedRequests;
+    // The app keeps the live list of requests up to date (Networking.js checks every few seconds), so use it,
+    // even when it's empty; the list loaded with the chats is only a fallback.
+    const requests = Array.isArray(context.buddy_requests) ? context.buddy_requests : loadedRequests;
     const [refreshing, setRefreshing] = useState(false);
     const [scope, setScope] = useState("everyone");
     const [board, setBoard] = useState(null);

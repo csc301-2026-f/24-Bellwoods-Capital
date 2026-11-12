@@ -810,6 +810,11 @@ class SuggestedBuddiesTest(TestCase):
         self.assertEqual(self.get(q="bo")[0]["status"], "sent")
         self.assertNotIn("pending", self.client.get(reverse("api-suggested-buddies"), {"q": "bo"}).data)
 
+    def test_inactive_accounts_are_left_out(self) -> None:
+        User.objects.filter(username="bo").update(is_active=False)
+        self.assertNotIn("bo", [u["username"] for u in self.get()])
+        self.assertEqual(self.get(q="bo"), [])
+
     def test_requires_login(self) -> None:
         self.assertEqual(APIClient().get(reverse("api-suggested-buddies")).status_code, 401)
 
