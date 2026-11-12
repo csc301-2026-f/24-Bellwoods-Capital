@@ -41,6 +41,17 @@ const BuddyRequestsScreen = ({navigation}) => {
         load();
     }, [load]));
 
+    // A request that arrives while this screen is open shows up without leaving it.
+    const live = Array.isArray(context.buddy_requests) ? context.buddy_requests.join("\n") : "";
+    const shown = useRef(null);
+    useEffect(() => {
+        if (shown.current !== null && shown.current !== live && requests !== null) {
+            const current = (requests || []).map((p) => p.username);
+            if (live.split("\n").filter(Boolean).some((name) => !current.includes(name))) load();
+        }
+        shown.current = live;
+    }, [live]);
+
     const accept = async (person) => {
         // A ref blocks a second tap before the button shows it's busy.
         if (inFlight.current) return;
@@ -128,7 +139,8 @@ const BuddyRequestsScreen = ({navigation}) => {
 };
 
 /** "New buddy" card: fades in, the heart pops, then it fades away. Never blocks touches. */
-const BuddyAdded = ({name, onDone}) => {
+/** The "New buddy" card that pops up after you accept someone (also used on Add buddies). */
+export const BuddyAdded = ({name, onDone}) => {
     const t = useRef(new Animated.Value(0)).current;
     const calm = useRef(isReduceMotion()).current;
     useEffect(() => {

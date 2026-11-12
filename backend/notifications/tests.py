@@ -612,3 +612,5 @@ class PushSendingTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["response"], "Buddy request sent!")
         self.assertEqual(self.payload()["body"], "You got a buddy request from push-alice!")
+        # Tapping it opens Buddy requests in the app.
+        self.assertEqual(self.payload()["data"], {"type": "buddy_request", "from": "push-alice"})
