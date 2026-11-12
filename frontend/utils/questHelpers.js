@@ -20,6 +20,17 @@ export const categoryForQuest = (quest, journeyMap, journey) => {
     return categoryForJourney(j ? j.name : "");
 };
 
+/**
+ * The photo someone attached to a quest they made, or null.
+ * Built-in quests keep the category art (their old stock photos don't match the app's look).
+ */
+export const questPhoto = (quest) => {
+    if (!quest) return null;
+    const userMade = quest.is_user_quest === true || quest.is_user_quest === "True" || quest.user_name !== undefined;
+    const media = typeof quest.media === "string" ? quest.media.trim() : "";
+    return userMade && /^https?:\/\//i.test(media) ? media : null;
+};
+
 /** Short display name for a journey, for chips and meta lines. */
 export const shortJourneyName = (name = "") =>
     name.replace(/^Strengthening an? /i, "").replace(/ and Social Interaction$/i, "").replace(/ Journey$/i, "");

@@ -1,0 +1,99 @@
+import React from "react";
+import {fireEvent, render, screen} from "@testing-library/react-native";
+import ProfileScreen from "../screens/buddies/ProfileScreen";
+import {moreForToday} from "../screens/today/TodayScreen";
+import Illustration from "../ui/Illustration";
+import {questPhoto} from "../utils/questHelpers";
+import {renderScreen} from "./helpers/renderScreen";
+
+jest.mock("@react-navigation/native", () => require("./helpers/renderScreen").mockNavigation());
+jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
+jest.mock("expo-image-picker", () => ({launchImageLibraryAsync: jest.fn(), requestMediaLibraryPermissionsAsync: jest.fn(),
+    MediaTypeOptions: {Images: "Images"}}));
+jest.useRealTimers();
+
+// Partner feedback, Nov 2026: photos people attach to their quests, public quests on profiles, and
+// "Want more today?" suggesting the next quest in your active journeys.
+
+describe("quest photos", () => {
+    const photo = "https://res.cloudinary.com/demo/image/upload/v1/media/assets/walk";
+
+    it("uses the photo someone attached to their own quest", () => {
+        expect(questPhoto({media: photo, is_user_quest: true})).toBe(photo);
+        expect(questPhoto({media: photo, is_user_quest: "True"})).toBe(photo);
+        expect(questPhoto({media: photo, user_name: "robbie"})).toBe(photo);
+    });
+
+    it("keeps the category art for built-in quests and missing photos", () => {
+        expect(questPhoto({media: photo})).toBeNull();
+        expect(questPhoto({media: null, is_user_quest: true})).toBeNull();
+        expect(questPhoto({media: "media/assets/walk", is_user_quest: true})).toBeNull();
+        expect(questPhoto(null)).toBeNull();
+    });
+
+    it("draws the photo over the art, and drops it if it can't load", () => {
+        const {getByTestId, queryByTestId} = render(<Illustration name="kindness" uri={photo}/>);
+        expect(getByTestId("quest-photo").props.source).toEqual({uri: photo});
+        fireEvent(getByTestId("quest-photo"), "error");
+        expect(queryByTestId("quest-photo")).toBeNull();
+    });
+
+    it("draws only the art without a photo", () => {
+        const {queryByTestId} = render(<Illustration name="kindness"/>);
+        expect(queryByTestId("quest-photo")).toBeNull();
+    });
+});
+
+describe("Want more today?", () => {
+    const kindness = {id: 14, name: "Kindness"};
+    const sleep = {id: 18, name: "Sleep"};
+    const picks = [{id: 1, name: "Random A"}, {id: 2, name: "Random B"}, {id: 3, name: "Random C"}];
+
+    it("suggests the next quest in each active journey before random picks", () => {
+        const journeys = [
+            {journey: kindness, next: {id: 5, name: "Give a compliment"}, after: {id: 6, name: "Hold a door"}},
+            {journey: sleep, next: {id: 9, name: "No screens"}, after: null},
+        ];
+        const items = moreForToday(journeys, picks, [{quest_name: "Something else"}]);
+        expect(items.map((i) => i.quest.name)).toEqual(["Give a compliment", "No screens"]);
+        expect(items[1].journey).toBe(sleep);
+    });
+
+    it("skips to the following quest when you just did the journey's next one", () => {
+        const journeys = [{journey: kindness, next: {id: 5, name: "Give a compliment"}, after: {id: 6, name: "Hold a door"}}];
+        const items = moreForToday(journeys, picks, [{quest_name: "Give a compliment"}]);
+        expect(items.map((i) => i.quest.name)).toEqual(["Hold a door", "Random A"]);
+    });
+
+    it("falls back to daily picks with no active journey, leaving out today's quest", () => {
+        const items = moreForToday([], picks, [{quest_name: "Random A"}]);
+        expect(items.map((i) => i.quest.name)).toEqual(["Random B", "Random C"]);
+        expect(items.every((i) => i.journey === null)).toBe(true);
+    });
+
+    it("shows every active journey even past two", () => {
+        const journeys = [1, 2, 3].map((n) => ({journey: {id: n, name: `J${n}`}, next: {id: 10 + n, name: `Q${n}`}}));
+        expect(moreForToday(journeys, picks, [])).toHaveLength(3);
+    });
+});
+
+describe("public quests on a profile", () => {
+    const profile = (extra = {}) => ({
+        username: "robbie", firstname: "Robbie", lastname: "R", level: 3, xp_carryover: 40, is_private: false,
+        public_quests: [{id: 588, name: "Testing on Nov 9", estimated_time: 5, is_user_quest: true,
+            media: "https://res.cloudinary.com/demo/image/upload/v1/media/assets/x"}],
+        ...extra,
+    });
+    const network = (extra = {}) => ({
+        fetchBuddyByUsername: jest.fn(async () => false),
+        fetchUserByUsername: jest.fn(async () => profile()),
+        ...extra,
+    });
+
+    it("shows their public quests with the photo they attached", async () => {
+        renderScreen(ProfileScreen, {network: network(), params: {username: "robbie"}});
+        expect(await screen.findByText("Testing on Nov 9")).toBeTruthy();
+        expect(screen.getByTestId("quest-photo")).toBeTruthy();
+    });
+
+});

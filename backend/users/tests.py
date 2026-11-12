@@ -668,4 +668,54 @@ class ProfilePrivacyTest(TestCase):
         self.owner.buddy.remove(friend)
         friend.buddy.remove(self.owner)
         self.assert_locked(self.view_owner(friend_client))
-        
+
+
+class PublicQuestsOnProfileTest(TestCase):
+    """fetch_user_by_username lists the quests the person made that the viewer may see."""
+
+    def setUp(self) -> None:
+        self.owner = User.objects.create_user(username="maker", email="maker@example.com", password="pass12345")
+        UserMeta.objects.create(user=self.owner, firstname="Quest", lastname="Maker", age=20, phone_number="5550101")
+        self.buddy = self.make_user("makerbuddy", "5550102")
+        self.stranger = self.make_user("stranger", "5550103")
+        self.owner.buddy.add(self.buddy)
+        self.buddy.buddy.add(self.owner)
+        for name, access in [("For everyone", AccessibleBy.EVERYONE), ("For friends", AccessibleBy.FRIENDS),
+                             ("Just me", AccessibleBy.PRIVATE)]:
+            SubmittedQuest.objects.create(name=name, email="maker@example.com", user_name="maker",
+                                          created_by=self.owner, access=access)
+        # Someone else's quest the owner saved to their library isn't theirs to show.
+        SubmittedQuest.objects.create(name="Saved copy", email="maker@example.com", user_name="maker",
+                                      created_by=self.owner, access=AccessibleBy.EVERYONE, is_shared=True)
+
+    def make_user(self, username, phone_number):
+        user = User.objects.create_user(username=username, email=f"{username}@example.com", password="pass12345")
+        UserMeta.objects.create(user=user, firstname="Other", lastname="User", age=20, phone_number=phone_number)
+        return user
+
+    def quests_seen_by(self, viewer):
+        client = APIClient()
+        client.force_authenticate(user=viewer)
+        response = client.post(reverse("api-fetch-user-by-username"), data={"username": "maker"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        return response.data["user"]["public_quests"]
+
+    def test_stranger_sees_only_everyone_quests(self) -> None:
+        quests = self.quests_seen_by(self.stranger)
+        self.assertEqual([q["name"] for q in quests], ["For everyone"])
+
+    def test_buddy_also_sees_friends_quests(self) -> None:
+        names = {q["name"] for q in self.quests_seen_by(self.buddy)}
+        self.assertEqual(names, {"For everyone", "For friends"})
+
+    def test_creator_email_is_not_shared(self) -> None:
+        quest = self.quests_seen_by(self.stranger)[0]
+        self.assertNotIn("email", quest)
+        self.assertTrue(quest["is_user_quest"])
+
+    def test_private_profile_hides_quests_from_strangers(self) -> None:
+        UserMeta.objects.filter(user=self.owner).update(is_private=True)
+        client = APIClient()
+        client.force_authenticate(user=self.stranger)
+        response = client.post(reverse("api-fetch-user-by-username"), data={"username": "maker"}, format="json")
+        self.assertNotIn("public_quests", response.data["user"])

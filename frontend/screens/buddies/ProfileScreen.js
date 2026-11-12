@@ -3,10 +3,11 @@ import {Alert, Pressable, View} from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import {NetworkContext} from "../../contexts/Networking";
 import {
-    Avatar, Button, Card, Divider, Field, Icon, IconButton, Loading, NavBar, Screen, Sheet, Toast, Txt, colors,
-    initialsFor, tintFor,
+    Avatar, Button, Card, Divider, Field, Icon, IconButton, Illustration, Loading, NavBar, Screen, Sheet, Toast, Txt,
+    colors, initialsFor, tintFor,
 } from "../../ui";
 import {chatWithBuddy} from "./BuddyRequestsScreen";
+import {questPhoto} from "../../utils/questHelpers";
 
 // Must match MAX_BIO_LENGTH, MAX_PRONOUNS and MAX_PRONOUN_LENGTH in backend/users/views.py.
 const MAX_BIO_LENGTH = 150;
@@ -178,6 +179,9 @@ const BuddyProfile = ({navigation, username}) => {
             <Section title="Public quests">
                 {quests.length ? quests.map((q, i) => (
                     <Card key={q.id || i} padded style={{gap: 8}}>
+                        {questPhoto(q) ? (
+                            <Illustration uri={questPhoto(q)} height={140} radius={14} style={{marginBottom: 4}}/>
+                        ) : null}
                         <Txt variant="cardTitle">{q.name}</Txt>
                         <Txt variant="caption" color={colors.ink2}>
                             {[q.estimated_time ? `${q.estimated_time} min` : null, q.difficulty].filter(Boolean).join(" · ")}

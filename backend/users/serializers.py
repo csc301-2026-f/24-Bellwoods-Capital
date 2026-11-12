@@ -25,3 +25,15 @@ class UserMetaSerializer(TaggitSerializer, serializers.ModelSerializer):
 
 class UserProfileSerializer(serializers.Serializer):
     public_quests = serializers.ListField(child=SubmittedQuestSerializer())
+
+
+class PublicQuestSerializer(SubmittedQuestSerializer):
+    """A quest as shown on its creator's profile: the creator's email stays private."""
+    is_user_quest = serializers.SerializerMethodField()
+
+    class Meta(SubmittedQuestSerializer.Meta):
+        fields = [f for f in SubmittedQuestSerializer.Meta.fields if f != 'email'] + ['is_user_quest']
+
+    def get_is_user_quest(self, obj):
+        return True
+

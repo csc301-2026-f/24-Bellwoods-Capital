@@ -7,7 +7,7 @@ from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
 from django.contrib.sites.shortcuts import get_current_site
 from django.core.mail import send_mail
-from django.db.models import Value
+from django.db.models import Q, Value
 from django.db.models.functions import Concat
 from django.db.models.signals import post_save
 from django.dispatch import receiver
@@ -33,7 +33,7 @@ from journeys.serializers import *
 from notifications.expo import send_push_to_user
 from questdata.models import *
 # from journeys.serializers import JourneySerializer
-from users.serializers import UserMetaSerializer
+from users.serializers import PublicQuestSerializer, UserMetaSerializer
 from .tokens import account_activation_token
 
 User = get_user_model()
@@ -534,6 +534,19 @@ def allowed_to_access_full_profile(viewer, owner, meta):
     return viewer == owner or owner.buddy.filter(pk=viewer.pk).exists()
 
 
+def public_quests_for(owner, viewer):
+    """Quests the owner made that the viewer may see on their profile, newest first.
+
+    Everyone sees "Everyone" quests; buddies (and the owner) also see "Friends" quests.
+    Copies saved from someone else's profile (is_shared) aren't the owner's own quests.
+    """
+    levels = [AccessibleBy.EVERYONE]
+    if viewer.is_authenticated and (viewer == owner or owner.buddy.filter(pk=viewer.pk).exists()):
+        levels.append(AccessibleBy.FRIENDS)
+    made_by_owner = Q(created_by=owner) | Q(created_by__isnull=True, user_name=owner.username)
+    return SubmittedQuest.objects.filter(made_by_owner, is_shared=False, access__in=levels).order_by("-id")
+
+
 @api_view(['POST'])
 @permission_classes([])
 def fetch_user_by_username(request):
@@ -584,6 +597,8 @@ def fetch_user_by_username(request):
             "level_xp_requirement": level_xp_requirement,
             "pronouns": pronouns,
             "bio": bio,
+            "public_quests": PublicQuestSerializer(public_quests_for(user, request.user), many=True,
+                                                   context={"request": request}).data,
         }
         return Response({"user": user_data})
     except Exception as e:

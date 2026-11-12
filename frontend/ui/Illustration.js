@@ -1,5 +1,5 @@
-import React from "react";
-import {View} from "react-native";
+import React, {useEffect, useState} from "react";
+import {Image, StyleSheet, View} from "react-native";
 import {SvgXml} from "react-native-svg";
 
 // Flat category illustrations, the same artwork as the art/* components in Figma.
@@ -22,11 +22,23 @@ const xmlFor = (name) =>
         ? HERO
         : `<svg viewBox="0 0 400 240" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">${ART[name] || ART.focus}</svg>`;
 
-/** Category artwork that fills its box, cropping like CSS `cover`. */
-const Illustration = ({name = "focus", width = "100%", height = 120, radius = 0, style}) => (
-    <View style={[{width, height, borderRadius: radius, overflow: "hidden"}, style]}>
-        <SvgXml xml={xmlFor(name)} width="100%" height="100%"/>
-    </View>
-);
+/**
+ * Category artwork that fills its box, cropping like CSS `cover`.
+ * With `uri` (a photo someone attached to their own quest) the photo covers the art;
+ * the art shows while it loads and stays if the photo can't be loaded.
+ */
+const Illustration = ({name = "focus", uri, width = "100%", height = 120, radius = 0, style}) => {
+    const [failed, setFailed] = useState(false);
+    useEffect(() => setFailed(false), [uri]);
+    return (
+        <View style={[{width, height, borderRadius: radius, overflow: "hidden"}, style]}>
+            <SvgXml xml={xmlFor(name)} width="100%" height="100%"/>
+            {uri && !failed ? (
+                <Image testID="quest-photo" source={{uri}} resizeMode="cover" style={StyleSheet.absoluteFill}
+                       onError={() => setFailed(true)} accessibilityIgnoresInvertColors/>
+            ) : null}
+        </View>
+    );
+};
 
 export default Illustration;
