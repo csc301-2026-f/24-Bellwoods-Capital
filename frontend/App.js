@@ -17,7 +17,7 @@ import {ThemeContext, ThemeProvider} from "./contexts/ThemeContext";
 import {Splash} from "./screens/onboarding/AuthScreens";
 import {setupKey} from "./screens/onboarding/SetupScreens";
 import WelcomeBack from "./components/animations/WelcomeBack";
-import {notificationRoute} from "./utils/notificationRoute";
+import {createNotificationNavigation} from "./utils/notificationNavigation";
 
 // SDK 52 foreground presentation behavior, shared by Android and iOS.
 Notifications.setNotificationHandler({
@@ -72,6 +72,11 @@ const MainContent = () => (
 
 class AppContent extends React.Component {
     navigationRef = React.createRef();
+    notificationNavigation = createNotificationNavigation(
+        () => this.navigationRef.current,
+        () => Notifications.clearLastNotificationResponseAsync()
+            .catch(error => console.warn("Could not clear notification tap", error)),
+    );
 
     constructor(props) {
         super(props);
@@ -90,38 +95,20 @@ class AppContent extends React.Component {
             this.setState({notification});
         });
 
-        // Streak reminders open Today; quest reminders open that quest.
-        this.responseListener = Notifications.addNotificationResponseReceivedListener(this.openNotification);
-        // A tap that launched the app can arrive before this listener exists.
-        Notifications.getLastNotificationResponseAsync?.().then((response) => response && this.openNotification(response))
-            .catch(() => {});
+        this.responseListener = Notifications.addNotificationResponseReceivedListener(response => {
+            console.log("Notification response received:", response);
+            this.notificationNavigation.receive(response);
+        });
+        Notifications.getLastNotificationResponseAsync()
+            .then(response => {
+                if (!this.notificationsUnmounted) this.notificationNavigation.receive(response);
+            })
+            .catch(error => console.warn("Could not read notification tap", error));
 
     }
 
-    openedNotification = null;
-    pendingRoute = null;
-
-    openNotification = (response) => {
-        const id = response?.notification?.request?.identifier;
-        if (id && id === this.openedNotification) return;
-        this.openedNotification = id;
-        this.pendingRoute = notificationRoute(response?.notification?.request?.content?.data);
-        this.flushPendingRoute();
-    };
-
-    // Waits until you're signed in and on the tabs (e.g. when the tap launched the app), then opens the route.
-    flushPendingRoute = () => {
-        const nav = this.navigationRef.current;
-        if (!this.pendingRoute || !nav?.isReady()) return;
-        const root = nav.getRootState();
-        // Not while signed out or still in first-time setup: those don't show the tabs yet.
-        if (root?.routes?.[root.index]?.name !== "Tabs") return;
-        const route = this.pendingRoute;
-        this.pendingRoute = null;
-        nav.navigate(...route);
-    };
-
     componentWillUnmount() {
+        this.notificationsUnmounted = true;
         if (this.notificationListener) {
             this.notificationListener.remove();
         }
@@ -162,8 +149,9 @@ class AppContent extends React.Component {
                                 }
                                 return (
                                     <NavigationContainer
-                                        ref={this.navigationRef} theme={Theme}
-                                        onReady={this.flushPendingRoute} onStateChange={this.flushPendingRoute}>
+                                        onReady={this.notificationNavigation.flush}
+                                        onStateChange={this.notificationNavigation.flush}
+                                        ref={this.navigationRef} theme={Theme}>
                                         <StatusBar
                                             barStyle={themeContext.currentTheme.statusBar}
                                             backgroundColor={themeContext.currentTheme.background}

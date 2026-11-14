@@ -334,7 +334,8 @@ def send_buddy_request(request):
             else:
                 buddy_request = Buddy_Request(from_user=fu, to_user=tu)
                 buddy_request.save()
-                send_push_to_user(tu, None, "You got a buddy request from " + fu.username + "!")
+                send_push_to_user(tu, None, "You got a buddy request from " + fu.username + "!",
+                                  data={"type": "buddy_request"})
                 return Response({"response" : 'Buddy request sent!'})
         else:
             return Response({"response" : 'Same User'})

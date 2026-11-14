@@ -1,0 +1,47 @@
+import * as Notifications from "expo-notifications";
+import {NetworkContextProvider} from "../contexts/Networking";
+
+jest.mock("expo-notifications", () => ({scheduleNotificationAsync: jest.fn()}));
+jest.mock("../contexts/networkingHelpers/notifications", () => ({}));
+
+describe("fetching buddy requests", () => {
+    const originalFetch = global.fetch;
+    let provider;
+
+    beforeEach(() => {
+        provider = new NetworkContextProvider({});
+        provider.state.username = "receiver";
+        provider.state.buddy_requests = [];
+        provider.setState = jest.fn(update => {
+            provider.state = {...provider.state, ...update(provider.state)};
+        });
+        global.fetch = jest.fn();
+        jest.spyOn(console, "log").mockImplementation(() => {});
+        Notifications.scheduleNotificationAsync.mockClear();
+    });
+
+    afterEach(() => {
+        global.fetch = originalFetch;
+        jest.restoreAllMocks();
+    });
+
+    it("loads a new request without duplicating the backend push", async () => {
+        global.fetch.mockResolvedValue({json: async () => ({requests: ["sam"]})});
+        await expect(provider.fetchBuddyRequest()).resolves.toEqual(["sam"]);
+        expect(provider.state.buddy_requests).toEqual(["sam"]);
+        expect(global.fetch).toHaveBeenCalledWith(
+            expect.stringContaining("/fetch_buddy_request/"),
+            expect.objectContaining({body: JSON.stringify({user: "receiver"})}),
+        );
+        expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+    });
+
+    it("refreshes repeatedly, including additional requests, without local alerts", async () => {
+        global.fetch.mockResolvedValueOnce({json: async () => ({requests: ["sam"]})})
+            .mockResolvedValueOnce({json: async () => ({requests: ["sam", "alex"]})});
+        await provider.fetchBuddyRequest();
+        await provider.fetchBuddyRequest();
+        expect(provider.state.buddy_requests).toEqual(["sam", "alex"]);
+        expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+    });
+});

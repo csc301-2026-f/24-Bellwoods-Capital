@@ -2826,18 +2826,6 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
-    sendNotification = async () => {
-        console.log("Sending notification for new buddy request");
-        await Notifications.scheduleNotificationAsync({
-            content: {
-                title: "New Buddy Request",
-                body: "You have a new buddy request!",
-                data: {data: "additional data goes here"},
-            },
-            trigger: null, // Immediate trigger
-        });
-    };
-
     fetchBuddyRequest = async () => {
         console.log("fetchBuddyRequest called");
         const data = {
@@ -2859,20 +2847,8 @@ export class NetworkContextProvider extends React.Component {
             const responseData = await response.json();
             const newBuddyRequests = responseData.requests;
 
-            // Set the state with the new buddy requests and also update the previous buddy requests
+            // The backend sends the push. Refreshing the list must not create another alert.
             this.setState((prevState) => {
-                // Determine new buddy requests by comparing with the previous state
-                const isNewRequest = newBuddyRequests.some(
-                    (newRequest) => !prevState.buddy_requests.includes(newRequest)
-                );
-
-                console.log(prevState.buddy_requests);
-                console.log(newBuddyRequests);
-                // If there are new requests, send a notification
-                if (isNewRequest) {
-                    this.sendNotification();
-                }
-
                 return {
                     buddy_requests: newBuddyRequests,
                     prev_buddy_requests: prevState.buddy_requests, // Update previous buddy requests
