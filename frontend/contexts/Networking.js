@@ -46,7 +46,6 @@ export class NetworkContextProvider extends React.Component {
 
         buddies: [],
         buddy_requests: [],
-        prev_buddy_requests: [],
 
         userInfo: {
             firstname: "",
@@ -2848,10 +2847,9 @@ export class NetworkContextProvider extends React.Component {
             const newBuddyRequests = responseData.requests;
 
             // The backend sends the push. Refreshing the list must not create another alert.
-            this.setState((prevState) => {
+            this.setState(() => {
                 return {
                     buddy_requests: newBuddyRequests,
-                    prev_buddy_requests: prevState.buddy_requests, // Update previous buddy requests
                 };
             });
 

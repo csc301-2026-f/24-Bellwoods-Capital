@@ -1,10 +1,14 @@
-// Where tapping a local notification should take you, as arguments for navigation.navigate().
+// Shared destinations for push and local notification taps, as navigation.navigate() arguments.
 // Returns null for notifications that don't open anything.
 
 const TODAY = ["Tabs", {screen: "TodayTab", params: {screen: "Today"}}];
 
 export const notificationRoute = (data) => {
     if (!data) return null;
+    if (data.type === "buddy_request") {
+        // Keep the Buddies root beneath the request screen so Back has somewhere to go.
+        return ["Tabs", {screen: "BuddiesTab", params: {screen: "SeeBuddyRequest", initial: false}}];
+    }
     if (data.type === "streak_reminder") return TODAY;
     if (data.type === "quest_reminder") {
         // Reminders set before this change only carry the quest id, so they open Today instead.

@@ -37,6 +37,7 @@ const BuddyRequestsScreen = ({navigation}) => {
         setRefreshing(false);
     }, [context.token]);
 
+    // Fetch on first focus and every return, including when a notification opens this screen.
     useFocusEffect(useCallback(() => {
         load();
     }, [load]));

@@ -1,4 +1,4 @@
-import {createNotificationNavigation} from "../utils/notificationNavigation";
+import {createNotificationNavigation, readSavedNotificationResponse, clearSavedNotificationResponse} from "../utils/notificationNavigation";
 
 const response = (type, identifier = "request-1") => ({
     notification: {request: {identifier, content: {data: {type}}}},
@@ -10,7 +10,7 @@ describe("notification tap navigation", () => {
     beforeEach(() => {
         navigation = {
             isReady: jest.fn(() => true),
-            getRootState: jest.fn(() => ({routeNames: ["Tabs"]})),
+            getRootState: jest.fn(() => ({index: 0, routes: [{name: "Tabs"}], routeNames: ["Welcome", "Setup", "Tabs"]})),
             navigate: jest.fn(),
         };
         handler = createNotificationNavigation(() => navigation);
@@ -28,10 +28,13 @@ describe("notification tap navigation", () => {
         handler.receive(response("buddy_request"));
         expect(navigation.navigate).not.toHaveBeenCalled();
         navigation.isReady.mockReturnValue(true);
-        navigation.getRootState.mockReturnValue({routeNames: ["Welcome"]});
+        navigation.getRootState.mockReturnValue({index: 0, routes: [{name: "Welcome"}], routeNames: ["Welcome", "Setup", "Tabs"]});
         handler.flush();
         expect(navigation.navigate).not.toHaveBeenCalled();
-        navigation.getRootState.mockReturnValue({routeNames: ["Tabs"]});
+        navigation.getRootState.mockReturnValue({index: 1, routes: [{name: "Welcome"}, {name: "Setup"}], routeNames: ["Welcome", "Setup", "Tabs"]});
+        handler.flush();
+        expect(navigation.navigate).not.toHaveBeenCalled();
+        navigation.getRootState.mockReturnValue({index: 1, routes: [{name: "Setup"}, {name: "Tabs"}], routeNames: ["Welcome", "Setup", "Tabs"]});
         handler.flush();
         expect(navigation.navigate).toHaveBeenCalledTimes(1);
     });
@@ -79,5 +82,31 @@ describe("notification tap navigation", () => {
         expect(navigation.navigate).toHaveBeenCalledWith("Tabs", {
             screen: "TodayTab", params: {screen: "Quest Details", params: {quest}, initial: false},
         });
+    });
+});
+
+describe("saved notification response compatibility", () => {
+    it("supports runtimes without either optional API", async () => {
+        await expect(readSavedNotificationResponse({})).resolves.toBeUndefined();
+        await expect(clearSavedNotificationResponse({})).resolves.toBeUndefined();
+    });
+
+    it("reads and clears through available APIs", async () => {
+        const saved = response("buddy_request");
+        const notifications = {
+            getLastNotificationResponseAsync: jest.fn().mockResolvedValue(saved),
+            clearLastNotificationResponseAsync: jest.fn().mockResolvedValue(undefined),
+        };
+        await expect(readSavedNotificationResponse(notifications)).resolves.toBe(saved);
+        await clearSavedNotificationResponse(notifications);
+        expect(notifications.clearLastNotificationResponseAsync).toHaveBeenCalledTimes(1);
+    });
+
+    it("makes synchronous native errors catchable", async () => {
+        const unavailable = () => { throw new Error("Native API unavailable"); };
+        await expect(readSavedNotificationResponse({getLastNotificationResponseAsync: unavailable}))
+            .rejects.toThrow("Native API unavailable");
+        await expect(clearSavedNotificationResponse({clearLastNotificationResponseAsync: unavailable}))
+            .rejects.toThrow("Native API unavailable");
     });
 });

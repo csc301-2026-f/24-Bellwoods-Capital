@@ -18,8 +18,13 @@ describe("notificationRoute", () => {
         expect(notificationRoute({type: "quest_reminder", questId: 7})).toEqual(today);
     });
 
+    it("opens buddy requests with back navigation to Buddies", () => {
+        expect(notificationRoute({type: "buddy_request"})).toEqual(
+            ["Tabs", {screen: "BuddiesTab", params: {screen: "SeeBuddyRequest", initial: false}}]);
+    });
+
     it("opens nothing for other notifications", () => {
-        expect(notificationRoute({type: "buddy_request"})).toBeNull();
+        expect(notificationRoute({type: "unrelated"})).toBeNull();
         expect(notificationRoute(undefined)).toBeNull();
     });
 });

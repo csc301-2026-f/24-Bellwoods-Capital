@@ -64,9 +64,10 @@ class RegistrationSenderCompatibilityTests(APITestCase):
         self.register(self.recipient)
         self.assertFalse(self.recipient.expo_token)
         self.buddy_request()
+        # Registered devices must receive the routing metadata as well as the visible message.
         self.send.assert_called_once_with(
             self.token, title=None,
-            body='You got a buddy request from compat-sender!', data=None,
+            body='You got a buddy request from compat-sender!', data={'type': 'buddy_request'},
         )
 
     def test_chat_notification_uses_registration_without_legacy_field(self):

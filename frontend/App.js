@@ -17,7 +17,7 @@ import {ThemeContext, ThemeProvider} from "./contexts/ThemeContext";
 import {Splash} from "./screens/onboarding/AuthScreens";
 import {setupKey} from "./screens/onboarding/SetupScreens";
 import WelcomeBack from "./components/animations/WelcomeBack";
-import {createNotificationNavigation} from "./utils/notificationNavigation";
+import {createNotificationNavigation, readSavedNotificationResponse, clearSavedNotificationResponse} from "./utils/notificationNavigation";
 
 // SDK 52 foreground presentation behavior, shared by Android and iOS.
 Notifications.setNotificationHandler({
@@ -72,9 +72,10 @@ const MainContent = () => (
 
 class AppContent extends React.Component {
     navigationRef = React.createRef();
+    // One handler coordinates startup taps and live taps; clearing failures only log a warning.
     notificationNavigation = createNotificationNavigation(
         () => this.navigationRef.current,
-        () => Notifications.clearLastNotificationResponseAsync()
+        () => clearSavedNotificationResponse(Notifications)
             .catch(error => console.warn("Could not clear notification tap", error)),
     );
 
@@ -91,16 +92,17 @@ class AppContent extends React.Component {
 
     componentDidMount() {
         this.notificationListener = Notifications.addNotificationReceivedListener(notification => {
-            console.log("Notification received:", notification);
             this.setState({notification});
         });
 
+        // Handle taps received while the listener is mounted without logging their payloads.
         this.responseListener = Notifications.addNotificationResponseReceivedListener(response => {
-            console.log("Notification response received:", response);
             this.notificationNavigation.receive(response);
         });
-        Notifications.getLastNotificationResponseAsync()
+        // A tap that launched the app can arrive before the listener was mounted.
+        readSavedNotificationResponse(Notifications)
             .then(response => {
+                // The async lookup may finish after this component has been removed.
                 if (!this.notificationsUnmounted) this.notificationNavigation.receive(response);
             })
             .catch(error => console.warn("Could not read notification tap", error));
