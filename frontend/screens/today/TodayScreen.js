@@ -25,8 +25,20 @@ export const activeJourneyQuests = async (context) => {
         const done = list.filter((q) => q.completed).length;
         const next = list.find((q) => !q.completed) || null;
         const after = next ? list[list.indexOf(next) + 1] : null;
-        return {journey, next, after, done, total: list.length};
+        const remaining = list.filter((q) => !q.completed);
+        return {journey, next, after, remaining, done, total: list.length};
     }));
+};
+
+/**
+ * The journey's first unfinished quest you haven't already done today, or null.
+ * Progress only counts quests done from the journey, so ones done elsewhere today can still show as unfinished.
+ */
+export const upNextInJourney = (j, doneToday = []) => {
+    if (!j || !j.next) return null;
+    const done = new Set(doneToday.map((h) => h.quest_name));
+    const remaining = Array.isArray(j.remaining) ? j.remaining : [j.next, j.after].filter(Boolean);
+    return remaining.find((q) => !done.has(q.name)) || null;
 };
 
 /**
@@ -43,8 +55,8 @@ export const moreForToday = (journeys, picks, doneToday = [], count = 2) => {
         seen.add(key);
         items.push({quest, journey});
     };
-    // If the journey's next quest is the one you just did, suggest the one after it.
-    (journeys || []).forEach((j) => add(j.next && done.has(j.next.name) ? j.after : j.next, j.journey));
+    // Skips past journey quests you already did today, however many.
+    (journeys || []).forEach((j) => add(upNextInJourney(j, doneToday), j.journey));
     (picks || []).forEach((q) => add(q));
     return items.slice(0, Math.max(count, items.filter((i) => i.journey).length));
 };
@@ -102,8 +114,8 @@ const TodayScreen = ({navigation}) => {
     const heroCategory = hero ? categoryForQuest(hero, journeyMap, heroJourney) : "focus";
 
     const more = today.length ? moreForToday(journeys, picks, today) : [];
-    // Whether the lead journey's next quest is the one already done today (progress may not show it yet).
-    const nextDoneToday = !!journeyInfo?.next && today.some((h) => h.quest_name === journeyInfo.next.name);
+    // The lead journey's next quest, skipping ones already done today (progress may not show them yet).
+    const journeyNext = journeyInfo?.next ? (upNextInJourney(journeyInfo, today) || journeyInfo.next) : null;
 
     const openQuest = (quest, journey = null) => navigation.navigate("Quest Details", {quest, journey});
 
@@ -194,7 +206,7 @@ const TodayScreen = ({navigation}) => {
                                 <Txt variant="bodyStrong">{journeyInfo.journey.name}</Txt>
                                 <Txt variant="caption" color={colors.ink2} numberOfLines={1}>
                                     {journeyInfo.next
-                                        ? `Next: ${(nextDoneToday && journeyInfo.after ? journeyInfo.after : journeyInfo.next).name}`
+                                        ? `Next: ${journeyNext.name}`
                                         : "All quests done"}
                                 </Txt>
                             </View>

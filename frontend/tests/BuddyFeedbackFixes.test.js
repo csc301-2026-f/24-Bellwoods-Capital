@@ -1,9 +1,11 @@
-import {fireEvent, screen, waitFor} from "@testing-library/react-native";
+import React from "react";
+import {fireEvent, render, screen, waitFor} from "@testing-library/react-native";
 import ProfileScreen from "../screens/buddies/ProfileScreen";
 import AddBuddiesScreen from "../screens/buddies/AddBuddiesScreen";
 import BuddiesScreen from "../screens/buddies/BuddiesScreen";
-import {NetworkContextProvider} from "../contexts/Networking";
-import {renderScreen} from "./helpers/renderScreen";
+import BuddyRequestsScreen from "../screens/buddies/BuddyRequestsScreen";
+import {NetworkContext, NetworkContextProvider} from "../contexts/Networking";
+import {makeNavigation, renderScreen} from "./helpers/renderScreen";
 
 jest.mock("@react-navigation/native", () => require("./helpers/renderScreen").mockNavigation());
 jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
@@ -249,6 +251,30 @@ describe("Buddies badge", () => {
         renderScreen(BuddiesScreen, {network: net});
         await waitFor(() => expect(net.fetchBuddyRequest).toHaveBeenCalled());
         expect(screen.queryByText(/buddy request/)).toBeNull();
+    });
+});
+
+describe("Buddy requests screen", () => {
+    it("drops a request that was withdrawn while the screen is open", async () => {
+        let server = ["sam", "robbie"];
+        const network = (live) => ({
+            username: "me", journeys: [], token: "t", buddy_requests: live,
+            fetchBuddyRequest: jest.fn(async () => server),
+            fetchUserByUsername: jest.fn(async (username) => ({username, firstname: username})),
+        });
+        const navigation = makeNavigation();
+        const tree = (value) => (
+            <NetworkContext.Provider value={value}>
+                <BuddyRequestsScreen navigation={navigation} route={{params: {}}}/>
+            </NetworkContext.Provider>
+        );
+        const {rerender} = render(tree(network(["sam", "robbie"])));
+        await screen.findByText("robbie");
+        // robbie withdraws: the app's check every few seconds sees it, with no new names.
+        server = ["sam"];
+        rerender(tree(network(["sam"])));
+        await waitFor(() => expect(screen.queryByText("robbie")).toBeNull());
+        expect(screen.getByText("sam")).toBeTruthy();
     });
 });
 
