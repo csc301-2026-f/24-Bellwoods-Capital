@@ -115,7 +115,8 @@ const TodayScreen = ({navigation}) => {
 
     const more = today.length ? moreForToday(journeys, picks, today) : [];
     // The lead journey's next quest, skipping ones already done today (progress may not show them yet).
-    const journeyNext = journeyInfo?.next ? (upNextInJourney(journeyInfo, today) || journeyInfo.next) : null;
+    // Null when you've already done all of its remaining quests today.
+    const journeyNext = upNextInJourney(journeyInfo, today);
 
     const openQuest = (quest, journey = null) => navigation.navigate("Quest Details", {quest, journey});
 
@@ -205,9 +206,9 @@ const TodayScreen = ({navigation}) => {
                             <View style={{flex: 1, gap: 2}}>
                                 <Txt variant="bodyStrong">{journeyInfo.journey.name}</Txt>
                                 <Txt variant="caption" color={colors.ink2} numberOfLines={1}>
-                                    {journeyInfo.next
-                                        ? `Next: ${journeyNext.name}`
-                                        : "All quests done"}
+                                    {!journeyInfo.next ? "All quests done"
+                                        : journeyNext ? `Next: ${journeyNext.name}`
+                                            : "All caught up today"}
                                 </Txt>
                             </View>
                             <Txt variant="smallStrong">{journeyInfo.done} of {journeyInfo.total}</Txt>

@@ -1,7 +1,7 @@
 import React from "react";
 import {fireEvent, render, screen} from "@testing-library/react-native";
 import ProfileScreen from "../screens/buddies/ProfileScreen";
-import {activeJourneyQuests, moreForToday, upNextInJourney} from "../screens/today/TodayScreen";
+import TodayScreen, {activeJourneyQuests, moreForToday, upNextInJourney} from "../screens/today/TodayScreen";
 import Illustration from "../ui/Illustration";
 import {questPhoto} from "../utils/questHelpers";
 import {renderScreen} from "./helpers/renderScreen";
@@ -104,6 +104,31 @@ describe("Want more today?", () => {
     it("shows every active journey even past two", () => {
         const journeys = [1, 2, 3].map((n) => ({journey: {id: n, name: `J${n}`}, next: {id: 10 + n, name: `Q${n}`}}));
         expect(moreForToday(journeys, picks, [])).toHaveLength(3);
+    });
+});
+
+describe("Today's journey card", () => {
+    const quests = [{id: 5, name: "Give a compliment"}, {id: 6, name: "Hold a door"}, {id: 7, name: "Thank someone"}];
+    const doneToday = (...names) => names.map((quest_name) => ({quest_name, submit_time: new Date().toISOString()}));
+    // Journey progress counts none of these as done: the quests were done from outside the journey.
+    const network = (history, list = quests) => ({
+        journeys: [{id: 14, name: "Kindness"}],
+        fetchQuestHistory: jest.fn(async () => history),
+        getActiveJourneys: jest.fn(async () => [{id: 14, name: "Kindness"}]),
+        getJourneyProgress: jest.fn(async () => list.map((q) => ({...q, completed: false}))),
+        getFeaturedQuests: jest.fn(async () => []),
+        getStreak: jest.fn(async () => null),
+    });
+
+    it("shows the next quest you haven't done today", async () => {
+        renderScreen(TodayScreen, {network: network(doneToday("Give a compliment", "Hold a door"))});
+        expect(await screen.findByText("Next: Thank someone")).toBeTruthy();
+    });
+
+    it("says you're caught up instead of naming a quest you already did today", async () => {
+        renderScreen(TodayScreen, {network: network(doneToday("Give a compliment", "Hold a door"), quests.slice(0, 2))});
+        expect(await screen.findByText("All caught up today")).toBeTruthy();
+        expect(screen.queryByText(/^Next:/)).toBeNull();
     });
 });
 
