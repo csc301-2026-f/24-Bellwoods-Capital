@@ -605,10 +605,14 @@ class PushSendingTests(TestCase):
 
         self.register("ExpoPushToken[bob]", user=self.other_user)
 
-        response = APIClient().post(reverse("api-send-buddy-request"), {
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+        response = client.post(reverse("api-send-buddy-request"), {
             "from": self.user.username, "to": self.other_user.username,
         }, format="json")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["response"], "Buddy request sent!")
         self.assertEqual(self.payload()["body"], "You got a buddy request from push-alice!")
+        # Tapping it opens Buddy requests in the app.
+        self.assertEqual(self.payload()["data"], {"type": "buddy_request", "from": "push-alice"})

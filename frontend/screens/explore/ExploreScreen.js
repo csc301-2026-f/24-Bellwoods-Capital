@@ -13,7 +13,8 @@ import {
 } from "../../ui";
 import {categoryForJourney} from "../../theme/tokens";
 import {
-    categoryForQuest, difficultyLabel, journeyByQuestId, minutesLabel, questMeta, realText, shortJourneyName,
+    categoryForQuest, difficultyLabel, journeyByQuestId, minutesLabel, questMeta, questPhoto, realText,
+    shortJourneyName,
 } from "../../utils/questHelpers";
 
 const COOLDOWN_MS = 24 * 60 * 60 * 1000;
@@ -293,6 +294,7 @@ const ExploreScreen = ({navigation, route}) => {
                     title={item.name}
                     meta={isPurchased(item) ? `Unlocked · ${questMeta(item, journeyMap)}` : questMeta(item, journeyMap)}
                     category={categoryForQuest(item, journeyMap)}
+                    image={questPhoto(item)}
                     onPress={() => openQuest(item)}
                     onLongPress={() => setOptions(item)}
                 />

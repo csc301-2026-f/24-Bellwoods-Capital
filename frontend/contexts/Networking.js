@@ -1,6 +1,6 @@
 import React from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import {Alert,} from "react-native";
+import {Alert, AppState} from "react-native";
 import {
     getExpoPushTokenAsync,
     registerNotificationToken,
@@ -21,6 +21,10 @@ import url from "./networkingHelpers/BackendURL";
 export const NetworkContext = React.createContext({});
 
 const PUSH_REGISTRATION_CLEANUP_WAIT_MS = 10000;
+
+// How often the app checks for new buddy requests while it's open, so they show up within seconds
+// even when push notifications aren't set up on the phone.
+export const BUDDY_REQUEST_POLL_MS = 20000;
 
 export class NetworkContextProvider extends React.Component {
     state = {
@@ -496,6 +500,7 @@ export class NetworkContextProvider extends React.Component {
         const registration = this.pushRegistration;
         const previousCleanup = this.pushCleanup;
         this.stopPushTokenUpdates();
+        this.buddyRequestsCheckedFor = null;
         // Local logout must not wait for notification network requests or retries.
         this.setState({
             token: null,
@@ -647,11 +652,35 @@ export class NetworkContextProvider extends React.Component {
 
     controller = new AbortController();
 
+    componentDidMount() {
+        this.buddyRequestTimer = setInterval(this.pollBuddyRequests, BUDDY_REQUEST_POLL_MS);
+        this.appStateSubscription = AppState.addEventListener?.("change", (next) => {
+            if (next === "active") this.pollBuddyRequests();
+        });
+        // A buddy request push already told the user, so just refresh the list without a second banner.
+        this.buddyPushSubscription = Notifications.addNotificationReceivedListener?.((notification) => {
+            if (notification?.request?.content?.data?.type === "buddy_request") {
+                void this.fetchBuddyRequest({notify: false});
+            }
+        });
+    }
+
     componentWillUnmount() {
         ++this.authVersion;
         this.stopPushTokenUpdates();
         this.controller.abort();
+        clearInterval(this.buddyRequestTimer);
+        this.appStateSubscription?.remove?.();
+        this.buddyPushSubscription?.remove?.();
     }
+
+    pollBuddyRequests = () => {
+        if (!this.state.token || !this.state.username) return;
+        // Not while the app is in the background ("unknown" right at launch counts as open).
+        const appState = AppState.currentState;
+        if (typeof appState === "string" && appState !== "active" && appState !== "unknown") return;
+        void this.fetchBuddyRequest();
+    };
 
     // Load token
     loadToken = async () => {
@@ -1017,7 +1046,8 @@ export class NetworkContextProvider extends React.Component {
     };
 
     // Get progress of a particular journey with a given id
-    getJourneyProgress = async (journeyId) => {
+    // {quiet: true} skips the "no connection" alert, for callers loading several journeys at once.
+    getJourneyProgress = async (journeyId, {quiet = false} = {}) => {
         if (!journeyId) {
             return [];
         }
@@ -1034,7 +1064,7 @@ export class NetworkContextProvider extends React.Component {
             );
             if (!fetchResponse.ok) {
                 console.log("HTTP error!", fetchResponse.status);
-                this.displayNoConnectionAlert();
+                if (!quiet) this.displayNoConnectionAlert();
                 return [];
             }
             const respJson = await fetchResponse.json();
@@ -1042,7 +1072,7 @@ export class NetworkContextProvider extends React.Component {
         } catch (e) {
             console.log("getJourneyProgress fails");
             console.log(e);
-            this.displayNoConnectionAlert(e);
+            if (!quiet) this.displayNoConnectionAlert(e);
             return [];
         }
     };
@@ -2584,13 +2614,15 @@ export class NetworkContextProvider extends React.Component {
         }
     }
 
-    sendBuddyRequest = async (buddy) => {
+    // Returns "sent", "buddies", "already_buddies", "same_user", "no_user" or null (failed).
+    // With {quiet: true} the caller shows its own feedback instead of these alerts.
+    sendBuddyRequest = async (buddy, {quiet = false} = {}) => {
         const data = {
             method: "POST",
             headers: {
                 Accept: "application/json",
                 "Content-Type": "application/json",
-                Authorization: null,
+                Authorization: "Token " + this.state.token,
             },
             body: JSON.stringify({
                 from: this.state.username,
@@ -2598,37 +2630,69 @@ export class NetworkContextProvider extends React.Component {
             }),
         };
         if (buddy === this.state.username) {
-            this.SameNameAlert();
-        } else {
-            try {
-                let fetchResponse = await fetch(
-                    url + "/api/auth/send_buddy_request/",
-                    data
+            if (!quiet) this.SameNameAlert();
+            return "same_user";
+        }
+        try {
+            let fetchResponse = await fetch(
+                url + "/api/auth/send_buddy_request/",
+                data
+            );
+            if (!fetchResponse.ok) {
+                console.log(
+                    "the response to /api/auth/send_buddy_request/ was not a 200 response"
                 );
-                if (!fetchResponse.ok) {
-                    console.log(
-                        "the response to /api/auth/send_buddy_request/ was not a 200 response"
-                    );
-                    return;
-                }
-                let respJson = await fetchResponse.json();
-                if (respJson.response === "Buddy request sent!") {
-                    this.buddyRequestSuccessAlert(buddy);
-                } else if (respJson.response === "Buddy request already sent!") {
-                    this.buddyRequestSuccessAlert(buddy);
-                } else if (respJson.response === "Same User") {
-                    this.SameNameAlert();
-                } else if (respJson.response === "Already buddy!") {
-                    this.alreadyBuddyRequestSuccessAlert();
-                } else if (respJson.response === "No such user") {
-                    this.noUserAlert();
-                } else if (respJson.response === "Buddies") {
-                    this.nowBuddiesAlert();
-                }
-            } catch (e) {
-                console.log("sendBuddyRequest fails");
-                console.log(e);
+                return null;
             }
+            let respJson = await fetchResponse.json();
+            const result = {
+                "Buddy request sent!": "sent",
+                "Buddy request already sent!": "sent",
+                "Same User": "same_user",
+                "Already buddy!": "already_buddies",
+                "No such user": "no_user",
+                // They had already asked you, so the server made you buddies.
+                "Buddies!": "buddies",
+                "Buddies": "buddies",
+            }[respJson.response] || null;
+            if (!quiet) {
+                if (result === "sent") this.buddyRequestSuccessAlert(buddy);
+                else if (result === "same_user") this.SameNameAlert();
+                else if (result === "already_buddies") this.alreadyBuddyRequestSuccessAlert();
+                else if (result === "no_user") this.noUserAlert();
+                else if (result === "buddies") this.nowBuddiesAlert();
+            }
+            return result;
+        } catch (e) {
+            console.log("sendBuddyRequest fails");
+            console.log(e);
+            return null;
+        }
+    };
+
+    // People for Add buddies, most relevant first, as {users, pending}: pending is who you've asked and who
+    // hasn't answered (empty when searching). With a query, users is everyone whose username or name starts
+    // with it. Returns null when it fails or the server is too old to have it.
+    getSuggestedBuddies = async (query = "") => {
+        try {
+            const q = query.trim();
+            const response = await fetch(
+                url + "/api/auth/suggested-buddies/" + (q ? "?q=" + encodeURIComponent(q) : ""), {
+                    method: "GET",
+                    headers: {
+                        Accept: "application/json",
+                        Authorization: "Token " + this.state.token,
+                    },
+                });
+            if (!response.ok) return null;
+            const respJson = await response.json();
+            return {
+                users: Array.isArray(respJson.users) ? respJson.users : [],
+                pending: Array.isArray(respJson.pending) ? respJson.pending : [],
+            };
+        } catch (e) {
+            console.log("getSuggestedBuddies failed:", e);
+            return null;
         }
     };
 
@@ -2782,7 +2846,7 @@ export class NetworkContextProvider extends React.Component {
             headers: {
                 Accept: "application/json",
                 "Content-Type": "application/json",
-                Authorization: null,
+                Authorization: "Token " + this.state.token,
             },
             body: JSON.stringify({
                 from: buddy,
@@ -2808,7 +2872,7 @@ export class NetworkContextProvider extends React.Component {
             headers: {
                 Accept: "application/json",
                 "Content-Type": "application/json",
-                Authorization: null,
+                Authorization: "Token " + this.state.token,
             },
             body: JSON.stringify({
                 from: buddy,
@@ -2826,29 +2890,30 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
-    sendNotification = async () => {
-        console.log("Sending notification for new buddy request");
+    sendNotification = async (from = null) => {
         await Notifications.scheduleNotificationAsync({
             content: {
-                title: "New Buddy Request",
-                body: "You have a new buddy request!",
-                data: {data: "additional data goes here"},
+                title: "New buddy request",
+                body: from ? `${from} wants to be your buddy!` : "You have a new buddy request!",
+                data: {type: "buddy_request", from},
             },
             trigger: null, // Immediate trigger
         });
     };
 
-    fetchBuddyRequest = async () => {
-        console.log("fetchBuddyRequest called");
+    // Returns the usernames who asked you to be buddies. Shows a banner for requests that are new
+    // since the last check (not on the first check after signing in, and not with {notify: false}).
+    fetchBuddyRequest = async ({notify = true} = {}) => {
+        const username = this.state.username;
         const data = {
             method: "POST",
             headers: {
                 Accept: "application/json",
                 "Content-Type": "application/json",
-                Authorization: null,
+                Authorization: "Token " + this.state.token,
             },
             body: JSON.stringify({
-                user: this.state.username,
+                user: username,
             }),
         };
         try {
@@ -2857,28 +2922,25 @@ export class NetworkContextProvider extends React.Component {
                 data
             );
             const responseData = await response.json();
+            if (!response.ok || !Array.isArray(responseData?.requests)) {
+                console.log("fetchBuddyRequest got", response.status, responseData);
+                return [];
+            }
             const newBuddyRequests = responseData.requests;
+            // Signed out or switched accounts while this was loading.
+            if (username !== this.state.username) return newBuddyRequests;
 
-            // Set the state with the new buddy requests and also update the previous buddy requests
-            this.setState((prevState) => {
-                // Determine new buddy requests by comparing with the previous state
-                const isNewRequest = newBuddyRequests.some(
-                    (newRequest) => !prevState.buddy_requests.includes(newRequest)
-                );
-
-                console.log(prevState.buddy_requests);
-                console.log(newBuddyRequests);
-                // If there are new requests, send a notification
-                if (isNewRequest) {
-                    this.sendNotification();
-                }
-
-                return {
-                    buddy_requests: newBuddyRequests,
-                    prev_buddy_requests: prevState.buddy_requests, // Update previous buddy requests
-                };
+            const checkedBefore = this.buddyRequestsCheckedFor === username;
+            const previous = this.state.buddy_requests || [];
+            const fresh = newBuddyRequests.filter((name) => !previous.includes(name));
+            this.buddyRequestsCheckedFor = username;
+            this.setState({
+                buddy_requests: newBuddyRequests,
+                prev_buddy_requests: previous,
             });
-
+            if (notify && checkedBefore && fresh.length) {
+                this.sendNotification(fresh.length === 1 ? fresh[0] : null).catch(() => {});
+            }
             return newBuddyRequests;
         } catch (e) {
             console.log("fetchBuddyRequest fails");
@@ -3970,6 +4032,23 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
+    // Someone who isn't your buddy yet (and you haven't asked), for "Meet someone new".
+    // Returns {username}, {none: true} when there's no one left, or null when it fails.
+    getRandomNonBuddy = async () => {
+        try {
+            const response = await fetch(url + "/api/auth/sample-non-buddy/", {
+                method: "GET",
+                headers: {Authorization: "Token " + this.state.token},
+            });
+            if (!response.ok) return null;
+            const respJson = await response.json();
+            return respJson?.username ? {username: respJson.username} : {none: true};
+        } catch (e) {
+            console.log("getRandomNonBuddy failed:", e);
+            return null;
+        }
+    };
+
     sendRandomNonBuddyRequest = async () => {
         // sample-non-buddy/
         const data = {
@@ -4228,6 +4307,8 @@ export class NetworkContextProvider extends React.Component {
                     getRealName: this.getRealName,
                     updateSuggestedUsers: this.updateSuggestedUsers,
                     sendBuddyRequest: this.sendBuddyRequest,
+                    getSuggestedBuddies: this.getSuggestedBuddies,
+                    getRandomNonBuddy: this.getRandomNonBuddy,
                     acceptBuddyRequest: this.acceptBuddyRequest,
                     rejectBuddyRequest: this.rejectBuddyRequest,
                     loadToken: this.loadToken,

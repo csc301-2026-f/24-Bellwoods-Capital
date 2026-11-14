@@ -66,7 +66,8 @@ class RegistrationSenderCompatibilityTests(APITestCase):
         self.buddy_request()
         self.send.assert_called_once_with(
             self.token, title=None,
-            body='You got a buddy request from compat-sender!', data=None,
+            body='You got a buddy request from compat-sender!',
+            data={'type': 'buddy_request', 'from': 'compat-sender'},
         )
 
     def test_chat_notification_uses_registration_without_legacy_field(self):

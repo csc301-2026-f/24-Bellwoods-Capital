@@ -8,20 +8,57 @@ import {
 } from "../../ui";
 import {
     categoryForQuest, completedToday, greeting, journeyByQuestId, journeyLabel, lastSevenDays, longDate,
-    minutesLabel, questMeta, realText, shortTime,
+    minutesLabel, questMeta, questPhoto, realText, shortJourneyName, shortTime,
 } from "../../utils/questHelpers";
 
-/** Picks the next unfinished quest in the user's first active journey. */
-const nextJourneyQuest = async (context) => {
+// Most active journeys a user has at once is small, but cap the progress requests anyway.
+const MAX_JOURNEYS = 5;
+
+/** Progress in each active journey (first is the one Today leads with): its next and following quests. */
+export const activeJourneyQuests = async (context) => {
     const active = await context.getActiveJourneys();
-    if (!Array.isArray(active) || active.length === 0) return null;
-    const journey = active[0];
-    const progress = await context.getJourneyProgress(journey.id);
-    const list = Array.isArray(progress) && progress.length ? progress : (journey.quests || []);
-    const done = list.filter((q) => q.completed).length;
-    const next = list.find((q) => !q.completed) || null;
-    const after = next ? list[list.indexOf(next) + 1] : null;
-    return {journey, next, after, done, total: list.length};
+    if (!Array.isArray(active) || active.length === 0) return [];
+    return Promise.all(active.slice(0, MAX_JOURNEYS).map(async (journey, i) => {
+        // One "no connection" alert is enough when you're offline.
+        const progress = await context.getJourneyProgress(journey.id, {quiet: i > 0});
+        const list = Array.isArray(progress) && progress.length ? progress : (journey.quests || []);
+        const done = list.filter((q) => q.completed).length;
+        const next = list.find((q) => !q.completed) || null;
+        const after = next ? list[list.indexOf(next) + 1] : null;
+        const remaining = list.filter((q) => !q.completed);
+        return {journey, next, after, remaining, done, total: list.length};
+    }));
+};
+
+/**
+ * The journey's first unfinished quest you haven't already done today, or null.
+ * Progress only counts quests done from the journey, so ones done elsewhere today can still show as unfinished.
+ */
+export const upNextInJourney = (j, doneToday = []) => {
+    if (!j || !j.next) return null;
+    const done = new Set(doneToday.map((h) => h.quest_name));
+    const remaining = Array.isArray(j.remaining) ? j.remaining : [j.next, j.after].filter(Boolean);
+    return remaining.find((q) => !done.has(q.name)) || null;
+};
+
+/**
+ * "Want more today?": the next quest in each active journey first, then daily picks to fill in.
+ * Leaves out what you already did today. Each item is {quest, journey}.
+ */
+export const moreForToday = (journeys, picks, doneToday = [], count = 2) => {
+    const done = new Set(doneToday.map((h) => h.quest_name));
+    const seen = new Set();
+    const items = [];
+    const add = (quest, journey = null) => {
+        const key = quest && `${quest.id}:${quest.name}`;
+        if (!quest || seen.has(key) || done.has(quest.name)) return;
+        seen.add(key);
+        items.push({quest, journey});
+    };
+    // Skips past journey quests you already did today, however many.
+    (journeys || []).forEach((j) => add(upNextInJourney(j, doneToday), j.journey));
+    (picks || []).forEach((q) => add(q));
+    return items.slice(0, Math.max(count, items.filter((i) => i.journey).length));
 };
 
 /** A quest to suggest when there is no active journey: changes daily, skips quests done this week. */
@@ -40,18 +77,18 @@ const TodayScreen = ({navigation}) => {
     const context = useContext(NetworkContext);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
-    const [data, setData] = useState({history: [], journeyInfo: null, picks: [], quests: []});
+    const [data, setData] = useState({history: [], journeys: [], picks: [], quests: []});
 
     const load = useCallback(async () => {
         try {
-            const [history, journeyInfo, quests] = await Promise.all([
+            const [history, journeys, quests] = await Promise.all([
                 context.fetchQuestHistory(),
-                nextJourneyQuest(context),
+                activeJourneyQuests(context),
                 context.getFeaturedQuests(),
                 context.getStreak(),
                 context.journeys?.length ? null : context.getFeaturedJourneys(),
             ]);
-            setData({history, journeyInfo, quests: quests || [], picks: dailyPick(quests, history)});
+            setData({history, journeys, quests: quests || [], picks: dailyPick(quests, history)});
         } catch (e) {
             console.log("Today failed to load", e);
         } finally {
@@ -65,7 +102,8 @@ const TodayScreen = ({navigation}) => {
     }, [load]));
 
     const journeyMap = journeyByQuestId(context.journeys);
-    const {history, journeyInfo, picks} = data;
+    const {history, journeys, picks} = data;
+    const journeyInfo = journeys[0] || null;
     const today = completedToday(history);
     const streak = context.streak?.streak || 0;
     const best = context.streak?.longest_streak || 0;
@@ -74,6 +112,11 @@ const TodayScreen = ({navigation}) => {
     const hero = journeyInfo?.next || picks[0];
     const heroJourney = journeyInfo?.next ? journeyInfo.journey : null;
     const heroCategory = hero ? categoryForQuest(hero, journeyMap, heroJourney) : "focus";
+
+    const more = today.length ? moreForToday(journeys, picks, today) : [];
+    // The lead journey's next quest, skipping ones already done today (progress may not show them yet).
+    // Null when you've already done all of its remaining quests today.
+    const journeyNext = upNextInJourney(journeyInfo, today);
 
     const openQuest = (quest, journey = null) => navigation.navigate("Quest Details", {quest, journey});
 
@@ -131,7 +174,7 @@ const TodayScreen = ({navigation}) => {
                 </Card>
             ) : hero ? (
                 <Card>
-                    <Illustration name={heroCategory} height={132}/>
+                    <Illustration name={heroCategory} uri={questPhoto(hero)} height={132}/>
                     <View style={{padding: 18, paddingTop: 16, gap: 8}}>
                         <View style={{flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap"}}>
                             <Tag label={journeyLabel(hero, journeyMap, heroJourney)} category={heroCategory}/>
@@ -163,9 +206,9 @@ const TodayScreen = ({navigation}) => {
                             <View style={{flex: 1, gap: 2}}>
                                 <Txt variant="bodyStrong">{journeyInfo.journey.name}</Txt>
                                 <Txt variant="caption" color={colors.ink2} numberOfLines={1}>
-                                    {journeyInfo.next
-                                        ? `Next: ${(today.length && journeyInfo.after ? journeyInfo.after : journeyInfo.next).name}`
-                                        : "All quests done"}
+                                    {!journeyInfo.next ? "All quests done"
+                                        : journeyNext ? `Next: ${journeyNext.name}`
+                                            : "All caught up today"}
                                 </Txt>
                             </View>
                             <Txt variant="smallStrong">{journeyInfo.done} of {journeyInfo.total}</Txt>
@@ -186,7 +229,7 @@ const TodayScreen = ({navigation}) => {
                 </Pressable>
             )}
 
-            {today.length > 0 && picks.length ? (
+            {today.length > 0 && more.length ? (
                 <View>
                     <View style={{flexDirection: "row", alignItems: "center", marginBottom: 2}}>
                         <Txt variant="bodyStrong" style={{flex: 1}}>Want more today?</Txt>
@@ -194,9 +237,13 @@ const TodayScreen = ({navigation}) => {
                             <Txt variant="smallStrong" color={colors.ink2}>See all</Txt>
                         </Pressable>
                     </View>
-                    {picks.slice(0, 2).map((q) => (
-                        <QuestRow key={q.id} title={q.name} meta={questMeta(q, journeyMap)}
-                                  category={categoryForQuest(q, journeyMap)} onPress={() => openQuest(q)}/>
+                    {more.map(({quest: q, journey}) => (
+                        <QuestRow key={`${q.id}:${q.name}`} title={q.name}
+                                  meta={journey ? `Next in ${shortJourneyName(journey.name)}` +
+                                      (minutesLabel(q.estimated_time) ? ` · ${minutesLabel(q.estimated_time)}` : "")
+                                      : questMeta(q, journeyMap)}
+                                  category={categoryForQuest(q, journeyMap, journey)} image={questPhoto(q)}
+                                  onPress={() => openQuest(q, journey)}/>
                     ))}
                 </View>
             ) : null}
