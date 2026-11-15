@@ -22,7 +22,7 @@ export const createNotificationNavigation = (getNavigation, onHandled = () => {}
     const receive = (response) => {
         const request = response?.notification?.request;
         const data = request?.content?.data;
-        const route = notificationRoute(data);
+        const route = notificationRoute(data, request?.identifier);
         if (!route) return;
         // Expo normally supplies an identifier. Without one, we cannot reliably
         // distinguish a duplicate delivery from a separate notification tap.

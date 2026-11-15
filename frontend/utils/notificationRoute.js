@@ -3,11 +3,15 @@
 
 const TODAY = ["Tabs", {screen: "TodayTab", params: {screen: "Today"}}];
 
-export const notificationRoute = (data) => {
+export const notificationRoute = (data, notificationIdentifier) => {
     if (!data) return null;
     if (data.type === "buddy_request") {
         // Keep the Buddies root beneath the request screen so Back has somewhere to go.
-        return ["Tabs", {screen: "BuddiesTab", params: {screen: "SeeBuddyRequest", initial: false}}];
+        return ["Tabs", {screen: "BuddiesTab", params: {
+            screen: "SeeBuddyRequest", initial: false,
+            // A new tap must refresh the list even when this screen is already focused.
+            ...(notificationIdentifier ? {params: {notificationIdentifier}} : {}),
+        }}];
     }
     if (data.type === "streak_reminder") return TODAY;
     if (data.type === "quest_reminder") {

@@ -27,4 +27,12 @@ describe("notificationRoute", () => {
         expect(notificationRoute({type: "unrelated"})).toBeNull();
         expect(notificationRoute(undefined)).toBeNull();
     });
+
+    it("passes the buddy notification identifier to the request screen", () => {
+        expect(notificationRoute({type: "buddy_request"}, "request-2")).toEqual(
+            ["Tabs", {screen: "BuddiesTab", params: {
+                screen: "SeeBuddyRequest", initial: false,
+                params: {notificationIdentifier: "request-2"},
+            }}]);
+    });
 });

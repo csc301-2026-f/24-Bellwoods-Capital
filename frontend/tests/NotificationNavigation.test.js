@@ -19,7 +19,10 @@ describe("notification tap navigation", () => {
     it("opens buddy requests and preserves the Buddies root for back navigation", () => {
         handler.receive(response("buddy_request"));
         expect(navigation.navigate).toHaveBeenCalledWith("Tabs", {
-            screen: "BuddiesTab", params: {screen: "SeeBuddyRequest", initial: false},
+            screen: "BuddiesTab", params: {
+                screen: "SeeBuddyRequest", initial: false,
+                params: {notificationIdentifier: "request-1"},
+            },
         });
     });
 

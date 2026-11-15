@@ -22,7 +22,7 @@ export const chatWithBuddy = async (context, buddy) => {
     return chat;
 };
 
-const BuddyRequestsScreen = ({navigation}) => {
+const BuddyRequestsScreen = ({navigation, route}) => {
     const context = useContext(NetworkContext);
     const [requests, setRequests] = useState(null);
     const [refreshing, setRefreshing] = useState(false);
@@ -37,10 +37,11 @@ const BuddyRequestsScreen = ({navigation}) => {
         setRefreshing(false);
     }, [context.token]);
 
-    // Fetch on first focus and every return, including when a notification opens this screen.
+    const notificationIdentifier = route?.params?.notificationIdentifier;
+    // Refresh on focus and on distinct notification taps while already focused.
     useFocusEffect(useCallback(() => {
         load();
-    }, [load]));
+    }, [load, notificationIdentifier]));
 
     const accept = async (person) => {
         // A ref blocks a second tap before the button shows it's busy.
