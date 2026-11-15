@@ -2,6 +2,18 @@ import {notificationRoute} from "../utils/notificationRoute";
 
 // Tapping a reminder (PR #49 review): streak reminders open Today, quest reminders open that quest.
 describe("notificationRoute", () => {
+    // Verify the payload contract shared with backend message senders and cold-start Back behavior.
+    it("opens a message's chat with Back navigation to Buddies", () => {
+        expect(notificationRoute({type: "chat_message", chat_id: "chat-1"}, "message-1")).toEqual(
+            ["Tabs", {screen: "BuddiesTab", params: {screen: "Chat", initial: false,
+                params: {chat_id: "chat-1", fromNotification: true, notificationIdentifier: "message-1"}}}]);
+    });
+
+    // Missing or malformed IDs must never navigate to an undefined chat.
+    it.each([undefined, null, "", "   ", 12, {}])("ignores a message with invalid chat id %p", (chat_id) => {
+        expect(notificationRoute({type: "chat_message", chat_id})).toBeNull();
+    });
+
     const today = ["Tabs", {screen: "TodayTab", params: {screen: "Today"}}];
 
     it("opens Today for a streak reminder", () => {

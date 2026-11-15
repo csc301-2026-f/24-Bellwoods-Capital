@@ -509,10 +509,13 @@ def send_message(request):
             )
 
             for user in chat.members.all().exclude(username=sender.username):
+                # Include tap routing for regular, system, and shared-quest messages.
+                # UUIDs must be strings in the JSON push payload.
                 send_push_to_user(user, None,
                                     sender.username
                                     + ":\n"
-                                    + message_content)
+                                    + message_content,
+                                    data={"type": "chat_message", "chat_id": str(chat.chat_id)})
 
     except Exception as exception:
         # Bad request received
@@ -597,10 +600,12 @@ def send_quest_message(request):
             )
         
         for user in chat.members.all().exclude(username=name):
+                # Open the conversation containing the shared quest when this push is tapped.
                 send_push_to_user(user, None,
                                     name
                                     + ":\n\n"
-                                    + message_template)
+                                    + message_template,
+                                    data={"type": "chat_message", "chat_id": str(chat.chat_id)})
 
     except Exception as exception:
         response = {
@@ -681,10 +686,12 @@ def send_submitted_quest_message(request):
             )
         
         for user in chat.members.all().exclude(username=name):
+                # User-created quests use the same chat routing contract as normal messages.
                 send_push_to_user(user, None,
                                     name
                                     + ":\n\n"
-                                    + message_template)
+                                    + message_template,
+                                    data={"type": "chat_message", "chat_id": str(chat.chat_id)})
 
     except Exception as exception:
         response = {
@@ -757,10 +764,12 @@ def send_ai_generated_user_quest_message(request):
             )
         
         for user in chat.members.all().exclude(username=name):
+                # AI-generated quests open their conversation through the shared chat route.
                 send_push_to_user(user, None,
                                     name
                                     + ":\n\n"
-                                    + message_template)
+                                    + message_template,
+                                    data={"type": "chat_message", "chat_id": str(chat.chat_id)})
 
     except Exception as exception:
         response = {

@@ -35,6 +35,27 @@ const ChatScreen = ({navigation, route}) => {
     const added = useRef(new Set());
     const typing = useRef(false);
 
+    // Pushes carry only a chat ID; hydrate the header and settings through the existing API.
+    useEffect(() => {
+        if (!route.params?.fromNotification) return;
+        let active = true;
+        context.getChats().then((chats) => {
+            if (!active || !Array.isArray(chats)) return;
+            const chat = chats.find((c) => c.chat_id === chatId);
+            if (!chat) {
+                // A saved notification can outlive the recipient's membership in this chat.
+                navigation.navigate("Buddies");
+                return;
+            }
+            navigation.setParams({name: chat.name, title: chat.name,
+                chat_members: chat.members, chat_admins: chat.admins || [],
+                profile_picture: chat.profile_picture || null});
+        // Keep the screen usable if fetching metadata fails; message loading is independent.
+        }).catch(() => {});
+        // Ignore a response after unmounting or receiving a newer notification.
+        return () => { active = false; };
+    }, [chatId, route.params?.fromNotification, route.params?.notificationIdentifier, context.token]);
+
     useEffect(() => {
         if (route.params?.chat_members) setMembers(route.params.chat_members);
         if (route.params?.chat_admins) setAdmins(route.params.chat_admins);
@@ -84,7 +105,8 @@ const ChatScreen = ({navigation, route}) => {
         list.sort((a, b) => a.at - b.at);
         setMessages(list);
         context.updateChatLastAccessTime(chatId);
-    }, [chatId, context.token]);
+    // A distinct notification must reload messages even when this chat is already focused.
+    }, [chatId, context.token, route.params?.notificationIdentifier]);
 
     useFocusEffect(useCallback(() => {
         load();

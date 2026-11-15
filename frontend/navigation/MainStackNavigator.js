@@ -112,7 +112,9 @@ const sharedScreens = (Stack) => (
         <Stack.Screen name="Hidden Quests" component={HiddenQuestsScreen} options={NO_HEADER}/>
         <Stack.Screen name="Settings" component={SettingsScreen} options={NO_HEADER}/>
         <Stack.Screen name="Profile" component={ProfileScreen} options={NO_HEADER}/>
-        <Stack.Screen name="Chat" component={ChatScreen} options={NO_HEADER}/>
+        {/* Identify chats separately so notification taps reuse the matching chat's screen. */}
+        <Stack.Screen name="Chat" component={ChatScreen} options={NO_HEADER}
+                      getId={({params}) => params?.chat_id}/>
         <Stack.Screen name="chat" component={ChatScreen} options={NO_HEADER}/>
         <Stack.Screen name="Group Settings" component={GroupSettingsScreen} options={NO_HEADER}/>
     </Stack.Group>

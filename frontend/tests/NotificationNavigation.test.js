@@ -56,6 +56,25 @@ describe("notification tap navigation", () => {
         });
     });
 
+    // Cover deferred delivery, duplicate suppression, and a later tap for a different chat.
+    it("queues a message on cold start and opens subsequent chats independently", () => {
+        const message = (chat_id, identifier) => ({notification: {request: {identifier,
+            content: {data: {type: "chat_message", chat_id}}}}});
+        navigation.isReady.mockReturnValue(false);
+        handler.receive(message("chat-1", "message-1"));
+        expect(navigation.navigate).not.toHaveBeenCalled();
+        navigation.isReady.mockReturnValue(true);
+        handler.flush();
+        handler.receive(message("chat-1", "message-1"));
+        expect(navigation.navigate).toHaveBeenCalledTimes(1);
+        handler.receive(message("chat-2", "message-2"));
+        expect(navigation.navigate).toHaveBeenLastCalledWith("Tabs", {
+            screen: "BuddiesTab", params: {screen: "Chat", initial: false,
+                params: {chat_id: "chat-2", fromNotification: true, notificationIdentifier: "message-2"}},
+        });
+        expect(navigation.navigate).toHaveBeenCalledTimes(2);
+    });
+
     it("clears the saved tap only after the destination can open", () => {
         const clearSavedTap = jest.fn();
         handler = createNotificationNavigation(() => navigation, clearSavedTap);

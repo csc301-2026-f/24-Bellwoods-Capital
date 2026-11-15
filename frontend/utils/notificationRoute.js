@@ -5,6 +5,17 @@ const TODAY = ["Tabs", {screen: "TodayTab", params: {screen: "Today"}}];
 
 export const notificationRoute = (data, notificationIdentifier) => {
     if (!data) return null;
+    // Regular, system, and shared-quest pushes use the same chat destination.
+    // Older pushes have no chat ID, so there is no reliable chat to open.
+    if (data.type === "chat_message") {
+        if (typeof data.chat_id !== "string" || !data.chat_id.trim()) return null;
+        // Keep the Buddies root below Chat for Back navigation on cold starts.
+        return ["Tabs", {screen: "BuddiesTab", params: {
+            screen: "Chat", initial: false,
+            params: {chat_id: data.chat_id, fromNotification: true,
+                ...(notificationIdentifier ? {notificationIdentifier} : {})},
+        }}];
+    }
     if (data.type === "buddy_request") {
         // Keep the Buddies root beneath the request screen so Back has somewhere to go.
         return ["Tabs", {screen: "BuddiesTab", params: {
