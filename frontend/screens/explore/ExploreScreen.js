@@ -1,4 +1,4 @@
-import React, {useCallback, useContext, useEffect, useMemo, useState} from "react";
+import React, {useCallback, useContext, useEffect, useMemo, useRef, useState} from "react";
 import {FlatList, Pressable, ScrollView, View, useWindowDimensions} from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {useFocusEffect} from "@react-navigation/native";
@@ -74,6 +74,7 @@ const ExploreScreen = ({navigation, route}) => {
     const [toast, setToast] = useState(null);
     const [toastAction, setToastAction] = useState(null);
     const [confirmHide, setConfirmHide] = useState(null);
+    const hidingInProgress = useRef(false);
     const [hiddenCount, setHiddenCount] = useState(0);
     const [active, setActive] = useState([]);
     const [aiQuests, setAiQuests] = useState(null);
@@ -169,8 +170,15 @@ const ExploreScreen = ({navigation, route}) => {
     // Hiding only applies to the Quests list. The backend leaves hidden quests out of the featured list.
     const hide = async () => {
         const quest = confirmHide;
+        if (!quest || hidingInProgress.current) return;
+        hidingInProgress.current = true;
         setConfirmHide(null);
-        const result = await context.hideQuest(quest.id);
+        let result;
+        try {
+            result = await context.hideQuest(quest.id);
+        } finally {
+            hidingInProgress.current = false;
+        }        
         if (!result) return;
         // Remember where it was, so Undo can put it back in exactly the same spot.
         let index = -1;
