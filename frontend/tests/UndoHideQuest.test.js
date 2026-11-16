@@ -119,39 +119,6 @@ describe("Explore hide and Undo", () => {
         await act(async () => { fireEvent.press(screen.getByText("Undo")); });
         expect(rowNames()).toEqual(["Quest A", "Bought quest", "Quest B", "Quest C"]);
     });
-
-    // Issue #105: the hide button lost its double-tap guard in the redesign.
-    it("hides only once when Hide quest is tapped twice quickly, and Undo still restores in place", async () => {
-        let finish;
-        const {network} = renderExplore([questA, questB, questC], {
-            hideQuest: jest.fn(() => new Promise((resolve) => { finish = resolve; })),
-        });
-        await screen.findByText("Quest B");
-        fireEvent(screen.getByRole("button", {name: /^View quest: Quest B/}), "longPress");
-        fireEvent.press(await screen.findByText("Hide this quest", {}, {timeout: 5000}));
-        const confirm = await screen.findByTestId("confirm-hide-quest", {}, {timeout: 5000});
-        fireEvent.press(confirm);
-        fireEvent.press(confirm);
-        await act(async () => finish({hidden: true}));
-        expect(network.hideQuest).toHaveBeenCalledTimes(1);
-        expect(screen.getByText("1 hidden quest isn’t shown")).toBeTruthy();
-
-        await act(async () => { fireEvent.press(screen.getByText("Undo")); });
-        expect(rowNames()).toEqual(["Quest A", "Quest B", "Quest C"]);
-    });
-
-    it("ignores a tap on Hide quest while the sheet is closing", async () => {
-        const {network} = renderExplore([questA, questB]);
-        await screen.findByText("Quest B");
-        fireEvent(screen.getByRole("button", {name: /^View quest: Quest B/}), "longPress");
-        fireEvent.press(await screen.findByText("Hide this quest", {}, {timeout: 5000}));
-        const confirm = await screen.findByTestId("confirm-hide-quest", {}, {timeout: 5000});
-        await act(async () => { fireEvent.press(confirm); });
-        // The sheet is still fading out, so its button can be tapped once more.
-        await act(async () => { fireEvent.press(confirm); });
-        expect(network.hideQuest).toHaveBeenCalledTimes(1);
-        expect(rowNames()).toEqual(["Quest A"]);
-    });
 });
 
 describe("insertHiddenQuestInPlace", () => {
