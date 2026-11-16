@@ -4,6 +4,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import {useFocusEffect} from "@react-navigation/native";
 import {NetworkContext} from "../../contexts/Networking";
 import {ChatSelectModal} from "../../components/ChatSelectModal";
+import {LibraryList} from "../../components/LibraryList";
 import {TIME_BUCKETS, matchesTime} from "../filters/timeFilter";
 import {DIFFICULTY_BUCKETS, matchesDifficulty} from "../filters/difficultyFilter";
 import {RECENT_OPTIONS, buildLastCompleted, matchesRecent} from "../filters/recentFilter";
@@ -18,6 +19,9 @@ import {
 
 const COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const OTHER = "other";
+const CREATED_TABS = ["Quests", "Journeys", "Our picks"];
+const OUR_PICKS = 2;
+const createdHint = (kind) => `You can also find your created ${kind.toLowerCase()} in You → Created by you → ${kind}.`;
 
 const toggleIn = (set, id) => {
     const next = new Set(set);
@@ -61,6 +65,7 @@ const ExploreScreen = ({navigation, route}) => {
     const context = useContext(NetworkContext);
     const {height: windowHeight} = useWindowDimensions();
     const [tab, setTab] = useState(route.params?.tab ?? 0);
+    const [createdTab, setCreatedTab] = useState(0);
     const [quests, setQuests] = useState(null);
     const [lastCompleted, setLastCompleted] = useState(new Map());
     const [search, setSearch] = useState("");
@@ -83,6 +88,12 @@ const ExploreScreen = ({navigation, route}) => {
     useEffect(() => {
         if (route.params?.tab !== undefined) setTab(route.params.tab);
     }, [route.params?.tab]);
+
+    useEffect(() => {
+        if (!route.params?.created) return;
+        showToast(createdHint(route.params.created));
+        navigation.setParams({created: undefined});
+    }, [route.params?.created]);
 
     useFocusEffect(useCallback(() => {
         (async () => {
@@ -108,15 +119,16 @@ const ExploreScreen = ({navigation, route}) => {
         })();
     }, [context.token]));
 
+    // The AI picks load the first time Created → Our picks is opened.
     useEffect(() => {
-        if (tab !== 2 || aiQuests !== null) return;
+        if (tab !== 2 || createdTab !== OUR_PICKS || aiQuests !== null) return;
         (async () => {
             const last = Number(await AsyncStorage.getItem("lastQuestGenerationTimestamp")) || 0;
             setCooldownUntil(last + COOLDOWN_MS);
             const data = await context.getAIGeneratedQuests();
             setAiQuests(Array.isArray(data) ? data : []);
         })();
-    }, [tab]);
+    }, [tab, createdTab]);
 
     const journeys = Array.isArray(context.journeys) ? context.journeys : [];
     const journeyMap = useMemo(() => journeyByQuestId(journeys), [journeys]);
@@ -218,7 +230,7 @@ const ExploreScreen = ({navigation, route}) => {
                     <Coins amount={context.coins}/>
                 </Pressable>
             )}/>
-            <Segmented options={["Quests", "Journeys", "For you"]} value={tab} onChange={setTab}/>
+            <Segmented options={["Quests", "Journeys", "Created"]} value={tab} onChange={setTab}/>
         </View>
     );
 
@@ -360,10 +372,10 @@ const ExploreScreen = ({navigation, route}) => {
         </ScrollView>
     );
 
-    // ---------- For you ----------
+    // ---------- Created → Our picks ----------
     const coolingDown = Date.now() < cooldownUntil;
-    const forYouTab = aiQuests === null ? <Loading/> : (
-        <ScrollView contentContainerStyle={{padding: 24, paddingTop: 14, gap: 14}}>
+    const ourPicks = aiQuests === null ? <Loading/> : (
+        <ScrollView contentContainerStyle={{padding: 24, paddingTop: 6, gap: 14}}>
             <View style={{flexDirection: "row", gap: 12, padding: 16, borderRadius: 20,
                 backgroundColor: colors.accentTint}}>
                 <Icon name="sparkle" size={20} color={colors.accent} weight="fill"/>
@@ -399,10 +411,25 @@ const ExploreScreen = ({navigation, route}) => {
                     title={coolingDown ? "New picks tomorrow" : "Get new picks"} onPress={generate}/>
         </ScrollView>
     );
+    // ---------- Created----------
+    const createdView = (
+        <View style={{flex: 1}}>
+            <View testID="created-tabs" accessibilityRole="tablist"
+                  style={{flexDirection: "row", gap: 8, paddingHorizontal: 24, paddingTop: 14, paddingBottom: 4}}>
+                {CREATED_TABS.map((label, i) => (
+                    <Chip key={label} small label={label} selected={createdTab === i} accessibilityRole="tab"
+                          onPress={() => setCreatedTab(i)}/>
+                ))}
+            </View>
+            {createdTab === OUR_PICKS ? ourPicks : (
+                <LibraryList section={`Created-${CREATED_TABS[createdTab]}`} navigation={navigation} onToast={showToast}/>
+            )}
+        </View>
+    );
 
     return (
         <Screen tab padded={false} header={header} contentStyle={{paddingTop: 0}}>
-            {tab === 0 ? questsTab : tab === 1 ? journeysTab : forYouTab}
+            {tab === 0 ? questsTab : tab === 1 ? journeysTab : createdView}
 
             <Sheet visible={filterOpen} onClose={() => setFilterOpen(false)} gap={18}>
                 <View style={{flexDirection: "row", alignItems: "center"}}>
@@ -532,6 +559,7 @@ const ExploreScreen = ({navigation, route}) => {
                 <Button title="Cancel" variant="ghost" onPress={() => setConfirmHide(null)}/>
             </Sheet>
             <Toast visible={!!toast} text={toast || ""} action={toastAction}
+                   duration={toast?.startsWith("You can also find") ? 4000 : undefined}
                    onHide={() => {
                        setToast(null);
                        setToastAction(null);

@@ -96,7 +96,7 @@ const withTabFade = (Component) => {
     return Faded;
 };
 
-/** Routes every tab can open: the quest flow, journeys, profiles and settings. */
+/** Routes every tab can open: the quest flow, journeys, the quest and journey forms, profiles and settings. */
 const sharedScreens = (Stack) => (
     <Stack.Group>
         <Stack.Screen name="Quest Details" component={QuestDetailScreen} options={NO_HEADER}/>
@@ -115,6 +115,12 @@ const sharedScreens = (Stack) => (
         <Stack.Screen name="Chat" component={ChatScreen} options={NO_HEADER}/>
         <Stack.Screen name="chat" component={ChatScreen} options={NO_HEADER}/>
         <Stack.Screen name="Group Settings" component={GroupSettingsScreen} options={NO_HEADER}/>
+        <Stack.Screen name="Create Quest" component={QuestFormScreen} options={SHEET}/>
+        <Stack.Screen name="NewQuest" component={QuestFormScreen} options={SHEET}/>
+        <Stack.Screen name="Edit Quest" component={QuestFormScreen} options={SHEET}/>
+        <Stack.Screen name="Create Journey" component={JourneyFormScreen} options={SHEET}/>
+        <Stack.Screen name="Edit Journey" component={JourneyFormScreen} options={SHEET}/>
+        <Stack.Screen name="Quest Selection" component={QuestPickerScreen} options={NO_HEADER}/>
     </Stack.Group>
 );
 
@@ -162,12 +168,6 @@ const YouStackNavigator = () => (
         <YouStack.Screen name="Achievements" component={AchievementsScreen} options={NO_HEADER}/>
         <YouStack.Screen name="Library" component={LibraryScreen} options={NO_HEADER}/>
         <YouStack.Screen name="UserStatistics" component={StatisticsScreen} options={NO_HEADER}/>
-        <YouStack.Screen name="Create Quest" component={QuestFormScreen} options={SHEET}/>
-        <YouStack.Screen name="NewQuest" component={QuestFormScreen} options={SHEET}/>
-        <YouStack.Screen name="Edit Quest" component={QuestFormScreen} options={SHEET}/>
-        <YouStack.Screen name="Create Journey" component={JourneyFormScreen} options={SHEET}/>
-        <YouStack.Screen name="Edit Journey" component={JourneyFormScreen} options={SHEET}/>
-        <YouStack.Screen name="Quest Selection" component={QuestPickerScreen} options={NO_HEADER}/>
         <YouStack.Screen name="CreateJourney" component={CreateJourneyScreen} options={{title: "New journey"}}/>
         <YouStack.Screen name="CreateQuest" component={CreateQuestScreen} options={{title: "New quest"}}
                          initialParams={{journeys: []}}/>

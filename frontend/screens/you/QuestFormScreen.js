@@ -5,6 +5,7 @@ import {NetworkContext} from "../../contexts/Networking";
 import {Button, Card, Field, NavBar, Screen, Txt, colors, type} from "../../ui";
 import {AccessPicker, CoverPicker, FormLabel} from "../../components/FormBits";
 import QuestCreationSuccess from "../../components/QuestCreationSuccess";
+import {goBackWith} from "../../utils/navigationHelpers";
 
 // Create or edit a quest (Figma: 06 You → Create quest). Same fields and checks as before; only the look changed.
 // "Edit Quest" passes {quest}; "Create Quest" passes nothing.
@@ -66,7 +67,7 @@ const QuestFormScreen = ({navigation, route}) => {
             setBusy(false);
         }
     };
-    const finishCreated = useCallback(() => navigation.goBack(), [navigation]);
+    const finishCreated = useCallback(() => goBackWith(navigation, {created: "Quests"}), [navigation]);
 
     const multi = {multiline: true, inputStyle: type.body};
     return (
