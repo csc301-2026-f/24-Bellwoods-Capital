@@ -20,6 +20,7 @@ it("shows what is missing instead of submitting an empty quest", async () => {
     fireEvent.press(getByText("Create quest"));
     expect(await findByText("Give your quest a title.")).toBeTruthy();
     expect(getByText("Say how to do this quest.")).toBeTruthy();
+    expect(getByText("Say why this quest is worth doing.")).toBeTruthy();
     expect(newQuest).not.toHaveBeenCalled();
 });
 
@@ -54,9 +55,11 @@ it("edits an existing quest with updateQuest", async () => {
     const {getByText, getByDisplayValue, navigation} = renderScreen(QuestFormScreen, {network: {updateQuest}, params: {quest}});
     expect(getByText("Edit quest")).toBeTruthy();
     fireEvent.changeText(getByDisplayValue("Old"), "New name");
+    fireEvent.changeText(getByDisplayValue("Why"), "Helps you recharge");
     fireEvent.press(getByText("Save changes"));
     await waitFor(() => expect(navigation.goBack).toHaveBeenCalled());
     expect(updateQuest.mock.calls[0][0]).toBe(4);
     expect(updateQuest.mock.calls[0][1]).toBe("New name");
+    expect(updateQuest.mock.calls[0][9]).toBe("Helps you recharge");
     expect(updateQuest.mock.calls[0][10]).toBe(1);
 });

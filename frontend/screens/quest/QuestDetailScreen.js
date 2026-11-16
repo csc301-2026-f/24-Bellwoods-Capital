@@ -137,7 +137,12 @@ const QuestDetailScreen = ({route, navigation}) => {
                         {difficultyLabel(quest.difficulty) ? <Tag label={difficultyLabel(quest.difficulty)}/> : null}
                     </View>
                     <Txt variant="title">{quest.name}</Txt>
-                    {why ? <Txt color={colors.ink2}>{why}</Txt> : null}
+                    {why ? (
+                        <View style={{marginTop: 8, gap: 4}}>
+                            <Txt variant="bodyStrong" accessibilityRole="header">Why do this quest?</Txt>
+                            <Txt color={colors.ink2}>{why}</Txt>
+                        </View>
+                    ) : null}
                     {allSteps.length ? (
                         <View style={{marginTop: 8}}>
                             <Txt variant="bodyStrong" style={{marginBottom: 4}} accessibilityRole="header">How to do it</Txt>
