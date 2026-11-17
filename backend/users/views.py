@@ -214,7 +214,7 @@ def search_buddy_candidates(request):
     query = request.query_params.get("q", "").strip()
     try:
         page = max(1, int(request.query_params.get("page", 1)))
-        page_size = min(25, max(1, int(request.query_params.get("page_size", 15))))
+        page_size = min(25, max(1, int(request.query_params.get("page_size", 5))))
     except (TypeError, ValueError):
         return Response({"error": "Invalid page."}, status=400)
     if not query:
