@@ -1,14 +1,41 @@
 from datetime import timedelta
 from django.utils import timezone
+from django.db.models import Q
 from journeys.models import Quest, Journey, JourneyQuests
 from questdata.models import QuestFeedback
-from users.models import User, UserMeta
+from users.models import Buddy_Request, User, UserMeta
 
-# Test accounts
-for name in ["testuser1", "testuser2"]:
+# Test accounts: testuser1 and testuser2 plus accounts for each add buddy flow.
+test_accounts = [
+    ("testuser1", "Test", "testuser1", None),
+    ("testuser2", "Test", "testuser2", None),
+    ("buddy_sender", "Buddy", "Sender", "Sends buddy requests for accept, decline, and reply tests."),
+    ("buddy_accept", "Buddy", "Accept", "Accepts a request from buddy_sender."),
+    ("buddy_decline", "Buddy", "Decline", "Declines a request from buddy_sender."),
+    ("buddy_reply", "Buddy", "Reply", "Sends a request back to buddy_sender to test reciprocal buddying."),
+]
+buddy_test_usernames = [account[0] for account in test_accounts[2:]]
+buddy_users = []
+for name, firstname, lastname, bio in test_accounts:
     if not User.objects.filter(username=name).exists():
         u = User.objects.create_user(username=name, email=f"{name}@example.com", password="testpass123")
-        UserMeta.objects.create(user=u, firstname="Test", lastname=name, age=20, sex="M")
+        UserMeta.objects.create(user=u, firstname=firstname, lastname=lastname, age=20, sex="M", bio=bio or "")
+    elif name in buddy_test_usernames:
+        u = User.objects.get(username=name)
+        u.set_password("testpass123")
+        u.save(update_fields=["password"])
+        UserMeta.objects.update_or_create(
+            user=u,
+            defaults={"firstname": firstname, "lastname": lastname, "age": 20, "sex": "M", "bio": bio},
+        )
+    if name in buddy_test_usernames:
+        buddy_users.append(User.objects.get(username=name))
+
+# Reset only the buddy flow accounts so every seed run starts with empty buddy lists and inboxes.
+buddy_user_ids = [user.pk for user in buddy_users]
+Buddy_Request.objects.filter(Q(from_user_id__in=buddy_user_ids) | Q(to_user_id__in=buddy_user_ids)).delete()
+for user in buddy_users:
+    user.buddy.clear()
 
 # Test quests: (name, minutes, difficulty)
 specs = [
