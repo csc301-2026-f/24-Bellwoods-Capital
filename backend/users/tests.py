@@ -813,4 +813,102 @@ class BuddyRequestApiTest(APITestCase):
         self.client.force_authenticate(user=None)
         response = self.client.post(reverse("api-fetch-buddy-relationship"), {"buddy_username": self.recipient.username}, format="json")
         self.assertEqual(response.status_code, 401)
+
+
+class BuddyDiscoveryApiTest(APITestCase):
+    """Tests for paginated buddy search and batched contact matching."""
+
+    def setUp(self) -> None:
+        self.viewer = User.objects.create_user(username="discovery_viewer", email="viewer@buddy.test", password="pass12345")
+        self.viewer_meta = UserMeta.objects.create(user=self.viewer, firstname="Taylor", lastname="Viewer", age=25,
+                                                   sex="X", phone_number="5550000")
+        self.client.force_authenticate(user=self.viewer)
+        self.search_url = reverse("api-buddy-candidates")
+        self.contacts_url = reverse("api-match-buddy-contacts")
+
+    def make_person(self, username, firstname, lastname, phone_number):
+        user = User.objects.create_user(username=username, email=f"{username}@buddy.test", password="pass12345")
+        UserMeta.objects.create(user=user, firstname=firstname, lastname=lastname, age=25, sex="X",
+                                phone_number=phone_number)
+        return user
+
+    def test_search_returns_identity_and_relationship_without_buddies_or_viewer(self) -> None:
+        none = self.make_person("search_none", "Morgan", "North", "5550001")
+        incoming = self.make_person("search_incoming", "Morgan", "West", "5550002")
+        outgoing = self.make_person("search_outgoing", "Morgan", "South", "5550003")
+        buddy = self.make_person("search_buddy", "Morgan", "East", "5550004")
+        Buddy_Request.objects.create(from_user=incoming, to_user=self.viewer)
+        Buddy_Request.objects.create(from_user=self.viewer, to_user=outgoing)
+        self.viewer.buddy.add(buddy)
+
+        response = self.client.get(self.search_url, {"q": "Morgan"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            {item["username"]: item["relationship"] for item in response.data["results"]},
+            {none.username: "none", incoming.username: "incoming", outgoing.username: "outgoing"},
+        )
+        item = next(item for item in response.data["results"] if item["username"] == none.username)
+        self.assertEqual(item["name"], "Morgan North")
+        self.assertIn("profile_picture", item)
+
+    def test_search_matches_username_and_full_display_name_case_insensitively(self) -> None:
+        person = self.make_person("quiet_username", "Robin", "Bluebird", "5550010")
+
+        by_username = self.client.get(self.search_url, {"q": "QUIET_USER"})
+        by_name = self.client.get(self.search_url, {"q": "robin blue"})
+        by_phone = self.client.get(self.search_url, {"q": "5550010"})
+
+        self.assertEqual([row["username"] for row in by_username.data["results"]], [person.username])
+        self.assertEqual([row["username"] for row in by_name.data["results"]], [person.username])
+        self.assertEqual(by_phone.data["results"], [])
+
+    def test_search_has_stable_pages_and_reports_next_page(self) -> None:
+        people = [self.make_person(f"page_user_{index:02}", "Page", "Person", f"556{index:04}") for index in range(4)]
+
+        first = self.client.get(self.search_url, {"q": "Page Person", "page": 1, "page_size": 2})
+        second = self.client.get(self.search_url, {"q": "Page Person", "page": 2, "page_size": 2})
+
+        first_names = [row["username"] for row in first.data["results"]]
+        second_names = [row["username"] for row in second.data["results"]]
+        self.assertEqual(first_names, sorted(person.username for person in people)[:2])
+        self.assertEqual(second_names, sorted(person.username for person in people)[2:])
+        self.assertEqual(first.data["next_page"], 2)
+        self.assertIsNone(second.data["next_page"])
+
+    def test_search_rejects_invalid_pagination_and_requires_authentication(self) -> None:
+        invalid = self.client.get(self.search_url, {"q": "x", "page": "invalid"})
+        self.assertEqual(invalid.status_code, 400)
+        self.client.force_authenticate(user=None)
+        unauthenticated = self.client.get(self.search_url, {"q": "x"})
+        self.assertEqual(unauthenticated.status_code, 401)
+
+    def test_contact_match_returns_only_registered_accounts_and_relationship_states(self) -> None:
+        none = self.make_person("contact_none", "Contact", "None", "15550001")
+        incoming = self.make_person("contact_incoming", "Contact", "Incoming", "15550002")
+        outgoing = self.make_person("contact_outgoing", "Contact", "Outgoing", "15550003")
+        buddy = self.make_person("contact_buddy", "Contact", "Buddy", "15550004")
+        Buddy_Request.objects.create(from_user=incoming, to_user=self.viewer)
+        Buddy_Request.objects.create(from_user=self.viewer, to_user=outgoing)
+        self.viewer.buddy.add(buddy)
+
+        response = self.client.post(self.contacts_url, {"phone_numbers": ["+1 (555) 0001", "15550002", "15550003",
+                                                                             "15550004", "15559999", "5550000"]}, format="json")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            {item["username"]: item["relationship"] for item in response.data["results"]},
+            {none.username: "none", incoming.username: "incoming", outgoing.username: "outgoing"},
+        )
+        self.assertNotIn(buddy.username, [item["username"] for item in response.data["results"]])
+        self.assertNotIn("phone_number", response.data["results"][0])
+
+    def test_contact_match_rejects_invalid_batches_and_requires_authentication(self) -> None:
+        too_many = self.client.post(self.contacts_url, {"phone_numbers": ["123"] * 1001}, format="json")
+        self.assertEqual(too_many.status_code, 400)
+        invalid = self.client.post(self.contacts_url, {"phone_numbers": "123"}, format="json")
+        self.assertEqual(invalid.status_code, 400)
+        self.client.force_authenticate(user=None)
+        unauthenticated = self.client.post(self.contacts_url, {"phone_numbers": []}, format="json")
+        self.assertEqual(unauthenticated.status_code, 401)
         
