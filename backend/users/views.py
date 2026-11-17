@@ -1,4 +1,5 @@
 import json
+import logging
 from datetime import datetime
 from random import sample
 
@@ -37,6 +38,7 @@ from users.serializers import UserMetaSerializer
 from .tokens import account_activation_token
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 
 
@@ -310,81 +312,84 @@ def upload_profile_picture(request):
 
 
 @api_view(['POST'])
-@permission_classes([])
+@permission_classes([IsAuthenticated])
 def send_buddy_request(request):
-    f = request.data["from"]
-    t = request.data["to"]
-    fu = User.objects.get(username=f)
-    for friend in fu.buddy.all():
-        if friend.username == t:
-            return Response({"response" : 'Already buddy!'})
-    if User.objects.filter(username=t).count() > 0:
-        tu = User.objects.get(username=t)
-        if tu != fu:
-            if Buddy_Request.objects.filter(from_user=fu, to_user=tu):
-                return Response({"response" : 'Buddy request already sent!'})
+    target_username = request.data.get("to")
+    if not target_username:
+        return Response({"response": "Invalid request", "code": "invalid_request"}, status=400)
 
-            elif Buddy_Request.objects.filter(from_user=tu, to_user=fu):
-                buddy_request = Buddy_Request.objects.get(from_user=tu, to_user=fu)
-                fu.buddy.add(tu)
-                tu.buddy.add(fu)
-                buddy_request.delete()
-                return Response({"response" : 'Buddies!'})
+    # The authenticated account is the sender. Do not accept a sender name from the app,
+    # because a caller could change that value and create a request as another user.
+    sender = request.user
+    recipient = User.objects.filter(username=target_username).first()
+    if recipient is None:
+        return Response({"response": "No such user", "code": "no_such_user"}, status=404)
+    if recipient == sender:
+        return Response({"response": "Same User", "code": "same_user"}, status=400)
+    if sender.buddy.filter(pk=recipient.pk).exists():
+        return Response({"response": "Already buddy!", "code": "already_buddies"})
+    if Buddy_Request.objects.filter(from_user=sender, to_user=recipient).exists():
+        return Response({"response": "Buddy request already sent!", "code": "already_pending"})
 
-            else:
-                buddy_request = Buddy_Request(from_user=fu, to_user=tu)
-                buddy_request.save()
-                send_push_to_user(tu, None, "You got a buddy request from " + fu.username + "!")
-                return Response({"response" : 'Buddy request sent!'})
-        else:
-            return Response({"response" : 'Same User'})
-    else:
-        return Response({"response" : 'No such user'})
+    reverse_request = Buddy_Request.objects.filter(from_user=recipient, to_user=sender).first()
+    if reverse_request:
+        sender.buddy.add(recipient)
+        recipient.buddy.add(sender)
+        reverse_request.delete()
+        return Response({"response": "Buddies!", "code": "now_buddies"})
+
+    Buddy_Request.objects.create(from_user=sender, to_user=recipient)
+    # Save the buddy request before sending a push. Push delivery is only an alert, so a
+    # notification service error must not make a saved request look like it was not sent.
+    try:
+        send_push_to_user(recipient, None, "You got a buddy request from " + sender.username + "!")
+    except Exception:
+        logger.exception("Could not send buddy request notification")
+    return Response({"response": "Buddy request sent!", "code": "sent"})
+
 
 @api_view(['POST'])
-@permission_classes([])
+@permission_classes([IsAuthenticated])
 def accept_buddy_request(request):
-    f = request.data["from"]
-    t = request.data["to"]
-    fu = User.objects.get(username=f)
-    tu = User.objects.get(username=t)
-    buddy_request = Buddy_Request.objects.get(from_user=fu, to_user=tu)
-    fu.buddy.add(tu)
-    tu.buddy.add(fu)
+    sender = User.objects.filter(username=request.data.get("from")).first()
+    # The signed-in user is the recipient, so another account cannot accept this request
+    # by changing the recipient name in the app's request body.
+    recipient = request.user
+    if sender is None:
+        return Response({"response": "No such user", "code": "no_such_user"}, status=404)
+    buddy_request = Buddy_Request.objects.filter(from_user=sender, to_user=recipient).first()
+    if buddy_request is None:
+        if recipient.buddy.filter(pk=sender.pk).exists():
+            return Response({"response": "Already buddy!", "code": "already_buddies"})
+        return Response({"response": "Request no longer available", "code": "request_not_found"}, status=404)
+    recipient.buddy.add(sender)
+    sender.buddy.add(recipient)
     buddy_request.delete()
-    if Buddy_Request.objects.filter(from_user=tu, to_user=fu):
-        buddy_request = Buddy_Request.objects.get(from_user=tu, to_user=fu)
-        buddy_request.delete()
-    return Response({"response" : 'Buddy Request Accepted!'})
+    Buddy_Request.objects.filter(from_user=recipient, to_user=sender).delete()
+    return Response({"response": "Buddy Request Accepted!", "code": "accepted"})
+
 
 @api_view(['POST'])
-@permission_classes([])
+@permission_classes([IsAuthenticated])
 def reject_buddy_request(request):
-    f = request.data["from"]
-    t = request.data["to"]
-    fu = User.objects.get(username=f)
-    tu = User.objects.get(username=t)
-    buddy_request = Buddy_Request.objects.get(from_user=fu, to_user=tu)
-    buddy_request.delete()
-    return Response({"response" : 'Buddy Request Rejected!'})
+    sender = User.objects.filter(username=request.data.get("from")).first()
+    # Limit deletion to requests addressed to the signed-in user. This both checks that the
+    # user is allowed to decline the request and handles a request that was already removed.
+    if sender is None:
+        return Response({"response": "No such user", "code": "no_such_user"}, status=404)
+    deleted, _ = Buddy_Request.objects.filter(from_user=sender, to_user=request.user).delete()
+    if not deleted:
+        return Response({"response": "Request no longer available", "code": "request_not_found"}, status=404)
+    return Response({"response": "Buddy Request Rejected!", "code": "rejected"})
 
 
 @api_view(['POST'])
-@permission_classes([])
+@permission_classes([IsAuthenticated])
 def fetch_buddy_request(request):
-    u = request.data["user"]
-    user = User.objects.filter(username=u).first()
-
-    if user is not None:
-        brs = Buddy_Request.objects.filter(to_user=user)
-    else:
-        brs = []
-    buddy_requests = []
-
-    for br in brs:
-        buddy_requests.append(br.from_user.username)
-
-    return Response({"requests": buddy_requests})
+    # Build the inbox from the signed-in account instead of trusting a requested username,
+    # so users cannot read another person's incoming buddy requests.
+    buddy_requests = Buddy_Request.objects.filter(to_user=request.user).select_related("from_user")
+    return Response({"requests": [buddy_request.from_user.username for buddy_request in buddy_requests]})
 
 from django.utils.timezone import now
 # The fetch time complexity of the functions below was improved with assistance from ChatGPT

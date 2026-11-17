@@ -5,7 +5,58 @@ from journeys.models import Quest, Journey
 from django.urls import reverse
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
+from rest_framework.test import APITestCase
 from unittest import mock
+
+
+class BuddyRequestFlowTests(APITestCase):
+    """Check that buddy requests use the signed-in account and handle common failures safely."""
+
+    def setUp(self):
+        self.sender = User.objects.create_user(username="buddy-sender", email="sender@buddy.test", password="pw")
+        self.recipient = User.objects.create_user(username="buddy-recipient", email="recipient@buddy.test", password="pw")
+        self.stranger = User.objects.create_user(username="buddy-stranger", email="stranger@buddy.test", password="pw")
+
+    def test_send_uses_signed_in_user_instead_of_supplied_sender(self):
+        # A caller must not be able to create a request while pretending to be another user.
+        self.client.force_authenticate(user=self.sender)
+        response = self.client.post(reverse("api-send-buddy-request"), {
+            "from": self.stranger.username, "to": self.recipient.username,
+        }, format="json")
+        self.assertEqual(response.data["code"], "sent")
+        self.assertTrue(Buddy_Request.objects.filter(from_user=self.sender, to_user=self.recipient).exists())
+        self.assertFalse(Buddy_Request.objects.filter(from_user=self.stranger).exists())
+
+    def test_send_succeeds_when_push_notification_raises(self):
+        # Push delivery is optional; the request should remain saved if the notification service fails.
+        self.client.force_authenticate(user=self.sender)
+        with mock.patch("users.views.send_push_to_user", side_effect=RuntimeError("push unavailable")):
+            response = self.client.post(reverse("api-send-buddy-request"), {
+                "to": self.recipient.username,
+            }, format="json")
+        self.assertEqual(response.data["code"], "sent")
+        self.assertTrue(Buddy_Request.objects.filter(from_user=self.sender, to_user=self.recipient).exists())
+
+    def test_only_recipient_can_accept_or_decline_and_stale_actions_are_controlled(self):
+        # Only the intended recipient may accept, and repeating an action returns a handled result.
+        Buddy_Request.objects.create(from_user=self.sender, to_user=self.recipient)
+        self.client.force_authenticate(user=self.stranger)
+        response = self.client.post(reverse("api-accept-buddy-request"), {"from": self.sender.username}, format="json")
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(self.sender.buddy.filter(pk=self.stranger.pk).exists())
+
+        self.client.force_authenticate(user=self.recipient)
+        response = self.client.post(reverse("api-accept-buddy-request"), {"from": self.sender.username}, format="json")
+        self.assertEqual(response.data["code"], "accepted")
+        response = self.client.post(reverse("api-reject-buddy-request"), {"from": self.sender.username}, format="json")
+        self.assertEqual(response.data["code"], "request_not_found")
+
+    def test_request_list_only_returns_signed_in_users_requests(self):
+        # Supplying a different username must not reveal that account's incoming requests.
+        Buddy_Request.objects.create(from_user=self.sender, to_user=self.recipient)
+        self.client.force_authenticate(user=self.stranger)
+        response = self.client.post(reverse("api-fetch-buddy-request"), {"user": self.recipient.username}, format="json")
+        self.assertEqual(response.data["requests"], [])
 
 # Create your tests here.
 class UserTestCase(TestCase):
