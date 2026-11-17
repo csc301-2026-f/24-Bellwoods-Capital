@@ -13,7 +13,7 @@ class UserMetaSerializer(TaggitSerializer, serializers.ModelSerializer):
     class Meta:
         model = UserMeta
         fields = ['id', 'profile_picture', 'firstname', 'lastname', 'age', 'sex', 'interests', 'level', 'xp_carryover',
-                  'level_xp_requirement', 'phone_number', 'pronouns', 'bio', 'is_private', 'monthly_xp','last_month_xp','last_reset']
+                  'level_xp_requirement', 'phone_number', 'pronouns', 'bio', 'profile_visibility', 'monthly_xp','last_month_xp','last_reset']
         read_only_fields = ['level', 'xp_carryover', 'level_xp_requirement']
 
     def get_profile_picture(self, obj):
