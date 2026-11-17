@@ -40,3 +40,17 @@ it("declines a request", async () => {
     fireEvent.press(await findByLabelText("Decline Sam Lee"));
     await waitFor(() => expect(network.rejectBuddyRequest).toHaveBeenCalledWith("sam"));
 });
+
+it("keeps a request visible when declining fails", async () => {
+    network.rejectBuddyRequest.mockResolvedValue(false);
+    const {findByText, findByLabelText} = renderScreen(BuddyRequestsScreen, {network});
+    fireEvent.press(await findByLabelText("Decline Sam Lee"));
+    expect(await findByText("Sam Lee")).toBeTruthy();
+});
+
+it("shows a retry when buddy requests cannot be loaded", async () => {
+    network.fetchBuddyRequest.mockResolvedValueOnce(null).mockResolvedValue(["sam"]);
+    const {findByText} = renderScreen(BuddyRequestsScreen, {network});
+    fireEvent.press(await findByText("Try again"));
+    expect(await findByText("Sam Lee")).toBeTruthy();
+});
