@@ -108,4 +108,34 @@ describe("buddy request networking", () => {
         await expect(provider.acceptBuddyRequest("bob")).resolves.toBe(false);
         await expect(provider.rejectBuddyRequest("bob")).resolves.toBe(false);
     });
+
+    it("searches authenticated buddy candidates with encoded queries and pagination", async () => {
+        global.fetch.mockResolvedValueOnce(response({results: [{username: "bob", relationship: "incoming"}], next_page: 2}));
+
+        await expect(provider.searchBuddyCandidates("Taylor Lee", 2)).resolves.toEqual({
+            results: [{username: "bob", relationship: "incoming"}],
+            next_page: 2,
+        });
+        const [url, options] = global.fetch.mock.calls[0];
+        expect(url).toContain("/api/auth/buddy-candidates/?q=Taylor%20Lee&page=2");
+        expect(options.headers.Authorization).toBe("Token buddy-token");
+    });
+
+    it("returns search failures to the screen for retry", async () => {
+        global.fetch.mockResolvedValueOnce(response({error: "Unavailable"}, false));
+
+        await expect(provider.searchBuddyCandidates("bob")).rejects.toThrow("Could not search buddies");
+    });
+
+    it("matches contact numbers in one authenticated batch", async () => {
+        global.fetch.mockResolvedValueOnce(response({results: [{username: "bob", relationship: "none"}]}));
+
+        await expect(provider.matchBuddyContacts(["15551234567", "5559990000"])).resolves.toEqual({
+            results: [{username: "bob", relationship: "none"}],
+        });
+        const [url, options] = global.fetch.mock.calls[0];
+        expect(url).toContain("/api/auth/match-buddy-contacts/");
+        expect(options.headers.Authorization).toBe("Token buddy-token");
+        expect(JSON.parse(options.body)).toEqual({phone_numbers: ["15551234567", "5559990000"]});
+    });
 });

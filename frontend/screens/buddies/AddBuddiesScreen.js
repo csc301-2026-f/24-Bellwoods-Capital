@@ -94,13 +94,14 @@ const AddBuddiesScreen = ({navigation}) => {
     useFocusEffect(useCallback(() => {
         if (requestLoadRef.current) return;
         let active = true;
+        const queryOnFocus = queryRef.current.trim();
+        const shouldRefreshContacts = contactsNumbersRef.current !== null;
         requestLoadRef.current = true;
         requestFetcher().then((r) => {
             if (!active) return;
             if (Array.isArray(r)) setRequests(r.length);
-            const currentQuery = queryRef.current.trim();
-            if (currentQuery) loadSearch(currentQuery);
-            if (contactsNumbersRef.current !== null) refreshContacts();
+            if (queryOnFocus) loadSearch(queryOnFocus);
+            if (shouldRefreshContacts) refreshContacts();
         }).catch(() => {
             // Keep the last known count when the inbox cannot be refreshed.
         }).finally(() => {
