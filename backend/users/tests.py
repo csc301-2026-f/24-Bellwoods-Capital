@@ -9,55 +9,6 @@ from rest_framework.test import APITestCase
 from unittest import mock
 
 
-class BuddyRequestFlowTests(APITestCase):
-    """Check that buddy requests use the signed-in account and handle common failures safely."""
-
-    def setUp(self):
-        self.sender = User.objects.create_user(username="buddy-sender", email="sender@buddy.test", password="pw")
-        self.recipient = User.objects.create_user(username="buddy-recipient", email="recipient@buddy.test", password="pw")
-        self.stranger = User.objects.create_user(username="buddy-stranger", email="stranger@buddy.test", password="pw")
-
-    def test_send_uses_signed_in_user_instead_of_supplied_sender(self):
-        # A caller must not be able to create a request while pretending to be another user.
-        self.client.force_authenticate(user=self.sender)
-        response = self.client.post(reverse("api-send-buddy-request"), {
-            "from": self.stranger.username, "to": self.recipient.username,
-        }, format="json")
-        self.assertEqual(response.data["code"], "sent")
-        self.assertTrue(Buddy_Request.objects.filter(from_user=self.sender, to_user=self.recipient).exists())
-        self.assertFalse(Buddy_Request.objects.filter(from_user=self.stranger).exists())
-
-    def test_send_succeeds_when_push_notification_raises(self):
-        # Push delivery is optional; the request should remain saved if the notification service fails.
-        self.client.force_authenticate(user=self.sender)
-        with mock.patch("users.views.send_push_to_user", side_effect=RuntimeError("push unavailable")):
-            response = self.client.post(reverse("api-send-buddy-request"), {
-                "to": self.recipient.username,
-            }, format="json")
-        self.assertEqual(response.data["code"], "sent")
-        self.assertTrue(Buddy_Request.objects.filter(from_user=self.sender, to_user=self.recipient).exists())
-
-    def test_only_recipient_can_accept_or_decline_and_stale_actions_are_controlled(self):
-        # Only the intended recipient may accept, and repeating an action returns a handled result.
-        Buddy_Request.objects.create(from_user=self.sender, to_user=self.recipient)
-        self.client.force_authenticate(user=self.stranger)
-        response = self.client.post(reverse("api-accept-buddy-request"), {"from": self.sender.username}, format="json")
-        self.assertEqual(response.status_code, 404)
-        self.assertFalse(self.sender.buddy.filter(pk=self.stranger.pk).exists())
-
-        self.client.force_authenticate(user=self.recipient)
-        response = self.client.post(reverse("api-accept-buddy-request"), {"from": self.sender.username}, format="json")
-        self.assertEqual(response.data["code"], "accepted")
-        response = self.client.post(reverse("api-reject-buddy-request"), {"from": self.sender.username}, format="json")
-        self.assertEqual(response.data["code"], "request_not_found")
-
-    def test_request_list_only_returns_signed_in_users_requests(self):
-        # Supplying a different username must not reveal that account's incoming requests.
-        Buddy_Request.objects.create(from_user=self.sender, to_user=self.recipient)
-        self.client.force_authenticate(user=self.stranger)
-        response = self.client.post(reverse("api-fetch-buddy-request"), {"user": self.recipient.username}, format="json")
-        self.assertEqual(response.data["requests"], [])
-
 # Create your tests here.
 class UserTestCase(TestCase):
     """This is a test class for functions of the User model.
@@ -719,4 +670,128 @@ class ProfilePrivacyTest(TestCase):
         self.owner.buddy.remove(friend)
         friend.buddy.remove(self.owner)
         self.assert_locked(self.view_owner(friend_client))
+
+
+class BuddyRequestApiTest(APITestCase):
+    """Tests for the authenticated buddy request endpoints."""
+
+    def setUp(self) -> None:
+        self.sender = User.objects.create_user(username="buddy_sender", email="sender@buddy.test", password="pass12345")
+        self.recipient = User.objects.create_user(username="buddy_recipient", email="recipient@buddy.test", password="pass12345")
+        self.other_user = User.objects.create_user(username="buddy_other", email="other@buddy.test", password="pass12345")
+        self.client.force_authenticate(user=self.sender)
+
+    def send_request(self, data):
+        return self.client.post(reverse("api-send-buddy-request"), data=data, format="json")
+
+    def accept_request(self, sender=None):
+        return self.client.post(reverse("api-accept-buddy-request"), data={"from": sender or self.sender.username}, format="json")
+
+    def decline_request(self, sender=None):
+        return self.client.post(reverse("api-reject-buddy-request"), data={"from": sender or self.sender.username}, format="json")
+
+    def test_send_uses_authenticated_sender_and_creates_one_request(self) -> None:
+        response = self.send_request({"to": self.recipient.username, "from": self.other_user.username})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["code"], "sent")
+        self.assertTrue(Buddy_Request.objects.filter(from_user=self.sender, to_user=self.recipient).exists())
+        self.assertFalse(Buddy_Request.objects.filter(from_user=self.other_user).exists())
+
+    def test_send_rejects_invalid_recipient_cases_without_creating_request(self) -> None:
+        cases = [({}, 400, "invalid_request"), ({"to": "missing_buddy"}, 404, "no_such_user"),
+                 ({"to": self.sender.username}, 400, "same_user")]
+        for data, status, code in cases:
+            with self.subTest(data=data):
+                response = self.send_request(data)
+                self.assertEqual(response.status_code, status)
+                self.assertEqual(response.data["code"], code)
+        self.assertFalse(Buddy_Request.objects.exists())
+
+    def test_repeat_send_returns_pending_without_duplicate(self) -> None:
+        self.send_request({"to": self.recipient.username})
+        response = self.send_request({"to": self.recipient.username})
+        self.assertEqual(response.data["code"], "already_pending")
+        self.assertEqual(Buddy_Request.objects.filter(from_user=self.sender, to_user=self.recipient).count(), 1)
+
+    def test_send_to_existing_buddy_reports_existing_relationship(self) -> None:
+        self.sender.buddy.add(self.recipient)
+        response = self.send_request({"to": self.recipient.username})
+        self.assertEqual(response.data["code"], "already_buddies")
+        self.assertFalse(Buddy_Request.objects.exists())
+
+    def test_reciprocal_requests_create_mutual_buddy_relationship(self) -> None:
+        Buddy_Request.objects.create(from_user=self.recipient, to_user=self.sender)
+        response = self.send_request({"to": self.recipient.username})
+        self.assertEqual(response.data["code"], "now_buddies")
+        self.assertTrue(self.sender.buddy.filter(pk=self.recipient.pk).exists())
+        self.assertTrue(self.recipient.buddy.filter(pk=self.sender.pk).exists())
+        self.assertFalse(Buddy_Request.objects.filter(from_user=self.recipient, to_user=self.sender).exists())
+
+    def test_request_is_saved_when_push_notification_fails(self) -> None:
+        with mock.patch("users.views.send_push_to_user", side_effect=RuntimeError("push unavailable")):
+            response = self.send_request({"to": self.recipient.username})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["code"], "sent")
+        self.assertTrue(Buddy_Request.objects.filter(from_user=self.sender, to_user=self.recipient).exists())
+
+    def test_send_and_inbox_require_authentication(self) -> None:
+        self.client.force_authenticate(user=None)
+        send_response = self.send_request({"to": self.recipient.username})
+        inbox_response = self.client.post(reverse("api-fetch-buddy-request"), data={}, format="json")
+        self.assertEqual(send_response.status_code, 401)
+        self.assertEqual(inbox_response.status_code, 401)
+
+    def test_inbox_only_returns_requests_for_authenticated_user(self) -> None:
+        Buddy_Request.objects.create(from_user=self.sender, to_user=self.recipient)
+        Buddy_Request.objects.create(from_user=self.other_user, to_user=self.sender)
+
+        response = self.client.post(reverse("api-fetch-buddy-request"), data={"user": self.recipient.username}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["requests"], [self.other_user.username])
+
+        self.client.force_authenticate(user=self.recipient)
+        response = self.client.post(reverse("api-fetch-buddy-request"), data={"user": self.sender.username}, format="json")
+        self.assertEqual(response.data["requests"], [self.sender.username])
+
+    def test_only_recipient_can_accept_request(self) -> None:
+        Buddy_Request.objects.create(from_user=self.sender, to_user=self.recipient)
+        self.client.force_authenticate(user=self.other_user)
+        response = self.accept_request()
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(self.sender.buddy.filter(pk=self.other_user.pk).exists())
+        self.assertTrue(Buddy_Request.objects.filter(from_user=self.sender, to_user=self.recipient).exists())
+
+        self.client.force_authenticate(user=self.recipient)
+        response = self.accept_request()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["code"], "accepted")
+        self.assertTrue(self.sender.buddy.filter(pk=self.recipient.pk).exists())
+        self.assertTrue(self.recipient.buddy.filter(pk=self.sender.pk).exists())
+        self.assertFalse(Buddy_Request.objects.filter(from_user=self.sender, to_user=self.recipient).exists())
+
+    def test_accepting_stale_request_returns_controlled_result(self) -> None:
+        response = self.accept_request()
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.data["code"], "request_not_found")
+
+    def test_only_recipient_can_decline_request_and_repeat_is_stale(self) -> None:
+        Buddy_Request.objects.create(from_user=self.sender, to_user=self.recipient)
+        self.client.force_authenticate(user=self.other_user)
+        response = self.decline_request()
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(Buddy_Request.objects.filter(from_user=self.sender, to_user=self.recipient).exists())
+
+        self.client.force_authenticate(user=self.recipient)
+        response = self.decline_request()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["code"], "rejected")
+        self.assertFalse(Buddy_Request.objects.filter(from_user=self.sender, to_user=self.recipient).exists())
+        response = self.decline_request()
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.data["code"], "request_not_found")
+
+    def test_unknown_request_sender_returns_no_such_user(self) -> None:
+        response = self.accept_request("missing_buddy")
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.data["code"], "no_such_user")
         
