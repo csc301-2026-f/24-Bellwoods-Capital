@@ -470,6 +470,23 @@ def fetch_buddy_by_username(request):
 
 
 @api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def fetch_buddy_relationship(request):
+    """Return the signed-in user's relationship state with a profile."""
+    buddy_username = request.data.get("buddy_username")
+    buddy = User.objects.filter(username=buddy_username).first()
+    if buddy is None or buddy == request.user:
+        return Response({"status": "none"})
+    if request.user.buddy.filter(pk=buddy.pk).exists():
+        return Response({"status": "buddies"})
+    if Buddy_Request.objects.filter(from_user=buddy, to_user=request.user).exists():
+        return Response({"status": "incoming"})
+    if Buddy_Request.objects.filter(from_user=request.user, to_user=buddy).exists():
+        return Response({"status": "outgoing"})
+    return Response({"status": "none"})
+
+
+@api_view(['POST'])
 @permission_classes([])
 def fetch_all_users(request):
     try:

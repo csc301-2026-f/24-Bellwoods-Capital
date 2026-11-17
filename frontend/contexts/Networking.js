@@ -2925,6 +2925,27 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
+    // Request state from the signed-in user's perspective.
+    fetchBuddyRelationship = async (buddyUsername) => {
+        try {
+            const response = await fetch(url + "/api/auth/fetch_buddy_relationship/", {
+                method: "POST",
+                headers: {
+                    Accept: "application/json",
+                    "Content-Type": "application/json",
+                    Authorization: "Token " + this.state.token,
+                },
+                body: JSON.stringify({buddy_username: buddyUsername}),
+            });
+            if (!response.ok) return null;
+            const data = await response.json();
+            return data.status;
+        } catch (e) {
+            console.log("fetchBuddyRelationship failed:", e);
+            return null;
+        }
+    };
+
 
     fetchAllUsers = async () => {
         try {
@@ -4342,6 +4363,7 @@ export class NetworkContextProvider extends React.Component {
                     fetchBuddyRequest: this.fetchBuddyRequest,
                     fetchBuddy: this.fetchBuddy,
                     fetchBuddyByUsername: this.fetchBuddyByUsername,
+                    fetchBuddyRelationship: this.fetchBuddyRelationship,
                     fetchAllUsers: this.fetchAllUsers,
                     fetchUserByUsername: this.fetchUserByUsername,
 

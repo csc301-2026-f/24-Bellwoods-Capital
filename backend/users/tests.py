@@ -794,4 +794,23 @@ class BuddyRequestApiTest(APITestCase):
         response = self.accept_request("missing_buddy")
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.data["code"], "no_such_user")
+
+    def test_relationship_endpoint_reports_each_profile_state(self) -> None:
+        endpoint = reverse("api-fetch-buddy-relationship")
+        self.assertEqual(self.client.post(endpoint, {"buddy_username": self.recipient.username}, format="json").data["status"], "none")
+
+        Buddy_Request.objects.create(from_user=self.sender, to_user=self.recipient)
+        self.assertEqual(self.client.post(endpoint, {"buddy_username": self.recipient.username}, format="json").data["status"], "outgoing")
+
+        Buddy_Request.objects.all().delete()
+        Buddy_Request.objects.create(from_user=self.recipient, to_user=self.sender)
+        self.assertEqual(self.client.post(endpoint, {"buddy_username": self.recipient.username}, format="json").data["status"], "incoming")
+
+        self.sender.buddy.add(self.recipient)
+        self.assertEqual(self.client.post(endpoint, {"buddy_username": self.recipient.username}, format="json").data["status"], "buddies")
+
+    def test_relationship_endpoint_requires_authentication(self) -> None:
+        self.client.force_authenticate(user=None)
+        response = self.client.post(reverse("api-fetch-buddy-relationship"), {"buddy_username": self.recipient.username}, format="json")
+        self.assertEqual(response.status_code, 401)
         

@@ -45,6 +45,7 @@ urlpatterns = [
          name="api-fetch-buddy-request"),
     path('fetch_buddy/', fetch_buddy, name="api-fetch-buddy"),
     path('fetch_buddy_by_username/', fetch_buddy_by_username, name="api-fetch-buddy-by-username"),
+    path('fetch_buddy_relationship/', fetch_buddy_relationship, name="api-fetch-buddy-relationship"),
     path('fetch_all_users/', fetch_all_users, name="api-fetch-users"),
     path('fetch_user_by_username/', fetch_user_by_username, name="api-fetch-user-by-username"),
     path('reset_password/', reset_password, name="api-reset_password"),
