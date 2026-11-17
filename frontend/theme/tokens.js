@@ -101,7 +101,7 @@ export const space = {
 };
 
 export const size = {
-    button: 54, buttonSmall: 40,
+    button: 54, buttonSmall: 40, buttonCompact: 32,
     input: 54,
     chip: 42, chipSmall: 36,
     iconButton: 42,

@@ -3,7 +3,7 @@ import {Alert, Animated, FlatList, Pressable, RefreshControl, StyleSheet, View} 
 import {useFocusEffect} from "@react-navigation/native";
 import {NetworkContext} from "../../contexts/Networking";
 import * as Achievements from "../Achievements";
-import {Avatar, Button, Card, Divider, EmptyState, Icon, IconButton, Loading, NavBar, Screen, Txt, colors, initialsFor,
+import {Avatar, Button, Card, Divider, EmptyState, Icon, Loading, NavBar, Screen, Txt, colors, initialsFor,
     tintFor} from "../../ui";
 import {isReduceMotion} from "../../ui/motion";
 
@@ -134,12 +134,13 @@ const BuddyRequestsScreen = ({navigation}) => {
                                         <Txt variant="caption" color={colors.ink2} numberOfLines={1}>@{item.username}</Txt>
                                     </View>
                                 </Pressable>
-                                <Button small inline title="Accept" loading={busy === item.username}
+                                <Button compact inline title="Accept" loading={busy === item.username}
                                         disabled={!!busy && busy !== item.username}
-                                        accessibilityLabel={`Accept ${name}`} onPress={() => accept(item)}/>
-                                <IconButton icon="x" size={40} accessibilityLabel={`Decline ${name}`}
-                                            accessibilityState={{disabled: !!busy, busy: busy === item.username}}
-                                            onPress={() => decline(item)}/>
+                                        accessibilityLabel={`Accept ${name}`} onPress={() => accept(item)}
+                                        style={{minWidth: 58, alignSelf: "center"}}/>
+                                <Button compact inline title="Decline" variant="secondary" disabled={!!busy}
+                                        accessibilityLabel={`Decline ${name}`} onPress={() => decline(item)}
+                                        style={{minWidth: 58, alignSelf: "center"}}/>
                             </View>
                         );
                     }}

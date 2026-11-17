@@ -97,6 +97,8 @@ urlpatterns = [
     path('get-user-email/', get_user_email, name="api-get-user-email"),
     path('get-users-with-search/', get_users_with_search,
          name='get-users-with-search'),
+    path('buddy-candidates/', search_buddy_candidates, name='api-buddy-candidates'),
+    path('match-buddy-contacts/', match_buddy_contacts, name='api-match-buddy-contacts'),
     path('set-phone-number/', set_phone_number, name='set-phone-number'),
     path('get-user-with-phone-number/', get_user_with_phone_number,
          name='get-user-with-phone-number'),

@@ -2584,6 +2584,30 @@ export class NetworkContextProvider extends React.Component {
         }
     }
 
+    searchBuddyCandidates = async (query, page = 1) => {
+        try {
+            const response = await fetch(`${url}/api/auth/buddy-candidates/?q=${encodeURIComponent(query)}&page=${page}`, {
+                method: "GET",
+                headers: {Accept: "application/json", Authorization: "Token " + this.state.token},
+            });
+            if (!response.ok) throw new Error("Could not search buddies");
+            return await response.json();
+        } catch (e) {
+            console.log("Buddy search failed", e);
+            throw e;
+        }
+    };
+
+    matchBuddyContacts = async (phoneNumbers) => {
+        const response = await fetch(url + "/api/auth/match-buddy-contacts/", {
+            method: "POST",
+            headers: {Accept: "application/json", "Content-Type": "application/json", Authorization: "Token " + this.state.token},
+            body: JSON.stringify({phone_numbers: phoneNumbers}),
+        });
+        if (!response.ok) throw new Error("Could not match contacts");
+        return await response.json();
+    };
+
     sendBuddyRequest = async (buddy) => {
         if (!buddy || !this.state.username) return {ok: false, code: "invalid_request"};
         if (buddy === this.state.username) return {ok: false, code: "same_user"};
@@ -2831,7 +2855,6 @@ export class NetworkContextProvider extends React.Component {
     };
 
     fetchBuddyRequest = async () => {
-        console.log("fetchBuddyRequest called");
         const data = {
             method: "POST",
             headers: {
@@ -2857,8 +2880,6 @@ export class NetworkContextProvider extends React.Component {
                     (newRequest) => !prevState.buddy_requests.includes(newRequest)
                 );
 
-                console.log(prevState.buddy_requests);
-                console.log(newBuddyRequests);
                 // If there are new requests, send a notification
                 if (isNewRequest) {
                     this.sendNotification();
@@ -4241,6 +4262,8 @@ export class NetworkContextProvider extends React.Component {
                     getUserEmail: this.getUserEmail,
                     getRealName: this.getRealName,
                     updateSuggestedUsers: this.updateSuggestedUsers,
+                    searchBuddyCandidates: this.searchBuddyCandidates,
+                    matchBuddyContacts: this.matchBuddyContacts,
                     sendBuddyRequest: this.sendBuddyRequest,
                     acceptBuddyRequest: this.acceptBuddyRequest,
                     rejectBuddyRequest: this.rejectBuddyRequest,

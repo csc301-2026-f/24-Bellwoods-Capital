@@ -8,7 +8,7 @@ from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
 from django.contrib.sites.shortcuts import get_current_site
 from django.core.mail import send_mail
-from django.db.models import Value
+from django.db.models import Q, Value
 from django.db.models.functions import Concat
 from django.db.models.signals import post_save
 from django.dispatch import receiver
@@ -205,6 +205,80 @@ def get_users_with_search(request):
     users_list = list(users_in_query)
 
     return Response({"response": users_list})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def search_buddy_candidates(request):
+    """Return stable, paginated user matches with their relationship to the caller."""
+    query = request.query_params.get("q", "").strip()
+    try:
+        page = max(1, int(request.query_params.get("page", 1)))
+        page_size = min(25, max(1, int(request.query_params.get("page_size", 15))))
+    except (TypeError, ValueError):
+        return Response({"error": "Invalid page."}, status=400)
+    if not query:
+        return Response({"results": [], "next_page": None})
+
+    viewer = request.user
+    buddies = set(viewer.buddy.values_list("pk", flat=True))
+    incoming = set(Buddy_Request.objects.filter(to_user=viewer).values_list("from_user_id", flat=True))
+    outgoing = set(Buddy_Request.objects.filter(from_user=viewer).values_list("to_user_id", flat=True))
+    users = User.objects.select_related("usermeta").filter(
+        Q(username__icontains=query) |
+        Q(usermeta__firstname__icontains=query) |
+        Q(usermeta__lastname__icontains=query) |
+        (Q(usermeta__firstname__icontains=query.split()[0], usermeta__lastname__icontains=" ".join(query.split()[1:]))
+         if len(query.split()) > 1 else Q()) |
+        (Q(usermeta__firstname__icontains=" ".join(query.split()[:-1]), usermeta__lastname__icontains=query.split()[-1])
+         if len(query.split()) > 1 else Q())
+    ).exclude(pk=viewer.pk).exclude(pk__in=buddies).order_by("username", "pk").distinct()
+
+    offset = (page - 1) * page_size
+    candidates = list(users[offset:offset + page_size + 1])
+    has_more = len(candidates) > page_size
+    results = []
+    for user in candidates[:page_size]:
+        meta = getattr(user, "usermeta", None)
+        picture = meta.profile_picture.url if meta and meta.profile_picture else None
+        if user.pk in incoming:
+            relationship = "incoming"
+        elif user.pk in outgoing:
+            relationship = "outgoing"
+        else:
+            relationship = "none"
+        results.append({
+            "username": user.username,
+            "name": " ".join(filter(None, [meta.firstname, meta.lastname])) if meta else user.get_full_name(),
+            "profile_picture": picture,
+            "relationship": relationship,
+        })
+    return Response({"results": results, "next_page": page + 1 if has_more else None})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def match_buddy_contacts(request):
+    """Match normalized device numbers in one query and return only registered accounts."""
+    numbers = request.data.get("phone_numbers", [])
+    if not isinstance(numbers, list) or len(numbers) > 1000:
+        return Response({"error": "Invalid phone numbers."}, status=400)
+    normalized = {"".join(char for char in str(number) if char.isdigit()) for number in numbers}
+    normalized.discard("")
+    accounts = UserMeta.objects.select_related("user").filter(phone_number__in=normalized).exclude(user=request.user)
+    user_ids = [meta.user_id for meta in accounts]
+    buddies = set(request.user.buddy.filter(pk__in=user_ids).values_list("pk", flat=True))
+    incoming = set(Buddy_Request.objects.filter(to_user=request.user, from_user_id__in=user_ids).values_list("from_user_id", flat=True))
+    outgoing = set(Buddy_Request.objects.filter(from_user=request.user, to_user_id__in=user_ids).values_list("to_user_id", flat=True))
+    results = []
+    for meta in accounts.order_by("user__username"):
+        user = meta.user
+        picture = meta.profile_picture.url if meta.profile_picture else None
+        relationship = "buddies" if user.pk in buddies else "incoming" if user.pk in incoming else "outgoing" if user.pk in outgoing else "none"
+        if relationship != "buddies":
+            results.append({"username": user.username, "name": " ".join(filter(None, [meta.firstname, meta.lastname])),
+                            "profile_picture": picture, "relationship": relationship})
+    return Response({"results": results})
 
 # Call this function with a phone number input
 # This function will return the username of the individual that has that phone number.

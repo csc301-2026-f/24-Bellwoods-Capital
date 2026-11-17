@@ -30,11 +30,11 @@ const BUTTON_STYLES = {
 };
 
 export const Button = ({
-    title, onPress, variant = "primary", small = false, icon, loading = false, disabled = false,
+    title, onPress, variant = "primary", small = false, compact = false, icon, loading = false, disabled = false,
     inline = false, style, testID, accessibilityLabel, accessibilityHint,
 }) => {
     const s = BUTTON_STYLES[variant];
-    const height = small ? size.buttonSmall : size.button;
+    const height = compact ? size.buttonCompact : small ? size.buttonSmall : size.button;
     return (
         <PressScale
             testID={testID}
@@ -50,8 +50,8 @@ export const Button = ({
                 styles.button,
                 {
                     height,
-                    borderRadius: small ? 12 : radius.button,
-                    paddingHorizontal: small ? 16 : 24,
+                    borderRadius: compact ? 9 : small ? 12 : radius.button,
+                    paddingHorizontal: compact ? 9 : small ? 16 : 24,
                     backgroundColor: disabled ? colors.sunken : s.bg,
                     borderWidth: s.border ? 1 : 0,
                     borderColor: s.border,
@@ -63,8 +63,8 @@ export const Button = ({
                 <ActivityIndicator color={s.fg}/>
             ) : (
                 <>
-                    {icon && <Icon name={icon} size={small ? 18 : 20} color={disabled ? colors.muted : s.fg}/>}
-                    <Txt variant={small ? "smallStrong" : "bodyStrong"} color={disabled ? colors.muted : s.fg}>
+                    {icon && <Icon name={icon} size={compact ? 14 : small ? 18 : 20} color={disabled ? colors.muted : s.fg}/>}
+                    <Txt variant={compact ? "captionStrong" : small ? "smallStrong" : "bodyStrong"} color={disabled ? colors.muted : s.fg}>
                         {title}
                     </Txt>
                 </>
