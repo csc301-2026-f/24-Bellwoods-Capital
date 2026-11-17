@@ -161,7 +161,7 @@ export const Field = React.forwardRef(({
     );
 });
 
-export const SearchField = ({value, onChangeText, placeholder, onClear, active, accessibilityLabel}) => (
+export const SearchField = ({value, onChangeText, placeholder, onClear, active, accessibilityLabel, clearTestID = "clear-search"}) => (
     <View style={[styles.search, active && {borderColor: colors.ink, borderWidth: 1.5}]}>
         <Icon name="magnifying-glass" size={18} color={colors.muted}/>
         <TextInput
@@ -175,7 +175,7 @@ export const SearchField = ({value, onChangeText, placeholder, onClear, active, 
             returnKeyType="search"
         />
         {value ? (
-            <Pressable onPress={onClear} hitSlop={10} accessibilityLabel="Clear search" testID="clear-search"
+            <Pressable onPress={onClear} hitSlop={10} accessibilityLabel="Clear search" testID={clearTestID}
                        style={styles.clearDot}>
                 <Icon name="x" size={12} color={colors.onInk}/>
             </Pressable>
