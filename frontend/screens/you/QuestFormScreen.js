@@ -100,7 +100,7 @@ const QuestFormScreen = ({navigation, route}) => {
                    placeholder="What do you want people to reflect on?"
                    helper="Shown after someone finishes the quest."/>
             <View style={{gap: 8}}>
-                <FormLabel>Something to count</FormLabel>
+                <FormLabel>Something to count (optional)</FormLabel>
                 <View style={{flexDirection: "row", gap: 10}}>
                     <Field value={numericDescription} onChangeText={setNumericDescription} placeholder="Push ups"
                            error={errors.numericDescription} style={{flex: 3}}/>
