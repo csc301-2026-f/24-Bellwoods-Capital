@@ -1,6 +1,7 @@
 import {TIME_BUCKETS, matchesTime} from "../screens/filters/timeFilter";
 import {DIFFICULTY_BUCKETS, matchesDifficulty} from "../screens/filters/difficultyFilter";
 import {buildLastCompleted, matchesRecent} from "../screens/filters/recentFilter";
+import {matchesJourneyQuery, filterJourneyOptions} from "../screens/filters/journeyFilter";
 
 // setup.js enables fake timers, which hang React Native Testing Library cleanup.
 jest.useRealTimers();
@@ -100,5 +101,39 @@ describe("recently completed filter", () => {
         expect(matchesRecent({name: "Meditate for 5 minutes"}, new Set(["7d"]), latest, NOW)).toBe(false);
         expect(matchesRecent({name: "Make Your Bed"}, new Set(["30d"]), latest, NOW)).toBe(false);
         expect(matchesRecent({name: "Jar of Awesome"}, new Set(["24h", "7d"]), latest, NOW)).toBe(true);
+    });
+});
+
+describe("journey filter search", () => {
+    const journeys = [
+        {id: 1, name: "Kindness", tags: ["social", "daily"]},
+        {id: 2, name: "Relationships and Social Interaction", tags: []},
+        {id: 3, name: "Morning Routine", tags: "health, daily"},
+    ];
+
+    it("matches a blank query and ignores a missing name", () => {
+        expect(matchesJourneyQuery({name: "Kindness"}, "")).toBe(true);
+        expect(matchesJourneyQuery({name: "Kindness"}, "   ")).toBe(true);
+        expect(matchesJourneyQuery({}, "kind")).toBe(false);
+        expect(matchesJourneyQuery(null, "")).toBe(true);
+    });
+
+    it("matches journey names and tags, including a comma-separated tag string", () => {
+        expect(matchesJourneyQuery(journeys[0], "kind")).toBe(true);
+        expect(matchesJourneyQuery(journeys[0], "SOCIAL")).toBe(true);
+        expect(matchesJourneyQuery(journeys[1], "social")).toBe(true);
+        expect(matchesJourneyQuery(journeys[1], "health")).toBe(false);
+        expect(matchesJourneyQuery(journeys[2], "health")).toBe(true);
+        expect(matchesJourneyQuery(journeys[2], "daily")).toBe(true);
+    });
+
+    it("can limit the visible list to the selected journeys without changing the selection", () => {
+        const selected = new Set([1]);
+
+        expect(filterJourneyOptions(journeys, {query: "daily"}).map((journey) => journey.id)).toEqual([1, 3]);
+        expect(filterJourneyOptions(journeys, {selectedIds: selected, selectedOnly: true}).map((journey) => journey.id)).toEqual([1]);
+        expect(filterJourneyOptions(journeys, {query: "health", selectedIds: selected, selectedOnly: true})).toEqual([]);
+        expect(filterJourneyOptions(null, {query: "kind"})).toEqual([]);
+        expect(selected).toEqual(new Set([1]));
     });
 });
