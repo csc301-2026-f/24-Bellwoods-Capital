@@ -1,5 +1,13 @@
 Deployed to thrive-testing as release v165 with user authorization.
 
+PR review follow-up (not part of the v165 deployment): message reads now require
+current chat membership, and notification-opened chats confirm access before
+loading messages. Focus-scoped checks discard delayed responses after leaving a
+chat. The tests in frontend/tests/ChatNotificationAccess.test.js and
+backend/inbox/test_message_read_access.py cover these cases. The deployment recipe
+below records the original payload-only release; it does NOT ship these later
+access-control changes and must not be reused as a deployment of the full PR.
+
 Only inbox/views.py changed from v164: the four message/quest push calls now
 include data={"type": "chat_message", "chat_id": str(chat.chat_id)}.
 The patch script verifies the full AST contains no other behavioral changes.

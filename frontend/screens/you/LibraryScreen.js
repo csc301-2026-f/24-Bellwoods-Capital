@@ -7,7 +7,7 @@ import {
     Button, Chip, Divider, EmptyState, IconWell, Illustration, Loading, NavBar, QuestRow, Screen, Segmented, Sheet,
     Toast, Txt, categoryForJourney, colors,
 } from "../../ui";
-import {categoryForQuest, journeyByQuestId, questMeta} from "../../utils/questHelpers";
+import {categoryForQuest, journeyByQuestId, questMeta, questPhoto} from "../../utils/questHelpers";
 
 // Your library: quests and journeys you saved, made, or were sent by buddies.
 // Replaces the old Library (Created / Shared / Favourites / History). History lives on its own screen.
@@ -126,7 +126,7 @@ const LibraryScreen = ({navigation, route}) => {
         </Pressable>
     ) : (
         <QuestRow title={item.name} meta={questMeta(item, journeyMap)} category={categoryForQuest(item, journeyMap)}
-                  onPress={() => openQuest(item)} onLongPress={() => setOptions({item, type: key})}/>
+                  image={questPhoto(item)} onPress={() => openQuest(item)} onLongPress={() => setOptions({item, type: key})}/>
     );
 
     const empty = EMPTY[key];

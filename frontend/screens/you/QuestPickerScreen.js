@@ -2,7 +2,7 @@ import React, {useContext, useEffect, useState} from "react";
 import {FlatList, View} from "react-native";
 import {NetworkContext} from "../../contexts/Networking";
 import {Button, Checkbox, Divider, Loading, NavBar, QuestRow, Screen, SearchField, Txt, colors} from "../../ui";
-import {categoryForQuest, journeyByQuestId, questMeta} from "../../utils/questHelpers";
+import {categoryForQuest, journeyByQuestId, questMeta, questPhoto} from "../../utils/questHelpers";
 
 // Pick the quests for a journey (route "Quest Selection"). Calls route.params.onQuestsSelected with the picked
 // quests, as before. Quests already in the journey (route.params.selected, a list of names) start ticked.
@@ -67,7 +67,7 @@ const QuestPickerScreen = ({navigation, route}) => {
                         const index = picked.findIndex((p) => p.id === item.id);
                         return (
                             <QuestRow title={item.name} meta={questMeta(item, journeyMap)}
-                                      category={categoryForQuest(item, journeyMap)} onPress={() => toggle(item)}
+                                      category={categoryForQuest(item, journeyMap)} image={questPhoto(item)} onPress={() => toggle(item)}
                                       accessibilityRole="checkbox" accessibilityState={{checked: index >= 0}}
                                       accessibilityLabel={`Select quest: ${item.name}`}
                                       right={<Checkbox checked={index >= 0}/>}/>

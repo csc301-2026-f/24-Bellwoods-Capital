@@ -231,8 +231,12 @@ def get_all_messages(request, chat_id):
         - A parameter <chat_id> that is the id of the chat from which we want
         to get the messages from
     """
-    # From the Messages model, chose all messages that have the given Chat ID
-    chat_messages = Message.objects.filter(chat_id=chat_id)
+    # Saved notifications do not grant access after removal from a conversation.
+    chat = get_object_or_404(Chat, chat_id=chat_id)
+    if not chat.members.filter(pk=request.user.pk).exists():
+        return Response({"details": "You are not a member of this chat."},
+                        status=status.HTTP_403_FORBIDDEN)
+    chat_messages = Message.objects.filter(chat_id=chat)
 
     # Serialize all the given messages as needed
     response = {

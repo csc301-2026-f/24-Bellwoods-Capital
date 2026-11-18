@@ -1,6 +1,6 @@
 import React, {useCallback, useContext, useEffect, useRef, useState} from "react";
 import {Pressable, ScrollView, StyleSheet, TextInput, View} from "react-native";
-import {useFocusEffect} from "@react-navigation/native";
+import {useFocusEffect, useIsFocused} from "@react-navigation/native";
 import {NetworkContext} from "../../contexts/Networking";
 import ChatQuestCard from "../../components/ChatQuestCard";
 import {Avatar, Icon, IconButton, Loading, Screen, Txt, colors, initialsFor, radius, tintFor, type} from "../../ui";
@@ -34,27 +34,11 @@ const ChatScreen = ({navigation, route}) => {
     const pictures = useRef({});
     const added = useRef(new Set());
     const typing = useRef(false);
-
-    // Pushes carry only a chat ID; hydrate the header and settings through the existing API.
-    useEffect(() => {
-        if (!route.params?.fromNotification) return;
-        let active = true;
-        context.getChats().then((chats) => {
-            if (!active || !Array.isArray(chats)) return;
-            const chat = chats.find((c) => c.chat_id === chatId);
-            if (!chat) {
-                // A saved notification can outlive the recipient's membership in this chat.
-                navigation.navigate("Buddies");
-                return;
-            }
-            navigation.setParams({name: chat.name, title: chat.name,
-                chat_members: chat.members, chat_admins: chat.admins || [],
-                profile_picture: chat.profile_picture || null});
-        // Keep the screen usable if fetching metadata fails; message loading is independent.
-        }).catch(() => {});
-        // Ignore a response after unmounting or receiving a newer notification.
-        return () => { active = false; };
-    }, [chatId, route.params?.fromNotification, route.params?.notificationIdentifier, context.token]);
+    const isFocused = useIsFocused();
+    const [access, setAccess] = useState(null);
+    const [retry, setRetry] = useState(0);
+    // Key the gate to the session and tap so previously rendered messages stay hidden on a new tap.
+    const accessKey = JSON.stringify([chatId, context.token, route.params?.notificationIdentifier, retry]);
 
     useEffect(() => {
         if (route.params?.chat_members) setMembers(route.params.chat_members);
@@ -77,11 +61,13 @@ const ChatScreen = ({navigation, route}) => {
         return pictures.current[username];
     };
 
-    const load = useCallback(async () => {
+    const load = useCallback(async (isActive) => {
         const raw = await context.getAllChatMessages(chatId);
-        if (!Array.isArray(raw)) return;
+        if (!isActive()) return;
+        if (!Array.isArray(raw)) throw new Error("Could not load messages");
         const list = [];
         for (const m of raw) {
+            if (!isActive()) return;
             const mine = m.sender?.username === context.username;
             const field = QUEST_TYPES[m.message_type];
             const quest = field ? m[field] : null;
@@ -103,18 +89,55 @@ const ChatScreen = ({navigation, route}) => {
             });
         }
         list.sort((a, b) => a.at - b.at);
+        if (!isActive()) return;
         setMessages(list);
         context.updateChatLastAccessTime(chatId);
-    // A distinct notification must reload messages even when this chat is already focused.
+        // A distinct notification must reload messages even when this chat is already focused.
     }, [chatId, context.token, route.params?.notificationIdentifier]);
 
     useFocusEffect(useCallback(() => {
-        load();
-        const id = setInterval(() => {
-            if (!typing.current) load();
-        }, POLL_MS);
-        return () => clearInterval(id);
-    }, [load]));
+        let active = true;
+        let failed = false;
+        let timer;
+        const isActive = () => active && navigation.isFocused();
+        const fail = () => {
+            if (!isActive() || !route.params?.fromNotification) return;
+            failed = true;
+            setMessages(null);
+            setAccess({key: accessKey, status: "error"});
+            clearInterval(timer);
+        };
+        const open = async () => {
+            if (route.params?.fromNotification) {
+                setAccess({key: accessKey, status: "loading"});
+                setMessages(null);
+                const chats = await context.getChats();
+                if (!isActive()) return;
+                if (!Array.isArray(chats)) throw new Error("Could not confirm chat access");
+                const chat = chats.find((c) => c.chat_id === chatId);
+                if (!chat) {
+                    // Recheck focus: a delayed response for A must never redirect the user out of B.
+                    navigation.navigate("Buddies");
+                    return;
+                }
+                navigation.setParams({name: chat.name, title: chat.name,
+                    chat_members: chat.members, chat_admins: chat.admins || [],
+                    profile_picture: chat.profile_picture || null});
+                setAccess({key: accessKey, status: "ready"});
+            }
+            if (!isActive()) return;
+            // Never read or poll messages until the notification's access check has succeeded.
+            await load(isActive).catch(fail);
+            // Preserve normal chats' retry polling, but stop when a notification entry fails closed.
+            if (!isActive() || failed) return;
+            timer = setInterval(() => {
+                if (!typing.current) load(isActive).catch(fail);
+            }, POLL_MS);
+        };
+        open().catch(fail);
+        // Stack screens stay mounted on blur. Invalidate requests as well as stopping polling.
+        return () => { active = false; clearInterval(timer); };
+    }, [load, accessKey, route.params?.fromNotification]));
 
     useEffect(() => {
         if (route.params?.chatCleared) setMessages([]);
@@ -145,6 +168,17 @@ const ChatScreen = ({navigation, route}) => {
             navigation.navigate("Profile", {username: otherName});
         }
     };
+
+    if (route.params?.fromNotification && (!isFocused || access?.key !== accessKey || access.status !== "ready")) {
+        return <Screen header={<IconButton icon="arrow-left" accessibilityLabel="Back" onPress={() => navigation.goBack()}/>}>
+            {access?.key === accessKey && access.status === "error" ? <View>
+                <Txt>Unable to confirm access to this chat. Please try again.</Txt>
+                <Pressable accessibilityRole="button" accessibilityLabel="Retry" onPress={() => setRetry((n) => n + 1)}>
+                    <Txt>Retry</Txt>
+                </Pressable>
+            </View> : <Loading/>}
+        </Screen>;
+    }
 
     let lastDay = null;
     return (

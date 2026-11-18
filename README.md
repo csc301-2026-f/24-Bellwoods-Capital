@@ -1,230 +1,264 @@
 # Thrive: Happy Habits — Team 24 (Bellwoods Capital)
- 
+
 ## Project Overview
- 
-A mobile app that gives users one short daily “quest” or multiple “quests” through journeys. It connects these positive psychology exercises to personal goals and includes a peer accountability system to help users build happier, healthier habits and keep coming back.
- 
+
+Thrive is a mobile app that gives users one short daily "quest", or several quests through multi-day journeys. It connects these positive psychology exercises to personal goals and includes a peer accountability system to help users build happier, healthier habits and keep coming back.
+
 **Partner:** Bellwoods Strategic Capital
- 
-**Our work this term:** Our team worked mainly on implementing end-to-end features, bug fixing, and deploying to the Google Play Store. Currently, at the D2 milestone, we’ve fixed several bugs across the app, and implemented 3 features: a functioning notification system, the ability to hide and restore quests, and major improvements to the filtering.
- 
-**Codebase:** [https\://github.com/csc301-2026-f/24-Bellwoods-Capital](https://github.com/csc301-2026-f/24-Bellwoods-Capital). This README covers only the work done by Team 24\.
- 
----
- 
-## How to Use the App (for testers)
- 
-### Access
- 
-- Use expo go simulator and docker local backend since there is two separate teams that are assigned to work on the same app we cannot touch the prod backend yet without checking with other team as its not safe to touch it thus we are unable to provide an apk or expo go simulator that calls to the prod backend
-- **Test accounts:**  
-  **User :** testuser1,  testuser2  
-  **Password :** testpass123,  testpass123
-### Steps
- 
-1. **Prerequisites:** install Docker Desktop (open and running), Node.js, and an iOS Simulator (Xcode) or Android emulator (Android Studio). **Android only:** install Expo Go for SDK 52 by downloading the Android APK from expo.dev/go and dragging it onto the running emulator.
-2. **Clone the repo**: `git clone https://github.com/csc301-2026-f/24-Bellwoods-Capital.git`, then `cd 24-Bellwoods-Capital/backend`
-3. In `backend/`, create the environment file: `cp .env.example .env`. Open `backend/.env` and set these four values, leaving the others blank:
-```
-   DEBUG_DJANGO=TRUE
-   DATABASE_PASSWORD=b3llwoods
-   DJANGO_SECRET_KEY=any-long-random-string-123
-   OPENAI_API_KEY=dummy
-```
- 
-4. **Set up backend**: `docker compose up -d`
-5. **Run migrations**: `docker compose exec thrive-app python manage.py migrate`
-6. **Set up test accounts, test quests and journeys**: `docker compose exec thrive-app python manage.py shell -c "exec(open('seed_test_data.py').read())"`. It should print "Seeded test accounts, quests, journey and history."
-7. **Point the app at the local backend:** In `frontend/contexts/networkingHelpers/`, copy `constants.js.example` to `constants.js` and set `ipv4` to `"10.0.2.2"` (Android emulator) or `"localhost"` (iOS Simulator). Then replace the contents of `BackendURL.js` in the same folder with exactly:
-```
-   import constants from "./constants"
- 
-   // Deployed backend url
-   // export default url = "https://thrive-testing.herokuapp.com";
- 
-   // Local backend url
-   export default url = "http://" + constants.ipv4 + ":8000";
-```
- 
-8. From `frontend/`, run `npm install`, then `npx expo start --offline -c`. With the emulator running, press `a` (Android) or `i` (iOS).
-9. Log in as `testuser1` (password `testpass123`) and follow the key use cases below. **Test filtering before hiding**, since hidden quests are removed from that user's filter results. Log in as `testuser2` (password `testpass123`) to check that hiding is per user.
----
- 
-## Key Use Cases
- 
-### 1\. Notifications
- 
-- **What it does:** Allow notifications to be sent and received(previously it was bugged and not working)  
-- **How to try it:**   
-  - **Run the app**  
-    - Switch to the `notifications` branch.  
-    - Run `cd frontend`, then `npm install` and `npm start`.  
-    - Open the app on two devices (preferably physical devices for push notifications).  
-  - **Get the Expo Push Token**  
-    - Log into the app and allow notification permissions.  
-    - The app automatically generates and registers an Expo Push Token.  
-    - Retrieve the token from the backend or debugging logs.  
-  - **Test using Expo**  
-    - Visit [https\://expo.dev/notifications](https://expo.dev/notifications).  
-    - Paste the device's Expo Push Token.  
-    - Enter a test message and click **Send a notification**.  
-    - Verify that the device receives the notification.  
-  - **Test message notifications**  
-    - Log into two different accounts on separate devices.  
-    - Open a chat between the accounts.  
-    - Send a message from Device A to Device B.  
-    - Verify that Device B receives a push notification.  
-### 2\. Hiding
- 
-- **What it does:**   
-  - Lets users hide quests they don’t want to see. A hidden quest leaves their Quests tab and moves to a **Hidden Quests** tab, where they can restore it anytime. Hiding is per user, so other users still see the quest.   
-- **How to try it:**   
-  - Log in and open **Home → Quests**.  
-  - Tap the **eye-slash icon** on any quest card.  
-  - In the **“Move to Hidden?”** pop-up, tap **Hide quest**. Tap **Cancel** to back out.  
-  - The quest disappears from the Quests tab, and a **“Moved to Hidden”** snackbar appears. Tap **Undo** to bring it straight back, or **✕** to dismiss.  
-  - Scroll the top tabs right and open **Hidden Quests**. The hidden quest is listed there.  
-  - Tap **Restore** on the quest. It leaves the Hidden tab and reappears on the Quests tab.  
-  - *(Per-user check)* Log in as a different user: the quest you hid is still on their Quests tab, and their Hidden tab is empty.
-### 3\. Filtering
- 
-- **What it does:**   
-  - Lets users narrow the Quests tab by **Time**, **Difficulty** and **Recently completed** (past 24 hours / 7 days / month), alongside the existing **Journey** filter. 
-- **How to try it:** 
-  - Log in using *testuser1* (username) & *testpass123* (password) and open **Home → Quests**.   
-  - Tap the **filter icon** next to the search bar.  
-  - Select **one option at a time**, tap **Close**, and check the results against the table below.  
-  - Combine filters to narrow results: **Under 5 min \+ Hard** shows only **Short Hard**.  
-  - Tap **Reset** to clear every filter.
----
- 
-## Team and Workflow
- 
-**Team:** Marcus, Saithan, Siru, Hayato, Ryan, Ivan, Fred, William. **Partner contact:** Robbie.
- 
-**Sub-teams (D2):**
- 
-- **Notifications:** Marcus, Tan, Ivan  
-- **Hiding:** Fred, Ryan  
-- **Filtering:** Hayato, William, Saithan
-**Git/GitHub workflow:**
- 
-- For branches: We had 3 branches each of which were for the user stories we were covering for D2: notifications, filtering, and hiding quests. Within each of those overarching user stories, our subteams determine the issues for those user stories to be completed, and each issue has its own branch.   
-    
-  Our idea was merging branches upwards. First, the lowest branches for each issue will  then get merged to their user story branch. Once all the issues for a user story have been completed and merged, the user story branch could then be merged into main.   
-    
-  For example, with the user story of notifications there is an issue of Issue 1: Set Up Expo Push Notifications that has its own branch. After that issue is completed, its branch will be merged into the notifications branch. After all the issues for the notifications user story have been completed and merged into the notification branch, finally the notification branch can be merged into main.     
-    
-- All changes go through pull requests. Each issue branch gets a PR into its user-story branch, and a teammate from the same sub-team reviews it, then approves it or asks for changes before it’s merged. When a user story is done, a sub-team member opens a PR from the user-story branch into main.
-- D2 is tagged `deliverable-2` on main and published as the GitHub release “Deliverable 2”
-Task Management: We chose to use GitHub Projects boards to track our progress, with three columns: “To-do,” “In Progress,” and “Completed.” One useful feature is that the board can update automatically based on the changes we do in our Git repository. Which is nice since we already use Git Hub to manage our code. 
- 
-**License:** Proprietary, all rights reserved by Bellwoods Capital (see LICENSE.md). The partner owns the app and its code, so we kept their existing license instead of adding an open-source one.
- 
-**Planning docs:** *Stakeholders.txt* and *Planning.md* are in the D1 folder.
- 
----
- 
+
 ## Tech Stack
- 
-- **Frontend:** React Native / Expo  
-- **Backend:** Django REST Framework (Docker \+ Postgres)  
-- **Database:** PostgreSQL  
-- **Hosting:** Heroku (`thrive-testing`)  
-- **Containerization:** Docker-compose  
-- **Product Management:** GitHub Boards  
-- **Hosting for Repo:** GitHub  
-- **Version Control:** Github  
-- **Testing:** Jest (frontend), Django Test Framework (backend)  
-- **Mobile Builds:** Expo EAS  
-- **Push Notifications:** Expo Notifications / Expo Push Service  
-- **Internal communication:** Discord  
-- **Meetings:** Zoom  
-- **External communication(with partner):** Slack  
-- **Media Storage:** Cloudinary   
-- **Error Monitoring:** Rollbar
+
+| Area | Tools |
+| --- | --- |
+| Frontend | React Native / Expo |
+| Backend | Django REST Framework |
+| Database | PostgreSQL |
+| Containerization | Docker Compose |
+| Hosting | Heroku (`thrive-testing`) |
+| Mobile builds | Expo EAS |
+| Push notifications | Expo Notifications / Expo Push Service |
+| Media storage | Cloudinary |
+| Error monitoring | Rollbar |
+| Testing | Jest (frontend), Django test framework (backend) |
+| Version control & repo hosting | Git / GitHub |
+| Project management | GitHub Boards |
+| Communication | Discord (internal), Slack (partner), Zoom (meetings) |
+
 ## External Dependencies
- 
-- **Expo Push Notification Service**: delivers push notifications. The app uses expo-notifications and the backend uses exponent-server-sdk.   
-- **Heroku**: hosts the backend (thrive-testing) and its PostgreSQL database. Heroku Scheduler runs send\_streak\_reminders every 10 minutes.   
-- **Cloudinary**: stores uploaded images and media.   
-- **OpenAI API**: powers the in-app chatbot (backend/chatbot).   
-- **Gmail SMTP**: sends the app’s outgoing emails.   
-- **Main libraries**: React Navigation, React Native Paper, Axios, react-native-gifted-chat (messaging) and Moment on the frontend. Django, Django REST Framework, Gunicorn, WhiteNoise and psycopg2 on the backend.   
-- **Testing**: Jest with jest-expo and React Native Testing Library on the frontend, and Django’s test runner on the backend.
----
- 
-# For Developers
- 
-## Repo layout
- 
-- `frontend/`: React Native / Expo mobile app  
-- `backend/`: Django REST Framework API (runs in Docker with Postgres)  
-- `shell scripts/`: helper scripts for running and building the Expo app  
-- `deliverables/`: our course deliverables  
-- **DEVELOPER.md**: full developer setup guide  
-- **USER-GUIDE.md**: app user guide
-## Team docs (Google Drive)
- 
-Access is controlled by Drive sharing. If you can't open these, ask a team member.
- 
-- [Drive folder](https://drive.google.com/drive/folders/1PGxpMGBIdsBPDeJxUN8oJoN63Q9o3ODF)  
-- [Handoff Document](https://docs.google.com/document/d/1lT2ltz6bKmvuUDvDUWxMr40xEYj21olqnR7dcjOPEJ4/edit)  
-- [Links & Credentials](https://docs.google.com/document/d/1067uTB1VKF4kggFZ41SCGV85IhKcTEqSpCmqzpNlDC4/edit)
-**All credentials and `.env` values come from the Links & Credentials doc. Never commit them to this repo.**
- 
-## Frontend quick start
- 
-```
+
+- **Expo Push Notification Service:** delivers push notifications. The app uses `expo-notifications` and the backend uses `exponent-server-sdk`.
+- **Heroku:** hosts the backend (`thrive-testing`) and its PostgreSQL database. Heroku Scheduler runs `send_streak_reminders` every 10 minutes.
+- **Cloudinary:** stores uploaded images and media.
+- **OpenAI API:** powers the in-app chatbot (`backend/chatbot`).
+- **Gmail SMTP:** sends the app's outgoing emails.
+- **Main libraries:**
+  - Frontend: React Navigation, React Native Paper, Axios, react-native-gifted-chat (messaging), Moment
+  - Backend: Django, Django REST Framework, Gunicorn, WhiteNoise, psycopg2
+- **Testing:** Jest with jest-expo and React Native Testing Library on the frontend; Django's test runner on the backend.
+
+## For Developers
+
+### Repo layout
+
+| Path | Contents |
+| --- | --- |
+| `frontend/` | React Native / Expo mobile app |
+| `backend/` | Django REST Framework API (runs in Docker with Postgres) |
+| `shell scripts/` | Helper scripts for running and building the Expo app |
+| `deliverables/` | Course deliverables |
+| `DEVELOPER.md` | Full developer setup guide |
+| `USER-GUIDE.md` | App user guide |
+
+### Team docs (Google Drive)
+
+- Drive folder
+- Handoff Document
+- Links & Credentials
+
+Access is controlled by Drive sharing. If you can't open these, ask a team member. All credentials and `.env` values come from the Links & Credentials doc. **Never commit them to this repo.**
+
+### Frontend quick start
+
+```bash
 cd frontend
 npm install
 cp contexts/networkingHelpers/constants.js.example contexts/networkingHelpers/constants.js
 # edit constants.js and set ipv4 to your machine's IPv4 address
 npm start   # then press a (Android) or i (iOS) with an emulator running
 ```
- 
-- By default the app talks to the deployed Heroku backend. To use your local backend, in `frontend/contexts/networkingHelpers/BackendURL.js` uncomment the `constants` import and the local URL, and comment out the deployed URL.  
-- Emulator setup and the optional Node 20.8.1 via NVM: see **DEVELOPER.md › Running the Frontend**.
-## Backend quick start
- 
-Requires [Docker Desktop](https://www.docker.com/products/docker-desktop/).
- 
-```
+
+By default the app talks to the deployed Heroku backend. To use your local backend, open `frontend/contexts/networkingHelpers/BackendURL.js`, uncomment the `constants` import and the local URL, and comment out the deployed URL.
+
+For emulator setup and the optional Node 20.8.1 via NVM, see `DEVELOPER.md` › Running the Frontend.
+
+### Backend quick start
+
+Requires Docker Desktop.
+
+```bash
 cd backend
 cp .env.example .env
 # fill in .env with values from the Links & Credentials doc
 docker compose up -d
 ```
- 
-- This starts Postgres, pgAdmin ([http\://localhost:5050](http://localhost:5050)) and Django ([http\://localhost:8000](http://localhost:8000)). Migrations run automatically on startup.  
-- Set `DEBUG_DJANGO=TRUE` in `.env` for local development. Otherwise Django only accepts `*.herokuapp.com` hosts.  
-- Loading real data into the local database, `.env` notes, and troubleshooting: see **DEVELOPER.md › Running the Backend** and **Database Maintenance**.
-## Running tests locally
- 
-```
-# backend: from backend/, with the containers running (same tests CI runs)
+
+This starts Postgres, pgAdmin (http://localhost:5050) and Django (http://localhost:8000). Migrations run automatically on startup.
+
+Set `DEBUG_DJANGO=TRUE` in `.env` for local development. Otherwise Django only accepts `*.herokuapp.com` hosts.
+
+For loading real data into the local database, `.env` notes, and troubleshooting, see `DEVELOPER.md` › Running the Backend and Database Maintenance.
+
+### Running tests locally
+
+```bash
+# Backend: from backend/, with the containers running (same tests CI runs)
 docker compose exec thrive-app python manage.py test users --verbosity=2
- 
-# frontend: Jest
+
+# Frontend: Jest
 cd frontend
 npm test
 ```
- 
-## CI
- 
-GitHub Actions workflows are currently off until repo secrets are set up:
- 
-- `heroku-deploy.yml.disabled`: builds the backend Docker image and deploys it to Heroku (`thrive-testing`).  
-- `monthly-xp-reset.yml.disabled`: on the 1st of each month, runs `reset_monthly_xp` on Heroku to reset the leaderboard.  
-- `test-backend.yml.disabled`: runs the Django `users` tests against Postgres on pushes to `main`/`develop`/`tests-fixes` and PRs to `main`/`develop`.  
-- `frontend-tests.yml`: Jest tests; the whole file is commented out.
-To re-enable a workflow, remove `.disabled` from its name, and uncomment `frontend-tests.yml`, after adding the secrets it uses.
- 
-## Never commit
- 
-- `.env` files and `frontend/contexts/networkingHelpers/constants.js`  
-- Database dumps (`*.dump`, `*.sql`, `db.sqlite3`)  
-- The Android signing keystore (`frontend/happinessapp.jks`)  
+
+### CI
+
+GitHub Actions runs `.github/workflows/ci.yml` on every pull request and every push to `main`. Frontend or backend jobs are skipped when a change doesn't touch that part of the repo, and skipped jobs count as passing.
+
+| Job | What it does |
+| --- | --- |
+| Detect changes | Checks which part of the repo (frontend or backend) the change touches, so the other jobs know whether to run |
+| Frontend tests | Runs the Jest tests (`npx jest --ci`) on Node 22 |
+| Expo doctor | Checks the Expo config and that dependency versions match the Expo SDK |
+| Frontend lint (changed files) | On PRs, runs ESLint on the `.js`/`.jsx` files the PR changes. Errors fail the check |
+| Backend (Docker build + tests) | Builds the same Docker image Heroku runs, then against a Postgres database checks for missing migrations, applies migrations, and runs all Django tests |
+| Backend lint (changed files) | On PRs, runs `pylint -E` on the Python files the PR changes |
+
+Branch protection on `main` requires all six checks to pass before a PR can be merged. Each job has a time limit, so a stuck run fails quickly instead of using up Actions minutes.
+
+**Dependabot** (`.github/dependabot.yml`) opens grouped update PRs once a month for GitHub Actions, frontend npm packages and backend pip packages. It skips major version updates and Expo/React Native packages, since those need to be planned by hand.
+
+These workflows are off until repo secrets are set up:
+
+- `heroku-deploy.yml.disabled`: builds the backend Docker image and deploys it to Heroku (`thrive-testing`).
+- `monthly-xp-reset.yml.disabled`: on the 1st of each month, runs `reset_monthly_xp` on Heroku to reset the leaderboard.
+
+To re-enable one, remove `.disabled` from its name after adding the secrets it uses.
+
+### Never commit
+
+- `.env` files and `frontend/contexts/networkingHelpers/constants.js`
+- Database dumps (`*.dump`, `*.sql`, `db.sqlite3`)
+- The Android signing keystore (`frontend/happinessapp.jks`)
 - APK builds (`*.apk`). Share APKs through the Drive folder instead.
+
 The known files are gitignored, but check `git status` before committing.
- 
+
+## Testing the App (for TAs)
+
+Everyone's features except Hayato's (Apple Sign-In) can be tested directly through the APK.
+
+### Running locally (backup if the APK doesn't work)
+
+1. **Point the app at your local backend.** In `frontend/contexts/networkingHelpers/`, copy `constants.js.example` to `constants.js` and set `ipv4` to `"localhost"`. In `BackendURL.js` in the same folder, comment out the Heroku line and uncomment the local one, so it reads:
+
+   ```js
+   import constants from "./constants"
+   // export default url = "https://thrive-testing.herokuapp.com";
+   export default url = "http://" + constants.ipv4 + ":8000";
+   ```
+
+2. **Build and run the app.** From `frontend/`, run `npm install`, then `npx expo run:ios`. The first build takes several minutes. When it finishes, the app opens in the iOS Simulator.
+
+### Core workflows
+
+#### Animations
+
+**Quest creation (Marcus)**
+1. Go to the **You** tab on the bottom bar and tap **Created by you**.
+2. Create a quest, filling in all the sections.
+3. The animation plays when the quest is created.
+
+**Buddy request (Marcus)**
+1. Sign in as `TestingFriendAnimation` / `)35idCO;y7k8`.
+2. Go to the **Buddies** tab and tap the person-with-a-plus icon in the top right.
+3. Tap **Buddy requests** and accept the request. The animation plays.
+
+**Welcome back (Ivan):** close and reopen the app. ([Video](https://drive.google.com/file/d/1qPtLAYQlkBiDZiMSW8iP9RBzdfDRC41e/view?usp=sharing))
+
+**Leaderboard rank-up (Ivan):** complete quests until you rank up on the leaderboard. ([Video](https://drive.google.com/file/d/1y3ORXFC-JVDLCnBxi3r4_rYOFexvIm00/view?usp=sharing))
+
+**Quest completion (Tan)**
+1. On the **Today** tab, tap **Start quest** on today's quest card. If today's quest is already done, pick one under **Want more today?** instead.
+2. Tap **Begin quest**, type any response, and tap **Finish quest**.
+3. On "How did that feel?", optionally pick a rating, then tap **Save and finish**.
+
+**Journey completion (Tan)**
+1. On **Today**, tap **Start a journey**, choose a journey, and tap **Start this journey**.
+2. Tap **Continue with Day 1** and complete the quest (Begin quest → response → Finish quest → Save and finish). This shows only the normal quest animation.
+3. Tap **Back to Today**, open the journey card, and tap **Continue with Day 2**. The next day is available right away, even though the screen says "tomorrow."
+4. Repeat for each remaining day. Finishing the last one plays the balloons along with the confetti and badge on the "Nicely done." screen. A shorter journey gets you there faster.
+
+#### Undo, profile customization and shop
+
+**Better undo (Ryan)**
+
+Lets users undo hiding a quest for about 4 seconds after hiding it. In D2, undo refreshed the entire quest page. In D3, the quest returns to the exact spot it was in, without reshuffling the list.
+
+1. Log in and open the **Explore** tab. You'll be in the Quests section at the top by default.
+2. Press and hold a quest and select **Hide this quest**. Bought (shop) quests can't be hidden.
+3. Tap **Hide quest** to confirm. The quest disappears and a snackbar appears at the bottom.
+4. Tap **Undo** and check that the quest returns to where it was.
+
+*Known bug (fix planned for D4):* double-tapping **Hide quest** rapidly can hide the quest twice and make Undo put it at the end of the list. A single tap works correctly.
+
+**Profile bio and pronouns (Ryan)**
+
+Users can add a bio of up to 150 characters and up to 4 pronoun tags (10 characters each). Saving one no longer clears the other.
+
+1. Log in, open the **You** tab (bottom right), and tap **Edit profile** under your name.
+2. Try the limits:
+   - Bio stops accepting input at 150 characters. Clear all text and tap **Save** to delete the bio. Tap the back arrow (top left) to cancel changes.
+   - Pronouns: up to 4 tags. Typing `he/him` shows an error asking you to add one pronoun at a time. Duplicates are ignored. Tap **x** on a tag to remove it.
+3. To check they show to other users, switch to another test account, go to **Buddies → Leaderboard → Everyone**, and find the original account.
+
+**Private profiles (Ryan)**
+
+A privacy toggle in Settings. When on, only buddies see the full profile; everyone else sees just the name, username, pronouns, bio and a lock card. Level, stats, achievements and other locked info are never sent by the backend.
+
+1. Log in, tap the gear icon (top right), and turn **Private profile** on.
+2. Switch to a second account that isn't buddies with the first, and send the first account a buddy request (saves a login later).
+3. On the second account, go to **Buddies → Leaderboard → Everyone** and open the first account's profile. Stats and achievements are hidden.
+4. Accept the buddy request from the first account, then reopen the profile. The full profile now shows.
+5. Optionally, unfriend and check again.
+
+**Shop purchases (Fred)**
+1. Log in as `thrive_ta` / `testpass123`.
+2. Open the shop, tap **Unlock with Coins** on a quest, and confirm the purchase.
+3. Check that the quest disappears from the shop and your coin balance decreases.
+4. Go to the Quests page, find the purchased quest, tap **Start Quest**, and confirm its details open.
+
+#### Log-in
+
+**Google Sign-In (Saithan)**
+1. **New user (creates an account):** tap **Continue with Google**. If no Google account is on the device yet, choose **Add another account** and sign in with your test Gmail; otherwise pick it from the list.
+   *Expected:* you're signed into the app. A new account is created from your Google name and email, with no password needed.
+2. **Returning user:** log out (**Settings → Log out**), tap **Continue with Google** again, and pick the same Gmail.
+   *Expected:* you're signed back into the same Thrive account, not a duplicate.
+3. **Cancelling:** log out, tap **Continue with Google**, then press **Back** to close the account picker.
+   *Expected:* you stay on the login screen with no error popup or crash.
+
+**Email login, show password and Remember Me (William)**
+1. **Returning user:**
+   - Log in with `testuser1` (username) or `testuser1@example.com` (email) and password `testpass123`.
+   - Toggle **Show Password** to show or hide the password.
+   - Tap the info icon beside **Remember Me** to see how it works.
+   - Enable **Remember Me** to save the username or email from the last successful login. Log out from the profile icon (top left) and return to the login page to check that it's remembered.
+2. **New user:**
+   - Tap **Sign Up** at the bottom of the login page, enter the required information, and complete registration.
+   - Tap **Sign In** at the bottom of the sign-up page to return to login, or choose Google or Apple to use an existing account.
+
+**Apple Sign-In (Hayato)**
+
+Use the iOS Simulator development build (`npx expo run:ios`). The Apple button does not appear in Expo Go or on Android.
+
+1. **New user (creates an account):** tap **Continue with Apple**. If the simulator isn't signed into an Apple Account yet, open Settings on the simulator, sign in with your Apple ID, then tap **Continue with Apple** again. On Apple's sheet, continue and share your name and email.
+   *Expected:* you're signed into the app. A new Thrive account is created from your Apple name and email, with no password needed.
+   *Note:* a JSON parse error may pop up after Home opens. It comes from the AI quests request when `OPENAI_API_KEY` is a dummy value. Sign-in succeeded if Home opened.
+2. **Returning user:** log out (**Settings → Log out**), tap **Continue with Apple** again, and use the same Apple ID.
+   *Expected:* you're signed back into the same Thrive account, not a duplicate.
+3. **Cancelling:** log out, tap **Continue with Apple**, then tap **Cancel** on Apple's sheet.
+   *Expected:* you stay on the login screen, with no error popup and no crash.
+
+## D3 Improvement Highlights
+
+New animations make the app more engaging: celebrations for completing quests and journeys, a leaderboard rank-up animation, a quest creation card, an add-friend heart, and a welcome back screen. Sign-in is smoother with third-party Google and Apple sign-in. Profiles can now be customized with a personal bio, pronouns, and a public/private setting. Purchased quests now move automatically from the shop to the user's main quest list, stay there after refreshing, and can't be bought or charged twice.
+
+## Non-Functional Requirements
+
+Our team has worked to improve Thrive's accessibility, security, reliability, and maintainability.
+
+- **Accessibility:** added VoiceOver/TalkBack support to core quest components, including descriptive labels, accessibility roles, and control states (PR #84). Implemented reduced-motion support for animations (PR #75).
+- **Security:** implemented authenticated push-token APIs with input validation and user ownership checks (PR #12). Improved sign-in security by avoiding password persistence (PR #79), and added backend-enforced profile privacy controls in our D3 feature branch (PR #97).
+- **Reliability:** added notification error handling, timeouts, automatic retries, and invalid-token deactivation (PR #19).
+- **Testing:** introduced automated frontend/backend testing, linting, and dependency monitoring through GitHub Actions CI (PR #68).
+
+**Future improvements:** expand accessibility testing for dynamic text sizing, migrate authentication tokens from AsyncStorage to secure storage, and improve validation across older API endpoints.

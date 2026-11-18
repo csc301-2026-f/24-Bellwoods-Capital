@@ -13,7 +13,7 @@ describe("fetching buddy requests", () => {
         provider.state.username = "receiver";
         provider.state.buddy_requests = [];
         provider.setState = jest.fn(update => {
-            provider.state = {...provider.state, ...update(provider.state)};
+            provider.state = {...provider.state, ...(typeof update === "function" ? update(provider.state) : update)};
         });
         global.fetch = jest.fn();
         jest.spyOn(console, "log").mockImplementation(() => {});
@@ -26,7 +26,7 @@ describe("fetching buddy requests", () => {
     });
 
     it("loads a new request without duplicating the backend push", async () => {
-        global.fetch.mockResolvedValue({json: async () => ({requests: ["sam"]})});
+        global.fetch.mockResolvedValue({ok: true, json: async () => ({requests: ["sam"]})});
         await expect(provider.fetchBuddyRequest()).resolves.toEqual(["sam"]);
         expect(provider.state.buddy_requests).toEqual(["sam"]);
         expect(global.fetch).toHaveBeenCalledWith(
@@ -37,8 +37,8 @@ describe("fetching buddy requests", () => {
     });
 
     it("refreshes repeatedly, including additional requests, without local alerts", async () => {
-        global.fetch.mockResolvedValueOnce({json: async () => ({requests: ["sam"]})})
-            .mockResolvedValueOnce({json: async () => ({requests: ["sam", "alex"]})});
+        global.fetch.mockResolvedValueOnce({ok: true, json: async () => ({requests: ["sam"]})})
+            .mockResolvedValueOnce({ok: true, json: async () => ({requests: ["sam", "alex"]})});
         await provider.fetchBuddyRequest();
         await provider.fetchBuddyRequest();
         expect(provider.state.buddy_requests).toEqual(["sam", "alex"]);

@@ -1,7 +1,7 @@
 import React from "react";
 import {
     ArrowLeft, ArrowRight, ArrowsClockwise, At, Bell, BookmarkSimple, CalendarBlank, Camera, CaretDown,
-    CaretLeft, CaretRight, ChatCircle, ChatTeardropText, Check, CheckCircle, Clock, Coin, Compass, Crown,
+    CaretLeft, CaretRight, CaretUp, ChatCircle, ChatTeardropText, Check, CheckCircle, Clock, Coin, Compass, Crown,
     DotsThree, EnvelopeSimple, Eye, EyeSlash, Flame, GearSix, GlobeSimple, HandHeart, Heart, Image as ImageIcon,
     Leaf, ListChecks, LockSimple, MagnifyingGlass, Minus, PaperPlaneTilt, Path, Pause, PencilSimple, Play,
     Plus, Robot, ShareNetwork, SignOut, SlidersHorizontal, Smiley, SmileyMeh, SmileySad, SmileyWink, Sparkle,
@@ -14,7 +14,7 @@ import {colors} from "../theme/tokens";
 const ICONS = {
     "arrow-left": ArrowLeft, "arrow-right": ArrowRight, "arrows-clockwise": ArrowsClockwise, at: At,
     bell: Bell, "bookmark-simple": BookmarkSimple, "calendar-blank": CalendarBlank, camera: Camera,
-    "caret-down": CaretDown, "caret-left": CaretLeft, "caret-right": CaretRight, "chat-circle": ChatCircle,
+    "caret-down": CaretDown, "caret-left": CaretLeft, "caret-right": CaretRight, "caret-up": CaretUp, "chat-circle": ChatCircle,
     "chat-teardrop-text": ChatTeardropText, check: Check, "check-circle": CheckCircle, clock: Clock, coin: Coin,
     compass: Compass, crown: Crown, "dots-three": DotsThree, "envelope-simple": EnvelopeSimple, eye: Eye,
     "eye-slash": EyeSlash, flame: Flame, "gear-six": GearSix, "globe-simple": GlobeSimple,

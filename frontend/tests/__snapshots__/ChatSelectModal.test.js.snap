@@ -25,6 +25,7 @@ exports[`<ChatSelectModal/> renders correctly 1`] = `
       animationType="none"
       hardwareAccelerated={false}
       onRequestClose={[Function]}
+      onShow={[Function]}
       statusBarTranslucent={true}
       transparent={true}
       visible={true}
@@ -44,7 +45,7 @@ exports[`<ChatSelectModal/> renders correctly 1`] = `
               "backgroundColor": "#1E242061",
               "bottom": 0,
               "left": 0,
-              "opacity": 0.6657217714753054,
+              "opacity": 0,
               "position": "absolute",
               "right": 0,
               "top": 0,
@@ -96,19 +97,20 @@ exports[`<ChatSelectModal/> renders correctly 1`] = `
         <View
           accessibilityViewIsModal={true}
           collapsable={false}
+          onLayout={[Function]}
           style={
             {
               "backgroundColor": "#F5F1E8",
               "borderTopLeftRadius": 30,
               "borderTopRightRadius": 30,
               "maxHeight": "92%",
-              "opacity": 1,
+              "opacity": 0,
               "paddingBottom": 24,
               "paddingHorizontal": 24,
               "paddingTop": 10,
               "transform": [
                 {
-                  "translateY": 140.3968559803717,
+                  "translateY": 624,
                 },
               ],
             }

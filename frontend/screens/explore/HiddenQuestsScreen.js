@@ -3,7 +3,7 @@ import {FlatList, View} from "react-native";
 import {useFocusEffect} from "@react-navigation/native";
 import {NetworkContext} from "../../contexts/Networking";
 import {Button, Divider, EmptyState, Illustration, Loading, NavBar, Screen, Toast, Txt, colors} from "../../ui";
-import {categoryForQuest, journeyByQuestId, questMeta} from "../../utils/questHelpers";
+import {categoryForQuest, journeyByQuestId, questMeta, questPhoto} from "../../utils/questHelpers";
 
 /** Hidden quests (Figma: 04 Hidden quests). Restore puts a quest back in Explore. */
 const HiddenQuestsScreen = ({navigation}) => {
@@ -49,7 +49,7 @@ const HiddenQuestsScreen = ({navigation}) => {
                     ) : null}
                     renderItem={({item}) => (
                         <View style={{flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 10}}>
-                            <Illustration name={categoryForQuest(item, journeyMap)} width={56} height={56} radius={15}/>
+                            <Illustration name={categoryForQuest(item, journeyMap)} uri={questPhoto(item)} width={56} height={56} radius={15}/>
                             <View style={{flex: 1, gap: 2}}>
                                 <Txt variant="bodyStrong" numberOfLines={1}>{item.name}</Txt>
                                 <Txt variant="caption" color={colors.ink2} numberOfLines={1}>
