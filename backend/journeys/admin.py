@@ -9,7 +9,32 @@ from .serializers import *
 # admin.site.register(Journey)
 # admin.site.register(SubmittedQuest)
 admin.site.register(SubmittedJourney)
-admin.site.register(LockedQuest)
+
+
+@admin.register(LockedQuest)
+class LockedQuestAdmin(admin.ModelAdmin):
+    list_display = ('name', 'unlock_price', 'type', 'estimated_time', 'difficulty')
+    list_display_links = ('name',)
+    list_editable = ('unlock_price',)
+    search_fields = ('name', 'description', 'instructions', 'tags__name')
+    list_filter = ('type',)
+    ordering = ('name',)
+    fieldsets = (
+        ('Shop pricing', {
+            'fields': ('name', 'unlock_price'),
+            'description': 'These quests appear in the coin shop until purchased. '
+                           'Edit a quest here to update its shop details.',
+        }),
+        ('Quest content', {
+            'fields': ('description', 'instructions', 'explanation', 'survey_question'),
+        }),
+        ('Classification', {
+            'fields': ('type', 'tags', 'estimated_time', 'difficulty'),
+        }),
+        ('Media and numeric response', {
+            'fields': ('media', 'video', 'numeric_description', 'numeric_unit'),
+        }),
+    )
 
 @admin.register(SubmittedQuest)
 class SubmittedQuestAdmin(admin.ModelAdmin):
@@ -22,7 +47,7 @@ class SubmittedQuestAdmin(admin.ModelAdmin):
     ordering = ('name', )
     actions = ('publish_submitted_quests', )
 
-    def publish_submitted_quests(modeladmin, request, queryset):
+    def publish_submitted_quests(self, request, queryset):
         for submitted_quest in queryset:
             if (submitted_quest.approved and submitted_quest.for_main):
                 # Save new quest
