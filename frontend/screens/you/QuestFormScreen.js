@@ -69,7 +69,7 @@ const QuestFormScreen = ({navigation, route}) => {
     const finishCreated = useCallback(() => navigation.goBack(), [navigation]);
 
     // Fixed-height boxes that scroll inside, so the page can still scroll while typing (#3).
-    const multi = {multiline: true, fixedHeight: 150, inputStyle: type.body};
+    const multi = {multiline: true, fixedHeight: 200, inputStyle: type.body};
     return (
         <Screen
             scroll

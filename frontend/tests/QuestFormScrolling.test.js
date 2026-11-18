@@ -20,12 +20,12 @@ const boxStyle = (input) => {
 };
 
 describe("multi-line boxes on the quest form (#3)", () => {
-    it("keeps both boxes a fixed height with scrolling inside", () => {
+    it("keeps both boxes a fixed height (200) with scrolling inside", () => {
         const {getByPlaceholderText} = renderScreen(QuestFormScreen, {network: {newQuest: jest.fn()}});
         for (const placeholder of ["How does this quest help?", "How to complete this quest"]) {
             const input = getByPlaceholderText(placeholder);
             expect(input.props.scrollEnabled).toBe(true);
-            expect(boxStyle(input).height).toBe(150);
+            expect(boxStyle(input).height).toBe(200);
             expect(boxStyle(input).minHeight).toBeUndefined();
         }
     });
