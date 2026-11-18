@@ -29,10 +29,16 @@ const BuddyRequestsScreen = ({navigation, route}) => {
     const [busy, setBusy] = useState(null);
     const [added, setAdded] = useState(null); // {id, name} of the buddy just added, while the card shows
     const inFlight = useRef(false);
+    const loadSequence = useRef(0);
 
     const load = useCallback(async () => {
+        const sequence = ++loadSequence.current;
         const names = await context.fetchBuddyRequest();
+        if (sequence !== loadSequence.current) return;
         const people = await Promise.all((Array.isArray(names) ? names : []).map((n) => context.fetchUserByUsername(n)));
+        // Profile lookups can finish after a later notification or pull-to-refresh.
+        // Only the newest load may replace the list or stop its refresh indicator.
+        if (sequence !== loadSequence.current) return;
         setRequests(people.filter(Boolean));
         setRefreshing(false);
     }, [context.token]);
