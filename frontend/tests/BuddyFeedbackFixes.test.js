@@ -302,6 +302,7 @@ describe("buddy requests in Networking", () => {
     };
 
     it("refreshes new requests without duplicating backend notification delivery", async () => {
+        // Keep the base branch's list-refresh coverage while preserving this PR's single push source.
         serverReturns(["sam"]);
         await provider.fetchBuddyRequest(); // first check after signing in: no banner for old requests
         expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();

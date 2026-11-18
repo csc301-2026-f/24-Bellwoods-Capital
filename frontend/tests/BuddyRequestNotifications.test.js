@@ -13,6 +13,7 @@ describe("fetching buddy requests", () => {
         provider.state.username = "receiver";
         provider.state.buddy_requests = [];
         provider.setState = jest.fn(update => {
+            // Support both React setState forms used before and after the base-branch merge.
             provider.state = {...provider.state, ...(typeof update === "function" ? update(provider.state) : update)};
         });
         global.fetch = jest.fn();
@@ -26,6 +27,7 @@ describe("fetching buddy requests", () => {
     });
 
     it("loads a new request without duplicating the backend push", async () => {
+        // Include HTTP success because the merged networking code now validates response.ok.
         global.fetch.mockResolvedValue({ok: true, json: async () => ({requests: ["sam"]})});
         await expect(provider.fetchBuddyRequest()).resolves.toEqual(["sam"]);
         expect(provider.state.buddy_requests).toEqual(["sam"]);

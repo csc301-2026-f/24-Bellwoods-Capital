@@ -10,14 +10,17 @@ import {NetworkContext} from "../contexts/Networking";
 import ChatScreen from "../screens/buddies/ChatScreen";
 import {createNotificationNavigation} from "../utils/notificationNavigation";
 
+// Mock native boundaries while exercising the real Chat screen, router, and navigation lifecycle.
 jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
 jest.mock("expo-notifications", () => ({}));
 jest.mock("../contexts/networkingHelpers/notifications", () => ({}));
 jest.mock("../screens/Achievements", () => ({notifyOfNewlyCompletedAchievements: jest.fn()}));
+// Real navigation/animation events and a full polling interval are part of these regressions.
 jest.useRealTimers();
 jest.setTimeout(20000);
 enableScreens(false);
 
+// Match the app's nested route structure so blur and retained stack screens behave realistically.
 const Root = createStackNavigator();
 const Tab = createBottomTabNavigator();
 const Buddies = createStackNavigator();
@@ -30,11 +33,13 @@ const Tabs = () => <Tab.Navigator screenOptions={{headerShown: false}}>
     <Tab.Screen name="TodayTab" component={Home}/>
     <Tab.Screen name="BuddiesTab" component={BuddiesNavigator}/>
 </Tab.Navigator>;
+// Let each test resolve a membership lookup after another navigation event has already happened.
 const deferred = () => {
     let resolve, reject;
     const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
     return {promise, resolve, reject};
 };
+// Distinct groups and notification IDs make cross-chat and duplicate-tap mistakes observable.
 const chat = (id) => ({chat_id: id, name: `Group ${id}`, members: [
     {username: "me"}, {username: "sam"}, {username: "alex"},
 ], admins: ["me"]});
@@ -43,6 +48,7 @@ const tap = (id, identifier) => ({notification: {request: {identifier,
 }}});
 
 async function setup() {
+    // Each test receives fresh navigation and networking mocks without replacing the Chat component.
     const navigation = createNavigationContainerRef();
     const handler = createNotificationNavigation(() => navigation);
     const network = {
@@ -64,6 +70,7 @@ async function setup() {
 }
 
 it("never reads or renders messages before membership is confirmed, then redirects a removed recipient", async () => {
+    // Hold the lookup open to expose any eager message fetch before membership is known.
     const {network, handler, navigation, screen} = await setup();
     const membership = deferred();
     network.getChats.mockReturnValueOnce(membership.promise);
@@ -72,12 +79,14 @@ it("never reads or renders messages before membership is confirmed, then redirec
     expect(network.getAllChatMessages).not.toHaveBeenCalled();
     expect(screen.queryByText("Private A")).toBeNull();
     expect(screen.queryByLabelText("Message")).toBeNull();
+    // The saved notification remains, but the server's accessible-chat list no longer includes A.
     await act(async () => membership.resolve([]));
     await waitFor(() => expect(navigation.getCurrentRoute().name).toBe("Buddies"));
     expect(network.getAllChatMessages).not.toHaveBeenCalled();
 });
 
 it.each(["reject", "invalid"])("fails closed on %s membership lookup without reading or polling", async failure => {
+    // Both a rejected promise and a resolved error object must keep conversation content hidden.
     const {network, handler, screen} = await setup();
     if (failure === "reject") network.getChats.mockRejectedValueOnce(new Error("Offline"));
     else network.getChats.mockResolvedValueOnce({detail: "Unavailable"});
@@ -91,6 +100,7 @@ it.each(["reject", "invalid"])("fails closed on %s membership lookup without rea
 });
 
 it.each(["missing", "present", "reject"])("ignores a delayed %s lookup for A after B takes focus", async result => {
+    // A stays mounted underneath B; its late success, denial, or error must have no navigation effect.
     const {network, handler, navigation, screen} = await setup();
     const first = deferred();
     network.getChats.mockReturnValueOnce(first.promise);
@@ -108,6 +118,7 @@ it.each(["missing", "present", "reject"])("ignores a delayed %s lookup for A aft
 });
 
 it("refreshes a focused chat for a new tap and ignores duplicate delivery", async () => {
+    // Preserve the existing refresh/deduplication behavior while adding the access gate.
     const {network, handler, navigation, screen} = await setup();
     act(() => handler.receive(tap("A", "message-1")));
     await screen.findByText("Private A");
@@ -122,6 +133,7 @@ it("refreshes a focused chat for a new tap and ignores duplicate delivery", asyn
 });
 
 it("retries a failed lookup before loading the conversation", async () => {
+    // Retry must repeat membership confirmation rather than bypassing straight to message reads.
     const {network, handler, screen} = await setup();
     network.getChats.mockRejectedValueOnce(new Error("Offline"));
     act(() => handler.receive(tap("A", "retry")));
@@ -134,6 +146,7 @@ it("retries a failed lookup before loading the conversation", async () => {
 });
 
 it("hides previously loaded messages when returning to a chat and rechecks membership", async () => {
+    // Returning to a retained screen must not reveal its cached messages while checking access again.
     const {network, handler, navigation, screen} = await setup();
     act(() => handler.receive(tap("A", "first")));
     await screen.findByText("Private A");

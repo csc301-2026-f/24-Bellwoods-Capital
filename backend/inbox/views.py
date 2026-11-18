@@ -232,10 +232,13 @@ def get_all_messages(request, chat_id):
         to get the messages from
     """
     # Saved notifications do not grant access after removal from a conversation.
+    # Resolve the chat first so a deleted or unknown chat returns the usual 404.
     chat = get_object_or_404(Chat, chat_id=chat_id)
+    # Enforce access on the server even if a client bypasses its notification loading gate.
     if not chat.members.filter(pk=request.user.pk).exists():
         return Response({"details": "You are not a member of this chat."},
                         status=status.HTTP_403_FORBIDDEN)
+    # Query and serialize message bodies only after the authenticated user passes membership.
     chat_messages = Message.objects.filter(chat_id=chat)
 
     # Serialize all the given messages as needed
