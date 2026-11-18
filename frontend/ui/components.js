@@ -109,12 +109,31 @@ export const IconButton = ({icon, onPress, filled = false, plain = false, size: 
 
 // ---------- Inputs ----------
 
+/**
+ * Size and position of a scroll bar thumb for a box showing `view` px of `content` px,
+ * scrolled down by `offset` px. Null when everything fits (no bar needed).
+ */
+export const scrollThumb = (view, content, offset, minThumb = 24) => {
+    if (!(view > 0) || !(content > view + 1)) return null;
+    const height = Math.max(minThumb, Math.min(view, (view * view) / content));
+    const progress = Math.min(1, Math.max(0, offset / (content - view)));
+    return {height, top: progress * (view - height)};
+};
+
 export const Field = React.forwardRef(({
     label, value, onChangeText, placeholder, error, helper, helperColor = colors.ink2, secure = false,
-    trailing, multiline = false, style, inputStyle, autoFocus, ...inputProps
+    trailing, multiline = false, fixedHeight, style, inputStyle, autoFocus,
+    onScroll, onContentSizeChange, onLayout, ...inputProps
 }, ref) => {
+    // fixedHeight (multiline only): the box stays this tall and its text scrolls inside it,
+    // instead of growing with every line and swallowing the page's scroll gestures.
+    const fixed = multiline && fixedHeight ? {height: fixedHeight, minHeight: undefined} : null;
     const [focused, setFocused] = useState(false);
     const [hidden, setHidden] = useState(true);
+    // For the scroll bar on fixed-height boxes: visible height, text height, and scroll position.
+    const [metrics, setMetrics] = useState({view: 0, content: 0, offset: 0});
+    const track = (patch) => setMetrics((m) => ({...m, ...patch}));
+    const thumb = fixed ? scrollThumb(metrics.view, metrics.content, metrics.offset) : null;
     const borderColor = error ? colors.danger : focused ? colors.ink : colors.lineStrong;
     return (
         <View style={[{alignSelf: "stretch"}, style]}>
@@ -124,6 +143,7 @@ export const Field = React.forwardRef(({
                     styles.input,
                     {borderColor, borderWidth: error || focused ? 1.5 : 1},
                     multiline && {height: undefined, minHeight: 150, alignItems: "flex-start", paddingVertical: 14},
+                    fixed,
                 ]}
             >
                 <TextInput
@@ -138,13 +158,32 @@ export const Field = React.forwardRef(({
                     onBlur={() => setFocused(false)}
                     multiline={multiline}
                     textAlignVertical={multiline ? "top" : "center"}
+                    scrollEnabled={fixed ? true : undefined}
                     autoFocus={autoFocus}
                     accessibilityLabel={label}
+                    onLayout={(e) => {
+                        if (fixed) track({view: e.nativeEvent.layout.height});
+                        onLayout?.(e);
+                    }}
+                    onContentSizeChange={(e) => {
+                        if (fixed) track({content: e.nativeEvent.contentSize.height});
+                        onContentSizeChange?.(e);
+                    }}
+                    onScroll={(e) => {
+                        if (fixed) track({offset: e.nativeEvent.contentOffset.y});
+                        onScroll?.(e);
+                    }}
                     style={[type.body, {flex: 1, color: colors.ink, paddingVertical: 0}, multiline && type.quote,
                         // A multi-line box is tappable anywhere, not just on its first line.
                         multiline && {alignSelf: "stretch"}, inputStyle]}
                     {...inputProps}
                 />
+                {thumb ? (
+                    // Android never shows a scroll bar in a text box, so draw a thin one ourselves.
+                    <View pointerEvents="none" testID="field-scroll-thumb"
+                          style={{position: "absolute", right: 5, top: 14 + thumb.top, width: 3,
+                              height: thumb.height, borderRadius: 2, backgroundColor: colors.muted}}/>
+                ) : null}
                 {secure ? (
                     <Pressable onPress={() => setHidden(!hidden)} hitSlop={10}
                                accessibilityLabel={hidden ? "Show password" : "Hide password"}>
