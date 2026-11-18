@@ -7,7 +7,7 @@ import {
     Button, Chip, Divider, EmptyState, IconWell, Illustration, Loading, NavBar, QuestRow, Screen, Segmented, Sheet,
     Toast, Txt, categoryForJourney, colors,
 } from "../../ui";
-import {categoryForQuest, journeyByQuestId, questMeta, questPhoto} from "../../utils/questHelpers";
+import {categoryForQuest, journeyByQuestId, journeyPhoto, questMeta, questPhoto} from "../../utils/questHelpers";
 
 // Your library: quests and journeys you saved, made, or were sent by buddies.
 // Replaces the old Library (Created / Shared / Favourites / History). History lives on its own screen.
@@ -115,7 +115,7 @@ const LibraryScreen = ({navigation, route}) => {
                    delayLongPress={350}
                    style={({pressed}) => ({flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12,
                        opacity: pressed ? 0.7 : 1})}>
-            <Illustration name={categoryForJourney(item.name)} width={56} height={56} radius={15}/>
+            <Illustration name={categoryForJourney(item.name)} uri={journeyPhoto(item)} width={56} height={56} radius={15}/>
             <View style={{flex: 1, gap: 2}}>
                 <Txt variant="bodyStrong" numberOfLines={1}>{item.name}</Txt>
                 <Txt variant="caption" color={colors.ink2} numberOfLines={1}>

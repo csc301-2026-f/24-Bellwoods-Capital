@@ -31,6 +31,14 @@ export const questPhoto = (quest) => {
     return userMade && /^https?:\/\//i.test(media) ? media : null;
 };
 
+/** The photo someone attached to a journey they made, or null. Built-in journeys keep the category art. */
+export const journeyPhoto = (journey) => {
+    if (!journey) return null;
+    const userMade = journey.is_user_journey === true || journey.is_user_journey === "True" || journey.user_name !== undefined;
+    const media = typeof journey.media === "string" ? journey.media.trim() : "";
+    return userMade && /^https?:\/\//i.test(media) ? media : null;
+};
+
 /** Short display name for a journey, for chips and meta lines. */
 export const shortJourneyName = (name = "") =>
     name.replace(/^Strengthening an? /i, "").replace(/ and Social Interaction$/i, "").replace(/ Journey$/i, "");
