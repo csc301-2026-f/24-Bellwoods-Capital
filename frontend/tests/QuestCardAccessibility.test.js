@@ -17,14 +17,14 @@ jest.useRealTimers();
 
 const quest = {id: 1, name: "Take a walk", instructions: "Walk outside.", video: "https://example.com/v"};
 
-it("names a shared quest card as a heading with a Start quest button", () => {
+it("names a shared quest card as a heading with a View Quest button", () => {
     render(
         <NetworkContext.Provider value={{journeys: []}}>
             <ChatQuestCard item={{...quest, difficulty: 3, estimated_time: 10}}/>
         </NetworkContext.Provider>
     );
     expect(screen.getByRole("header", {name: quest.name})).toBeTruthy();
-    expect(screen.getByRole("button", {name: `Start quest: ${quest.name}`})).toBeTruthy();
+    expect(screen.getByRole("button", {name: `View quest: ${quest.name}`})).toBeTruthy();
 });
 
 it("reads a quest row as one button with its details", () => {

@@ -447,6 +447,9 @@ def send_message(request):
         message_content = request.data["content"]
         chat_id = request.data["chat_id"]
         quest_id = request.data.get("quest_id")
+        quest_source = request.data.get("quest_source")
+        share_purpose = request.data.get("share_purpose", "")
+        reflection = request.data.get("reflection", "")
 
         sender = request.user
         chat = Chat.objects.get(chat_id=chat_id)
@@ -460,12 +463,9 @@ def send_message(request):
             message_type = Message.MessageType.REGULAR
             found_message_type = True
         else:
-            for message_type_tuple in Message.MessageType.choices:
-                print(f"Checking tuple: {Message.MessageType.choices}")
-                human_readable_type = message_type_tuple[1]
-                if message_type.lower() == human_readable_type.lower():
-                    print(f"Found message type {message_type}, replacing with {message_type_tuple[0]}")
-                    message_type = message_type_tuple[0]
+            for message_type_value, human_readable_type in Message.MessageType.choices:
+                if message_type.lower() in (message_type_value.lower(), human_readable_type.lower()):
+                    message_type = message_type_value
                     found_message_type = True
                     break
 
@@ -477,18 +477,37 @@ def send_message(request):
 
             status = 400  # Bad request
             return Response(data=response, status=status)
+
+        if not isinstance(share_purpose, str) or share_purpose not in ("", "invite", "share"):
+            return Response({"error": "share_purpose must be invite or share."}, status=400)
+        if share_purpose and (quest_id is None or not quest_source):
+            return Response({"error": "Quest sharing requires a quest and quest source."}, status=400)
+        if share_purpose:
+            if not isinstance(quest_source, str) or quest_source not in ("built_in", "submitted", "ai_generated"):
+                return Response({"error": "Unknown quest source."}, status=400)
+            if not isinstance(message_content, str) or not message_content.strip() or len(message_content) > 500:
+                return Response({"error": "Quest share messages must contain 1 to 500 characters."}, status=400)
+            if not isinstance(reflection, str) or len(reflection) > 5000:
+                return Response({"error": "Reflection must be a string of at most 5000 characters."}, status=400)
+            message_type = {
+                "built_in": Message.MessageType.SHARE_QUEST,
+                "submitted": Message.MessageType.SHARE_SUBMITTED_QUEST,
+                "ai_generated": Message.MessageType.SHARE_AI_GENERATED_QUEST,
+            }[quest_source]
         
         quest = None
         submitted_quest = None
         ai_generated_user_quest = None
         
         if quest_id is not None:
-            if message_type == "SSQ":
+            if quest_source == "submitted" or (not quest_source and message_type == "SSQ"):
                 submitted_quest = SubmittedQuest.objects.get(id=quest_id)
-            elif message_type == "SAQ":
+            elif quest_source == "ai_generated" or (not quest_source and message_type == "SAQ"):
                 ai_generated_user_quest = AIGeneratedUserQuest.objects.get(id=quest_id)
-            else:
+            elif quest_source in (None, "built_in"):
                 quest = Quest.objects.get(id=quest_id)
+            else:
+                return Response({"error": "Unknown quest source."}, status=400)
         if sender not in chat.members.all() and sender.username != "thriveapp":
             # User is not authorized to send a message to this chat
             response = {
@@ -505,7 +524,9 @@ def send_message(request):
                 message_type=message_type,
                 quest=quest,
                 submitted_quest = submitted_quest,
-                ai_generated_user_quest=ai_generated_user_quest
+                ai_generated_user_quest=ai_generated_user_quest,
+                share_purpose=share_purpose,
+                reflection=reflection if share_purpose == "share" else ""
             )
 
             for user in chat.members.all().exclude(username=sender.username):

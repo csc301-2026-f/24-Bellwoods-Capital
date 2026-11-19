@@ -63,9 +63,13 @@ const ChatScreen = ({navigation, route}) => {
         for (const m of raw) {
             const mine = m.sender?.username === context.username;
             const field = QUEST_TYPES[m.message_type];
-            const quest = field ? m[field] : null;
+            const rawQuest = field ? m[field] : null;
+            const quest = rawQuest ? {...rawQuest,
+                ...(field === "submitted_quest" ? {is_user_quest: true} : {}),
+                ...(field === "ai_generated_user_quest" ? {is_ai_generated: true} : {})} : null;
             // Quests shared from someone's own library are added to yours under Shared (as before).
-            if (m.message_type === "Share Submitted Quest" && quest && !added.current.has(quest.id)) {
+            if (!mine && m.share_purpose === "invite"
+                && field === "submitted_quest" && quest && !added.current.has(quest.id)) {
                 added.current.add(quest.id);
                 context.addSharedQuest(quest.id);
             }
@@ -76,6 +80,8 @@ const ChatScreen = ({navigation, route}) => {
                 mine,
                 system: (m.message_type || "").toLowerCase() === "system",
                 quest,
+                sharePurpose: m.share_purpose || "",
+                response: m.reflection || "",
                 sender: m.sender?.username,
                 senderName: `${m.sender?.usermeta?.firstname || ""} ${m.sender?.usermeta?.lastname || ""}`.trim() || m.sender?.username,
                 picture: mine ? null : await pictureFor(m.sender?.username),
@@ -206,6 +212,12 @@ const ChatScreen = ({navigation, route}) => {
                                                 </Txt>
                                             </View>
                                         ) : null}
+                                        {m.response ? (
+                                            <View style={styles.response}>
+                                                <Txt variant="captionStrong" color={colors.ink2}>Response</Txt>
+                                                <Txt variant="quote">“{m.response}”</Txt>
+                                            </View>
+                                        ) : null}
                                         {m.quest ? <ChatQuestCard item={m.quest}/> : null}
                                     </View>
                                 )}
@@ -224,6 +236,8 @@ const styles = StyleSheet.create({
     bubble: {maxWidth: "80%", paddingHorizontal: 16, paddingVertical: 10, borderRadius: radius.card},
     received: {backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line},
     sent: {backgroundColor: colors.ink},
+    response: {maxWidth: "80%", padding: 12, gap: 4, borderRadius: radius.card,
+        backgroundColor: colors.accentTint},
     composer: {flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: -24, marginTop: -12,
         paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line},
     input: {flex: 1, height: 44, borderRadius: 22, paddingHorizontal: 17, paddingVertical: 0,

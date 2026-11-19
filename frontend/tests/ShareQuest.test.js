@@ -8,37 +8,54 @@ jest.useRealTimers();
 
 const quest = {id: 5, name: "Walk outside"};
 const network = () => ({
+    username: "me",
+    journeys: [],
     getUserMeta: jest.fn(),
     getChats: jest.fn().mockResolvedValue([
         {chat_id: "c1", name: "me, sam", members: [{username: "me"}, {username: "sam"}]},
     ]),
     getPlaylistQuests: jest.fn().mockResolvedValue([]),
     checkCompleteJourney: jest.fn(),
-    sendQuestSuccessMessage: jest.fn().mockResolvedValue(true),
-    sendQuestResponseMessage: jest.fn().mockResolvedValue(true),
+    sendQuestShareMessage: jest.fn().mockResolvedValue({ok: true}),
     addToPlaylist: jest.fn().mockResolvedValue(true),
 });
 
-it("finishes without sharing", async () => {
+it("requires a recipient before sending", async () => {
     const n = network();
-    const {findByText, navigation} = renderScreen(ShareQuestScreen, {network: n, params: {quest}});
-    fireEvent.press(await findByText("Done"));
-    await waitFor(() => expect(navigation.popToTop).toHaveBeenCalled());
-    expect(n.sendQuestSuccessMessage).not.toHaveBeenCalled();
+    const {findByText, getByText, navigation} = renderScreen(ShareQuestScreen,
+        {network: n, params: {quest, purpose: "invite"}});
+    expect(await findByText("Invite a Buddy")).toBeTruthy();
+    fireEvent.press(getByText("Choose recipients"));
+    expect(navigation.popToTop).not.toHaveBeenCalled();
+    expect(n.sendQuestShareMessage).not.toHaveBeenCalled();
 });
 
-it("shares the reflection with a chosen chat without changing favourites", async () => {
+it("shares an invited quest and preserves a failed recipient for retry", async () => {
     const n = network();
-    const {findByText, getByText, queryByText, navigation} = renderScreen(ShareQuestScreen,
-        {network: n, params: {quest, answer: "Felt calm"}});
+    n.sendQuestShareMessage.mockResolvedValueOnce({ok: false, error: "Try again"})
+        .mockResolvedValueOnce({ok: true});
+    const {findByText, getByText, navigation} = renderScreen(ShareQuestScreen,
+        {network: n, params: {quest, purpose: "invite"}});
     fireEvent.press(await findByText("sam"));
-    fireEvent.press(getByText("My reflection"));
-    expect(queryByText("Add to favourites")).toBeNull();
+    fireEvent.press(getByText("Send to 1 chat"));
+    await waitFor(() => expect(n.sendQuestShareMessage).toHaveBeenCalledWith(
+        "c1", 5, "built_in", expect.any(String), "invite", ""));
+    expect(navigation.popToTop).not.toHaveBeenCalled();
+    fireEvent.press(getByText("Send to 1 chat"));
+    await waitFor(() => expect(navigation.popToTop).toHaveBeenCalled());
+    expect(n.sendQuestShareMessage).toHaveBeenCalledTimes(2);
+});
+
+it("shares an optional response only when selected", async () => {
+    const n = network();
+    const {findByText, getByText, navigation} = renderScreen(ShareQuestScreen,
+        {network: n, params: {quest: {...quest, is_user_quest: true}, answer: "Felt calm", purpose: "share"}});
+    fireEvent.press(await findByText("sam"));
+    fireEvent.press(getByText("Share my response with all selected chats"));
     fireEvent.press(getByText("Share with 1 chat"));
     await waitFor(() => expect(navigation.popToTop).toHaveBeenCalled());
-    expect(n.sendQuestResponseMessage).toHaveBeenCalledWith("c1", 5, "Felt calm");
-    expect(n.addToPlaylist).not.toHaveBeenCalled();
-    expect(n.getPlaylistQuests).not.toHaveBeenCalled();
+    expect(n.sendQuestShareMessage).toHaveBeenCalledWith(
+        "c1", 5, "submitted", expect.any(String), "share", "Felt calm");
 });
 
 it("celebrates a finished journey", async () => {

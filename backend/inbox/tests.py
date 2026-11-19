@@ -2,8 +2,10 @@ from django.urls import reverse
 from django.contrib.auth import get_user_model
 from rest_framework import status
 from rest_framework.test import APITestCase
+from unittest.mock import patch
 
 from .models import Chat, Message
+from journeys.models import Quest
 
 
 class ChatAdminPermissionsTests(APITestCase):
@@ -73,3 +75,58 @@ class ChatAdminPermissionsTests(APITestCase):
         response = self.client.post(non_admin_url)
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertEqual(Message.objects.filter(chat_id=self.chat).count(), 0)
+
+
+class ShareQuestMessageTests(APITestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.sender = User.objects.create_user(
+            username="share_sender", email="share_sender@example.com", password="testpass123",
+        )
+        self.recipient = User.objects.create_user(
+            username="share_recipient", email="share_recipient@example.com", password="testpass123",
+        )
+        self.chat = Chat.objects.create(name="Share chat")
+        self.chat.members.add(self.sender, self.recipient)
+        self.quest = Quest.objects.create(name="Take a walk", description="Walk outside.")
+        self.client.force_authenticate(user=self.sender)
+        self.url = reverse("api-send-messages")
+
+    @patch("inbox.views.send_push_to_user")
+    def test_saves_invite_with_quest_details(self, send_push):
+        response = self.client.post(self.url, {
+            "chat_id": str(self.chat.chat_id), "content": "Try this quest!", "quest_id": self.quest.id,
+            "quest_source": "built_in", "share_purpose": "invite", "reflection": "private note",
+        }, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        message = Message.objects.get(chat_id=self.chat)
+        self.assertEqual(message.share_purpose, "invite")
+        self.assertEqual(message.content, "Try this quest!")
+        self.assertEqual(message.quest, self.quest)
+        self.assertEqual(message.reflection, "")
+        send_push.assert_called_once()
+
+    def test_saves_reflection_for_share_and_rejects_invalid_share_data(self):
+        response = self.client.post(self.url, {
+            "chat_id": str(self.chat.chat_id), "content": "I finished this.", "quest_id": self.quest.id,
+            "quest_source": "built_in", "share_purpose": "share", "reflection": "Felt calm.",
+        }, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Message.objects.get(chat_id=self.chat).reflection, "Felt calm.")
+
+        invalid = self.client.post(self.url, {
+            "chat_id": str(self.chat.chat_id), "content": "  ", "quest_id": self.quest.id,
+            "quest_source": "built_in", "share_purpose": "share",
+        }, format="json")
+        self.assertEqual(invalid.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Message.objects.filter(chat_id=self.chat).count(), 1)
+
+    def test_rejects_unknown_quest_source(self):
+        response = self.client.post(self.url, {
+            "chat_id": str(self.chat.chat_id), "content": "Try this quest!", "quest_id": self.quest.id,
+            "quest_source": "unknown", "share_purpose": "invite",
+        }, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(Message.objects.filter(chat_id=self.chat).exists())

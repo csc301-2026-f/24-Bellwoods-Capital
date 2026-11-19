@@ -1,7 +1,6 @@
 import React, {useContext, useEffect, useRef, useState} from "react";
 import {Alert, Pressable, View} from "react-native";
 import {NetworkContext} from "../../contexts/Networking";
-import {ChatSelectModal} from "../../components/ChatSelectModal";
 import * as Achievements from "../Achievements";
 import {Button, Chip, Field, Icon, IconButton, Screen, Toast, Txt, colors} from "../../ui";
 import {realText} from "../../utils/questHelpers";
@@ -24,7 +23,6 @@ const CheckInScreen = ({route, navigation}) => {
     const [again, setAgain] = useState(null);
     const [surveyAnswer, setSurveyAnswer] = useState("");
     const [busy, setBusy] = useState(false);
-    const [shareOpen, setShareOpen] = useState(false);
     const [favourite, setFavourite] = useState(quest.is_playlist === true || quest.is_playlist === "True");
     const [toast, setToast] = useState(null);
     const submitBusy = useRef(false);
@@ -81,14 +79,6 @@ const CheckInScreen = ({route, navigation}) => {
         }
     };
 
-    const shareToChat = async (chat) => {
-        setShareOpen(false);
-        const ok = isUserQuest
-            ? await context.sendSharedSubmittedQuestMessage(chat.chat_id, quest.id)
-            : await context.sendSharedQuestMessage(chat.chat_id, quest.id);
-        if (ok) setToast("Shared with your buddy");
-    };
-
     const submit = async () => {
         if (submitBusy.current) return;
         submitBusy.current = true;
@@ -141,7 +131,8 @@ const CheckInScreen = ({route, navigation}) => {
             header={(
                 <View style={{height: 56, flexDirection: "row", alignItems: "center", justifyContent: "flex-end",
                     paddingHorizontal: 20, gap: 4}}>
-                    {purchased ? null : <IconButton icon="share-network" plain onPress={() => setShareOpen(true)}
+                    {purchased ? null : <IconButton icon="share-network" plain onPress={() => navigation.navigate("Share Quest",
+                        {quest, journey, purpose: "invite"})}
                         accessibilityLabel={`Share ${quest.name}`}
                         accessibilityHint="Choose a chat to share this quest with"/>}
                     {purchased ? null : <IconButton icon="heart" plain onPress={toggleFavourite}
@@ -160,12 +151,6 @@ const CheckInScreen = ({route, navigation}) => {
             )}
             overlay={(
                 <>
-                    <ChatSelectModal
-                        onPressChatRoom={shareToChat}
-                        title="Who would you like to share this quest with?"
-                        visible={shareOpen}
-                        setVisible={setShareOpen}
-                    />
                     <Toast visible={!!toast} text={toast} onHide={() => setToast(null)} bottom={24}/>
                 </>
             )}
