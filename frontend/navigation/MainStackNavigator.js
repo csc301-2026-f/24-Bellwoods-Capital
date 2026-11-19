@@ -112,10 +112,12 @@ const sharedScreens = (Stack) => (
         <Stack.Screen name="Hidden Quests" component={HiddenQuestsScreen} options={NO_HEADER}/>
         <Stack.Screen name="Settings" component={SettingsScreen} options={NO_HEADER}/>
         <Stack.Screen name="Profile" component={ProfileScreen} options={NO_HEADER}/>
-        {/* Identify chats separately so notification taps reuse the matching chat's screen. */}
+        {/* Reuse the matching chat for Buddies/Profile entry points as well as notification taps. */}
         <Stack.Screen name="Chat" component={ChatScreen} options={NO_HEADER}
                       getId={({params}) => params?.chat_id}/>
-        <Stack.Screen name="chat" component={ChatScreen} options={NO_HEADER}/>
+        {/* Legacy route name keeps the same identity rule as the canonical Chat route. */}
+        <Stack.Screen name="chat" component={ChatScreen} options={NO_HEADER}
+                      getId={({params}) => params?.chat_id}/>
         <Stack.Screen name="Group Settings" component={GroupSettingsScreen} options={NO_HEADER}/>
     </Stack.Group>
 );

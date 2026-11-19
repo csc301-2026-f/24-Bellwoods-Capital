@@ -59,7 +59,8 @@ const NewChatScreen = ({navigation}) => {
             const chat = await context.createChat(name, members);
             if (chat?.chat_id) {
                 if (photo) await context.uploadChatProfilePicture(chat.chat_id, photo);
-                await context.sendSystemMessage(chat.chat_id, `${context.username} created the group chat`);
+                // Creation owns the push; keep history silent and preserve normal-entry params.
+                await context.sendSystemMessage(chat.chat_id, `${context.username} created the group chat`, {notifyMembers: false});
                 // Normal entry should not inherit any saved notification flags.
                 navigation.replace("Chat", {chat_id: chat.chat_id, name, chat_members: chat.members, chat_admins: chat.admins,
                     fromNotification: false, notificationIdentifier: undefined});

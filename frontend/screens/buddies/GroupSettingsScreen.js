@@ -62,6 +62,9 @@ const GroupSettingsScreen = ({navigation, route}) => {
     };
 
     const system = (text) => context.sendSystemMessage(chatId, text);
+    // Add/remove endpoints own their pushes; companion messages are for history only.
+    // Keep rename/admin system messages on the existing notifying helper above.
+    const membershipSystem = (text) => context.sendSystemMessage(chatId, text, {notifyMembers: false});
 
     const rename = async () => {
         const next = draftName.trim();
@@ -136,7 +139,7 @@ const GroupSettingsScreen = ({navigation, route}) => {
                     Alert.alert("Couldn’t remove them", "Please try again.");
                     return;
                 }
-                await system(`${context.username} removed ${member.username} from the chat.`);
+                await membershipSystem(`${context.username} removed ${member.username} from the chat.`);
                 await loadMembers();
                 refreshChat();
             }},
@@ -161,7 +164,7 @@ const GroupSettingsScreen = ({navigation, route}) => {
                 Alert.alert("Couldn’t add a member", res?.error || `Couldn’t add ${username}. Please try again.`);
                 continue;
             }
-            await system(`${context.username} added ${username} to the chat.`);
+            await membershipSystem(`${context.username} added ${username} to the chat.`);
         }
         await loadMembers();
         refreshChat();
@@ -183,7 +186,7 @@ const GroupSettingsScreen = ({navigation, route}) => {
     const leave = () => Alert.alert("Leave this group?", "You won’t see its messages any more.", [
         {text: "Cancel", style: "cancel"},
         {text: "Leave", style: "destructive", onPress: async () => {
-            await system(`${context.username} has left the chat.`);
+            // The backend records leave history atomically, only after permission checks pass.
             const res = await context.deleteChat(chatId);
             if (res) navigation.popToTop();
             else Alert.alert("Couldn’t leave the group", "Make someone else an admin first.");

@@ -16,6 +16,20 @@ describe("notificationRoute", () => {
 
     const today = ["Tabs", {screen: "TodayTab", params: {screen: "Today"}}];
 
+    // Every membership event must use the same chat destination and access fallback as messages.
+    describe.each(["chat_created", "chat_member_added", "chat_member_left", "chat_member_removed"])("%s", (type) => {
+        it("opens the relevant chat using the existing membership check", () => {
+            expect(notificationRoute({type, chat_id: "chat-1"}, "membership-1")).toEqual(
+                ["Tabs", {screen: "BuddiesTab", params: {screen: "Chat", initial: false,
+                    params: {chat_id: "chat-1", fromNotification: true, notificationIdentifier: "membership-1"}}}]);
+        });
+
+        // Old or malformed pushes cannot identify a chat and must not navigate.
+        it.each([undefined, null, "", "   ", 12, {}])("ignores invalid chat id %p", (chat_id) => {
+            expect(notificationRoute({type, chat_id})).toBeNull();
+        });
+    });
+
     it("opens Today for a streak reminder", () => {
         expect(notificationRoute({type: "streak_reminder"})).toEqual(today);
     });
@@ -30,8 +44,8 @@ describe("notificationRoute", () => {
         expect(notificationRoute({type: "quest_reminder", questId: 7})).toEqual(today);
     });
 
-    it("opens buddy requests with back navigation to Buddies", () => {
-        expect(notificationRoute({type: "buddy_request"})).toEqual(
+    it.each([undefined, "robbie"])("opens buddy requests with optional sender %p and back navigation", (from) => {
+        expect(notificationRoute({type: "buddy_request", from})).toEqual(
             ["Tabs", {screen: "BuddiesTab", params: {screen: "SeeBuddyRequest", initial: false}}]);
     });
 

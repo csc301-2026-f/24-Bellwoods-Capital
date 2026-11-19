@@ -2,12 +2,15 @@
 // Returns null for notifications that don't open anything.
 
 const TODAY = ["Tabs", {screen: "TodayTab", params: {screen: "Today"}}];
+// Match the event types emitted by the backend's four membership endpoints.
+const CHAT_MEMBERSHIP_TYPES = ["chat_created", "chat_member_added", "chat_member_left", "chat_member_removed"];
 
 export const notificationRoute = (data, notificationIdentifier) => {
     if (!data) return null;
-    // Regular, system, and shared-quest pushes use the same chat destination.
+    // Messages, shared quests, and membership events use the same chat destination.
     // Older pushes have no chat ID, so there is no reliable chat to open.
-    if (data.type === "chat_message") {
+    // ChatScreen checks current membership and returns to Buddies when access is gone.
+    if (data.type === "chat_message" || CHAT_MEMBERSHIP_TYPES.includes(data.type)) {
         if (typeof data.chat_id !== "string" || !data.chat_id.trim()) return null;
         // Keep the Buddies root below Chat for Back navigation on cold starts.
         return ["Tabs", {screen: "BuddiesTab", params: {

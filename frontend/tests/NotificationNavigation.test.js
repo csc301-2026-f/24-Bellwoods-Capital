@@ -75,6 +75,24 @@ describe("notification tap navigation", () => {
         expect(navigation.navigate).toHaveBeenCalledTimes(2);
     });
 
+    // Expo can deliver the same tap at startup and through its listener; defer and deduplicate it.
+    it.each(["chat_created", "chat_member_added", "chat_member_left", "chat_member_removed"])(
+        "queues %s until navigation is ready and handles duplicate delivery once", (type) => {
+            const tap = {notification: {request: {identifier: "membership-1",
+                content: {data: {type, chat_id: "chat-1"}}}}};
+            navigation.isReady.mockReturnValue(false);
+            handler.receive(tap);
+            expect(navigation.navigate).not.toHaveBeenCalled();
+            navigation.isReady.mockReturnValue(true);
+            handler.flush();
+            handler.receive(tap);
+            expect(navigation.navigate).toHaveBeenCalledTimes(1);
+            expect(navigation.navigate).toHaveBeenCalledWith("Tabs", {
+                screen: "BuddiesTab", params: {screen: "Chat", initial: false,
+                    params: {chat_id: "chat-1", fromNotification: true, notificationIdentifier: "membership-1"}},
+            });
+        });
+
     it("clears the saved tap only after the destination can open", () => {
         const clearSavedTap = jest.fn();
         handler = createNotificationNavigation(() => navigation, clearSavedTap);
