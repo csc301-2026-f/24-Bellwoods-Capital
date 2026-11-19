@@ -19,18 +19,25 @@ jest.mock("../screens/Achievements", () => ({notifyOfNewlyCompletedAchievements:
 jest.useRealTimers();
 jest.setTimeout(20000);
 enableScreens(false);
+afterEach(() => jest.restoreAllMocks());
 
 // Match the app's nested route structure so blur and retained stack screens behave realistically.
 const Root = createStackNavigator();
 const Tab = createBottomTabNavigator();
 const Buddies = createStackNavigator();
+const Today = createStackNavigator();
 const Home = () => <Text>Chat list</Text>;
+const TodayNavigator = () => <Today.Navigator screenOptions={{headerShown: false, animationEnabled: false}}>
+    <Today.Screen name="Today" component={Home}/>
+    <Today.Screen name="Chat" component={ChatScreen} getId={({params}) => params?.chat_id}/>
+</Today.Navigator>;
 const BuddiesNavigator = () => <Buddies.Navigator screenOptions={{headerShown: false, animationEnabled: false}}>
     <Buddies.Screen name="Buddies" component={Home}/>
+    <Buddies.Screen name="Chats" component={Home}/>
     <Buddies.Screen name="Chat" component={ChatScreen} getId={({params}) => params?.chat_id}/>
 </Buddies.Navigator>;
 const Tabs = () => <Tab.Navigator screenOptions={{headerShown: false}}>
-    <Tab.Screen name="TodayTab" component={Home}/>
+    <Tab.Screen name="TodayTab" component={TodayNavigator}/>
     <Tab.Screen name="BuddiesTab" component={BuddiesNavigator}/>
 </Tab.Navigator>;
 // Let each test resolve a membership lookup after another navigation event has already happened.
@@ -68,6 +75,36 @@ async function setup() {
     await waitFor(() => expect(navigation.isReady()).toBe(true));
     return {navigation, handler, network, screen};
 }
+
+// Drive only Chat's interval manually; keep real navigation and promise scheduling.
+const manualPolling = () => {
+    let poll;
+    let scheduled = false;
+    const originalInterval = global.setInterval;
+    const originalClearInterval = global.clearInterval;
+    jest.spyOn(global, "setInterval").mockImplementation((callback, delay, ...args) => {
+        if (delay !== 5000) return originalInterval(callback, delay, ...args);
+        poll = callback;
+        scheduled = true;
+        return -1;
+    });
+    // A canceled timer must not appear to recover just because a test retains its callback.
+    jest.spyOn(global, "clearInterval").mockImplementation(id => {
+        if (id === -1) scheduled = false;
+        else originalClearInterval(id);
+    });
+    return async () => {
+        await waitFor(() => expect(poll).toEqual(expect.any(Function)));
+        expect(scheduled).toBe(true);
+        await act(async () => poll());
+    };
+};
+
+const openFromList = (navigation, id) => navigation.navigate("Tabs", {
+    screen: "BuddiesTab", params: {screen: "Chat", initial: false,
+        params: {chat_id: id, name: `Group ${id}`, chat_members: chat(id).members,
+            fromNotification: false, notificationIdentifier: undefined}},
+});
 
 it("never reads or renders messages before membership is confirmed, then redirects a removed recipient", async () => {
     // Hold the lookup open to expose any eager message fetch before membership is known.
@@ -160,4 +197,85 @@ it("hides previously loaded messages when returning to a chat and rechecks membe
     await act(async () => check.resolve([]));
     await waitFor(() => expect(navigation.getCurrentRoute().name).toBe("Buddies"));
     expect(network.getAllChatMessages).toHaveBeenCalledTimes(2);
+});
+
+it.each(["offline", "server"])("keeps a confirmed notification chat usable after a temporary %s poll failure", async failure => {
+    const poll = manualPolling();
+    const {network, handler, navigation, screen} = await setup();
+    act(() => handler.receive(tap("A", "poll")));
+    await screen.findByText("Private A");
+    network.getAllChatMessages.mockRejectedValueOnce(failure === "offline" ? new TypeError("Offline")
+        : Object.assign(new Error("Unavailable"), {status: 503}));
+    await poll();
+    expect(screen.getByText("Private A")).toBeTruthy();
+    expect(screen.getByLabelText("Message")).toBeTruthy();
+    expect(screen.queryByLabelText("Retry")).toBeNull();
+    expect(navigation.getCurrentRoute().params.chat_id).toBe("A");
+    // The same interval remains alive and the next successful poll updates the conversation.
+    network.getAllChatMessages.mockResolvedValueOnce([{m_id: "new", content: "Recovered",
+        sender: {username: "me"}, time_sent: "2026-11-19T10:00:00Z", message_type: "Regular"}]);
+    await poll();
+    await screen.findByText("Recovered");
+    expect(network.getAllChatMessages).toHaveBeenCalledTimes(3);
+});
+
+it.each(["notification", "list"])("returns to Buddies on an initial 403 for a %s entry", async entry => {
+    const {network, handler, navigation, screen} = await setup();
+    network.getAllChatMessages.mockRejectedValueOnce(Object.assign(new Error("Forbidden"), {status: 403}));
+    act(() => entry === "notification" ? handler.receive(tap("A", "denied")) : openFromList(navigation, "A"));
+    await waitFor(() => expect(network.getAllChatMessages).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(navigation.getCurrentRoute().name).toBe("Buddies"));
+    expect(screen.queryByText("Private A")).toBeNull();
+    expect(screen.queryByLabelText("Message")).toBeNull();
+});
+
+it.each(["notification", "list"])("closes a %s chat when a later poll denies access", async entry => {
+    const poll = manualPolling();
+    const {network, handler, navigation, screen} = await setup();
+    act(() => entry === "notification" ? handler.receive(tap("A", "removal")) : openFromList(navigation, "A"));
+    await screen.findByText("Private A");
+    network.getAllChatMessages.mockRejectedValueOnce(Object.assign(new Error("Forbidden"), {status: 403}));
+    await poll();
+    await waitFor(() => expect(navigation.getCurrentRoute().name).toBe("Buddies"));
+    expect(screen.queryByText("Private A")).toBeNull();
+    expect(screen.queryByLabelText("Message")).toBeNull();
+});
+
+it("clears notification entry behavior when normal navigation reuses the same chat", async () => {
+    const {network, handler, navigation, screen} = await setup();
+    act(() => handler.receive(tap("A", "original")));
+    await screen.findByText("Private A");
+    const key = navigation.getCurrentRoute().key;
+    // Push the list alias above Chat so the existing chat route remains available for reuse.
+    act(() => navigation.navigate("Tabs", {screen: "BuddiesTab", params: {screen: "Chats"}}));
+    act(() => openFromList(navigation, "A"));
+    await screen.findByText("Private A");
+    await waitFor(() => expect(network.getAllChatMessages).toHaveBeenCalledTimes(2));
+    expect(navigation.getCurrentRoute().key).toBe(key);
+    expect(navigation.getCurrentRoute().params.fromNotification).toBe(false);
+    expect(navigation.getCurrentRoute().params.notificationIdentifier).toBeUndefined();
+    expect(network.getChats).toHaveBeenCalledTimes(1);
+});
+
+it("retries the first message request after access is confirmed without repeating the access check", async () => {
+    const poll = manualPolling();
+    const {network, handler, screen} = await setup();
+    network.getAllChatMessages.mockRejectedValueOnce(new TypeError("Offline"));
+    act(() => handler.receive(tap("A", "initial-outage")));
+    await waitFor(() => expect(network.getAllChatMessages).toHaveBeenCalledTimes(1));
+    expect(screen.queryByLabelText("Retry")).toBeNull();
+    await poll();
+    await screen.findByText("Private A");
+    expect(network.getChats).toHaveBeenCalledTimes(1);
+});
+
+it("routes a denied shared Chat in another tab stack back to the Buddies chat list", async () => {
+    const {network, navigation, screen} = await setup();
+    network.getAllChatMessages.mockRejectedValueOnce(Object.assign(new Error("Missing chat"), {status: 404}));
+    act(() => navigation.navigate("Tabs", {screen: "TodayTab", params: {
+        screen: "Chat", initial: false, params: {chat_id: "A", fromNotification: false},
+    }}));
+    await waitFor(() => expect(network.getAllChatMessages).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(navigation.getCurrentRoute().name).toBe("Buddies"));
+    expect(screen.queryByLabelText("Message")).toBeNull();
 });

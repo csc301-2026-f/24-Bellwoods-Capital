@@ -3051,20 +3051,19 @@ export class NetworkContextProvider extends React.Component {
                 Authorization: "Token " + this.state.token,
             },
         };
-        try {
-            return fetch(url + "/api/messages/all/" + chat_id, data)
-                .then((response) => response.json())
-                .then((data) => {
-                    this.setState({
-                        messageThread: data.messages,
-                    });
-                    return data.messages;
-                });
-        } catch (e) {
-            console.log("getAllChatMessages fails");
-            console.log(e);
-            return e;
+        const response = await fetch(url + "/api/messages/all/" + chat_id, data);
+        // Preserve HTTP status so Chat can distinguish lost access from a temporary outage.
+        // Check it before decoding: even a non-JSON denial must close the conversation.
+        if (!response.ok) {
+            if (response.status === 403 || response.status === 404) this.setState({messageThread: []});
+            const error = new Error("Could not load messages");
+            error.status = response.status;
+            throw error;
         }
+        const body = await response.json();
+        if (!Array.isArray(body.messages)) throw new Error("Invalid message response");
+        this.setState({messageThread: body.messages});
+        return body.messages;
     };
 
     getAllAIChatbotMessages = async () => {

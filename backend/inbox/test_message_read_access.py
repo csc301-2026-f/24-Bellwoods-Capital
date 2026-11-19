@@ -33,6 +33,7 @@ class MessageReadAccessTests(APITestCase):
         self.chat.members.remove(self.member)
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 403)
+        self.assertIn('detail', response.data)
         # A denial must not accidentally include any conversation content in its response.
         self.assertNotIn('messages', response.data)
         self.assertNotIn('Private message', str(response.data))

@@ -82,7 +82,9 @@ const BuddyProfile = ({navigation, username}) => {
         setBusy(true);
         try {
             const chat = await chatWithBuddy(context, username);
-            if (chat?.chat_id) navigation.navigate("Chat", {chat_id: chat.chat_id, name: username});
+            // Clear notification-only flags if navigation reuses this conversation's route.
+            if (chat?.chat_id) navigation.navigate("Chat", {chat_id: chat.chat_id, name: username,
+                fromNotification: false, notificationIdentifier: undefined});
         } finally {
             setBusy(false);
         }

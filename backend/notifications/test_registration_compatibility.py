@@ -141,7 +141,7 @@ class RegistrationSenderCompatibilityTests(APITestCase):
                 response = self.client.post(reverse(route), {
                     'chat_id': str(self.chat.pk), 'content': 'Hello',
                 }, format='json')
-                self.assertEqual(response.status_code, 401)
+                self.assertEqual(response.status_code, 403)
         self.assertFalse(Message.objects.filter(chat_id=self.chat).exists())
         self.send.assert_not_called()
 
