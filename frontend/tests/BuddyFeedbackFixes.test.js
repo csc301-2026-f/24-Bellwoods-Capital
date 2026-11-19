@@ -311,13 +311,13 @@ describe("buddy requests in Networking", () => {
         global.fetch = jest.fn(async () => ({ok: true, json: async () => ({requests})}));
     };
 
-    it("refreshes new requests without duplicating backend notification delivery", async () => {
-        // Keep the base branch's list-refresh coverage while preserving this PR's single push source.
+    it("updates newly polled requests without duplicating the backend push", async () => {
         serverReturns(["sam"]);
         await provider.fetchBuddyRequest(); // Fetching requests must not duplicate the server's push.
         expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
         serverReturns(["sam", "robbie"]);
         await provider.fetchBuddyRequest();
+        // Polling keeps the request list current; the backend owns notification delivery.
         expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
         expect(provider.state.buddy_requests).toEqual(["sam", "robbie"]);
     });

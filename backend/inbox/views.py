@@ -1,6 +1,7 @@
 """Routes for the Message API."""
 
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
 
@@ -33,35 +34,42 @@ def leave_chat(request, chat_id):
     chat contains only one member when the group chat is removed, then it is
     erased entirely.
     """
-    uid = request.user.id
-    user = User.objects.get(pk=uid)
+    user = request.user
     name = User.get_username(user)
-    chat = Chat.objects.get(chat_id=chat_id)
+    # History and membership must commit together; a denied or failed leave must
+    # not leave a false "has left" entry. Serialize concurrent leave operations.
+    with transaction.atomic():
+        chat = get_object_or_404(Chat.objects.select_for_update(), chat_id=chat_id)
+        if user not in chat.members.all():
+            # An authenticated non-member is forbidden, matching the message-read endpoint.
+            return Response({"detail": "You are not a member of this chat."},
+                            status=status.HTTP_403_FORBIDDEN)
+        is_admin = chat.admins.filter(pk=user.pk).exists()
+        other_member_count = chat.members.exclude(pk=user.pk).count()
+        if is_admin and chat.admins.count() == 1 and other_member_count > 0:
+            return Response(
+                {"details": "Promote another admin before leaving the chat."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
-    if user not in chat.members.all():
-        return Response({"details": "You are not a member of this chat."}, status=status.HTTP_400_BAD_REQUEST)
+        deleted = ChatSerializer(instance=chat, context={"request": request}).data
+        # Record the successful operation directly, without invoking the message
+        # endpoint and sending an additional push. Deleted chats need no history.
+        if other_member_count >= 2:
+            Message.objects.create(chat_id=chat, sender=user,
+                                   content=f"{name} has left the chat.",
+                                   message_type=Message.MessageType.SYSTEM)
+        chat.members.remove(user)
+        chat.admins.remove(user)
+        # Snapshot before deletion clears the UUID and membership relationships.
+        recipients = list(chat.members.exclude(username=name))
+        routing_data = {"type": "chat_member_left", "chat_id": str(chat.chat_id)}
+        if chat.members.count() < 2:
+            chat.delete()
 
-    is_admin = chat.admins.filter(pk=user.pk).exists()
-    other_member_count = chat.members.exclude(pk=user.pk).count()
-    if is_admin and chat.admins.count() == 1 and other_member_count > 0:
-        return Response(
-            {"details": "Promote another admin before leaving the chat."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    deleted = ChatSerializer(instance=chat, context={"request": request}).data
-    chat.members.remove(user)
-    chat.admins.remove(user)
-
-    # Delete chat if there is only 1 member left
-    if chat.members.all().count() < 2:
-        chat.delete()
-
-    # Notify all members of the chat about the member leaving
-    for member in chat.members.all().exclude(username=name):
-        send_push_to_user(member, None,
-                            f"{name} has left the chat")
-
+    # Send the membership push once after the operation has completed successfully.
+    for member in recipients:
+        send_push_to_user(member, None, f"{name} has left the chat", data=routing_data)
     return Response(deleted)
 
 
@@ -105,10 +113,12 @@ def add_member(request, chat_id):
     chat.members.add(new_member)
     chat.save()
 
+    # Include the chat UUID so notification taps can resolve current membership.
     # Notify all members of the chat about the new member addition
     for member in chat.members.all().exclude(username=name):
         send_push_to_user(member, None,
-                            f"{name} has added {new_member_username} to the chat")
+                            f"{name} has added {new_member_username} to the chat",
+                            data={"type": "chat_member_added", "chat_id": str(chat.chat_id)})
 
     return Response({"details": f"{new_member_username} has been added "
                               + f"successfully to {chat.name}."})
@@ -194,10 +204,12 @@ def create_chat(request):
 
     new_chat.save()
 
+    # Include the chat UUID so notification taps can resolve current membership.
     # Notify all members of the chat about the new chat creation
     for member in new_chat.members.all().exclude(username=name):
         send_push_to_user(member, None,
-                            f"{name} has added you to a new chat: {new_chat.name}.")
+                            f"{name} has added you to a new chat: {new_chat.name}.",
+                            data={"type": "chat_created", "chat_id": str(new_chat.chat_id)})
 
     result = ChatSerializer(instance=new_chat, context={"request": request}).data
     return Response(result)
@@ -512,7 +524,12 @@ def send_message(request):
                 ai_generated_user_quest=ai_generated_user_quest
             )
 
-            for user in chat.members.all().exclude(username=sender.username):
+            # Suppress only explicitly silent system entries accompanying membership pushes.
+            # Older clients and normal/shared-quest messages retain their notification behavior.
+            silent_system = (message_type == Message.MessageType.SYSTEM
+                             and request.data.get("notify_members") is False)
+            recipients = [] if silent_system else chat.members.all().exclude(username=sender.username)
+            for user in recipients:
                 # Include tap routing for regular, system, and shared-quest messages.
                 # UUIDs must be strings in the JSON push payload.
                 send_push_to_user(user, None,
@@ -856,14 +873,19 @@ def remove_chat_member(request):
         chat.members.remove(to_remove)
         chat.admins.remove(to_remove)
 
+        # Snapshot recipients and routing before deletion clears the chat UUID and relations.
+        recipients = list(chat.members.exclude(username=name))
+        routing_data = {"type": "chat_member_removed", "chat_id": str(chat.chat_id)}
+
         # Delete chat if there is only 1 member left
         if chat.members.all().count() < 2:
             chat.delete()
 
         # Notify all members of the chat about the member removal
-        for member in chat.members.all().exclude(username=name):
+        for member in recipients:
             send_push_to_user(member, None,
-                                f"{name} has removed {to_remove.username} from the chat.")
+                                f"{name} has removed {to_remove.username} from the chat.",
+                                data=routing_data)
 
         return Response({"details": "Member removed successfully."}, status=200)
     except Exception as e:

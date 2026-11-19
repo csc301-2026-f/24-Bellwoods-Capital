@@ -225,6 +225,8 @@ it.each(["notification", "list"])("returns to Buddies on an initial 403 for a %s
     act(() => entry === "notification" ? handler.receive(tap("A", "denied")) : openFromList(navigation, "A"));
     await waitFor(() => expect(network.getAllChatMessages).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(navigation.getCurrentRoute().name).toBe("Buddies"));
+    // Both entry points must carry the notice through the nested tab/stack route params.
+    expect(navigation.getCurrentRoute().params.chatAccessNotice).toBe("This chat is no longer available.");
     expect(screen.queryByText("Private A")).toBeNull();
     expect(screen.queryByLabelText("Message")).toBeNull();
 });
@@ -277,5 +279,6 @@ it("routes a denied shared Chat in another tab stack back to the Buddies chat li
     }}));
     await waitFor(() => expect(network.getAllChatMessages).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(navigation.getCurrentRoute().name).toBe("Buddies"));
+    expect(navigation.getCurrentRoute().params.chatAccessNotice).toBe("This chat is no longer available.");
     expect(screen.queryByLabelText("Message")).toBeNull();
 });

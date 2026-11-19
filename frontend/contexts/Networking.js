@@ -50,7 +50,6 @@ export class NetworkContextProvider extends React.Component {
 
         buddies: [],
         buddy_requests: [],
-        prev_buddy_requests: [],
 
         userInfo: {
             firstname: "",
@@ -500,7 +499,6 @@ export class NetworkContextProvider extends React.Component {
         const registration = this.pushRegistration;
         const previousCleanup = this.pushCleanup;
         this.stopPushTokenUpdates();
-        this.buddyRequestsCheckedFor = null;
         // Local logout must not wait for notification network requests or retries.
         this.setState({
             token: null,
@@ -2890,44 +2888,30 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
-    // The backend sends the push; refreshing requests must not create duplicate alerts.
+    // Backend pushes own the alert; polling and tab refreshes only update the list.
+    // Keep authenticated reads and ignore responses from an account that has signed out.
     fetchBuddyRequest = async () => {
         const username = this.state.username;
-        const data = {
-            method: "POST",
-            headers: {
-                Accept: "application/json",
-                "Content-Type": "application/json",
-                Authorization: "Token " + this.state.token,
-            },
-            body: JSON.stringify({
-                user: username,
-            }),
-        };
         try {
-            const response = await fetch(
-                url + "/api/auth/fetch_buddy_request/",
-                data
-            );
-            const responseData = await response.json();
-            if (!response.ok || !Array.isArray(responseData?.requests)) {
-                console.log("fetchBuddyRequest got", response.status, responseData);
-                return [];
-            }
-            const newBuddyRequests = responseData.requests;
-            // Signed out or switched accounts while this was loading.
-            if (username !== this.state.username) return newBuddyRequests;
-
-            const previous = this.state.buddy_requests || [];
-            this.setState({
-                buddy_requests: newBuddyRequests,
-                prev_buddy_requests: previous,
+            const response = await fetch(url + "/api/auth/fetch_buddy_request/", {
+                method: "POST",
+                headers: {
+                    Accept: "application/json",
+                    "Content-Type": "application/json",
+                    Authorization: "Token " + this.state.token,
+                },
+                body: JSON.stringify({user: username}),
             });
+            const responseData = await response.json();
+            if (!response.ok || !Array.isArray(responseData?.requests)) return [];
+            const newBuddyRequests = responseData.requests;
+            if (username !== this.state.username) return newBuddyRequests;
+            // Only the current list is consumed; previous-request bookkeeping is no longer needed.
+            this.setState({buddy_requests: newBuddyRequests});
             return newBuddyRequests;
-        } catch (e) {
-            console.log("fetchBuddyRequest fails");
-            console.log(e);
-            return e;
+        } catch (error) {
+            console.log("fetchBuddyRequest fails", error);
+            return [];
         }
     };
 
@@ -3670,7 +3654,9 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
-    sendSystemMessage = async (chat_id, msg_content) => {
+    // Default to notifying for existing callers; membership flows explicitly opt out
+    // because their mutation endpoint already sends the recipient's notification.
+    sendSystemMessage = async (chat_id, msg_content, {notifyMembers = true} = {}) => {
         const data = {
             method: "POST",
             headers: {
@@ -3682,6 +3668,8 @@ export class NetworkContextProvider extends React.Component {
                 chat_id: chat_id,
                 content: msg_content,
                 message_type: "system",
+                // Membership endpoints already send the push; retain their history entry silently.
+                ...(notifyMembers === false ? {notify_members: false} : {}),
             }),
         };
 

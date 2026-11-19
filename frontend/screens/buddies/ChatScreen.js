@@ -101,6 +101,10 @@ const ChatScreen = ({navigation, route}) => {
         let accessConfirmed = !route.params?.fromNotification;
         let timer;
         const isActive = () => active && navigation.isFocused();
+        // Chat can live in any tab stack; keep the notice on the nested Buddies route.
+        const returnToChatList = () => navigation.navigate("Tabs", {screen: "BuddiesTab", params: {
+            screen: "Buddies", params: {chatAccessNotice: "This chat is no longer available."},
+        }});
         const fail = (error) => {
             if (!isActive()) return;
             // Explicit access denial/deletion closes either entry point; network errors do not.
@@ -111,7 +115,7 @@ const ChatScreen = ({navigation, route}) => {
                 setText("");
                 setAccess({key: accessKey, status: "denied"});
                 // Chat is shared by several tab stacks, so target the chat list through the root.
-                navigation.navigate("Tabs", {screen: "BuddiesTab", params: {screen: "Buddies"}});
+                returnToChatList();
                 return;
             }
             // After access confirmation, keep the conversation usable and retry on the next poll.
@@ -122,6 +126,7 @@ const ChatScreen = ({navigation, route}) => {
             clearInterval(timer);
         };
         const open = async () => {
+            // Normal entries clear any earlier gate; notification entries recheck on refocus/session changes.
             if (!route.params?.fromNotification) setAccess(null);
             if (route.params?.fromNotification) {
                 // A saved notification may outlive membership. Recheck before reading cached or new content.
@@ -132,7 +137,7 @@ const ChatScreen = ({navigation, route}) => {
                 if (!Array.isArray(chats)) throw new Error("Could not confirm chat access");
                 const chat = chats.find((c) => c.chat_id === chatId);
                 if (!chat) {
-                    navigation.navigate("Tabs", {screen: "BuddiesTab", params: {screen: "Buddies"}});
+                    returnToChatList();
                     return;
                 }
                 navigation.setParams({name: chat.name, title: chat.name,
