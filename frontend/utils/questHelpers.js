@@ -26,7 +26,7 @@ export const categoryForQuest = (quest, journeyMap, journey) => {
  */
 export const questPhoto = (quest) => {
     if (!quest) return null;
-    const userMade = quest.is_user_quest === true || quest.is_user_quest === "True" || quest.user_name !== undefined;
+    const userMade = quest.is_user_quest === true || quest.is_user_quest === "True" || !!quest.user_name;
     const media = typeof quest.media === "string" ? quest.media.trim() : "";
     return userMade && /^https?:\/\//i.test(media) ? media : null;
 };
@@ -34,7 +34,7 @@ export const questPhoto = (quest) => {
 /** The photo someone attached to a journey they made, or null. Built-in journeys keep the category art. */
 export const journeyPhoto = (journey) => {
     if (!journey) return null;
-    const userMade = journey.is_user_journey === true || journey.is_user_journey === "True" || journey.user_name !== undefined;
+    const userMade = journey.is_user_journey === true || journey.is_user_journey === "True" || !!journey.user_name;
     const media = typeof journey.media === "string" ? journey.media.trim() : "";
     return userMade && /^https?:\/\//i.test(media) ? media : null;
 };
