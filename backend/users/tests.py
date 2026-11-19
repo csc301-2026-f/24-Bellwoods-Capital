@@ -42,6 +42,20 @@ class UserTestCase(TestCase):
         token, _ = Token.objects.get_or_create(user=self.user)
         self.client.credentials(HTTP_AUTHORIZATION='Token ' + token.key)
 
+    def test_delete_playlist_quest_returns_json_success(self) -> None:
+        quest = Quest.objects.create(name='Test quest', description='A test quest')
+        Playlist_Object.objects.create(user=self.user, quest=quest, time_added=datetime.now())
+
+        response = self.client.delete(
+            reverse('api-delete-playlist-quest', args=[quest.id]),
+            data={'is_user_quest': False},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {'Success': 'successfully removed'})
+        self.assertFalse(Playlist_Object.objects.filter(user=self.user, quest=quest).exists())
+
     # Test user registration
     def test_registration(self) -> None:
         # Data for the test user.
