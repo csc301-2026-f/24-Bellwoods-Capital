@@ -3,7 +3,7 @@ import {fireEvent, render, screen} from "@testing-library/react-native";
 import ProfileScreen from "../screens/buddies/ProfileScreen";
 import TodayScreen, {activeJourneyQuests, moreForToday, upNextInJourney} from "../screens/today/TodayScreen";
 import Illustration from "../ui/Illustration";
-import {questPhoto} from "../utils/questHelpers";
+import {journeyPhoto, questPhoto} from "../utils/questHelpers";
 import {renderScreen} from "./helpers/renderScreen";
 
 jest.mock("@react-navigation/native", () => require("./helpers/renderScreen").mockNavigation());
@@ -29,6 +29,16 @@ describe("quest photos", () => {
         expect(questPhoto({media: null, is_user_quest: true})).toBeNull();
         expect(questPhoto({media: "media/assets/walk", is_user_quest: true})).toBeNull();
         expect(questPhoto(null)).toBeNull();
+    });
+
+    it("treats a null or empty user_name as built-in, for quests and journeys", () => {
+        expect(questPhoto({media: photo, user_name: null})).toBeNull();
+        expect(questPhoto({media: photo, user_name: ""})).toBeNull();
+        expect(journeyPhoto({media: photo, user_name: null})).toBeNull();
+        expect(journeyPhoto({media: photo, user_name: ""})).toBeNull();
+        expect(journeyPhoto({media: photo})).toBeNull();
+        expect(journeyPhoto({media: photo, user_name: "robbie"})).toBe(photo);
+        expect(journeyPhoto({media: photo, is_user_journey: true})).toBe(photo);
     });
 
     it("draws the photo over the art, and drops it if it can't load", () => {
