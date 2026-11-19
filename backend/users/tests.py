@@ -547,7 +547,7 @@ class SimultaneousProfileSaveTest(TestCase):
         self.assertEqual(self.user_meta.bio, "I love hiking")
         self.assertEqual(self.user_meta.pronouns, ["they", "them"])
 class ProfilePrivacyTest(TestCase):
-    """Tests for the set_profile_privacy endpoint and how private profiles look to other users"""
+    """Tests for set_profile_privacy and how public, buddies-only and only-me profiles look to other users"""
 
     def setUp(self) -> None:
         self.owner = User.objects.create_user(username="privateowner", email="privateowner@example.com", password="pass12345")
@@ -563,16 +563,23 @@ class ProfilePrivacyTest(TestCase):
         client.force_authenticate(user=user)
         return user, client
 
-    def set_privacy(self, value):
-        return self.owner_client.post(reverse("set-profile-privacy"), data={"is_private": value}, format="json")
+    def make_buddy(self):
+        friend, friend_client = self.make_user("friend", "5550012")
+        self.owner.buddy.add(friend)
+        friend.buddy.add(self.owner)
+        return friend, friend_client
+
+    def set_visibility(self, value):
+        return self.owner_client.post(reverse("set-profile-privacy"), data={"profile_visibility": value}, format="json")
 
     def view_owner(self, client):
         response = client.post(reverse("api-fetch-user-by-username"), data={"username": "privateowner"}, format="json")
         self.assertEqual(response.status_code, 200)
         return response.data["user"]
 
-    def assert_locked(self, user_data):
-        self.assertTrue(user_data["is_private"])
+    def assert_locked(self, user_data, visibility):
+        """Who they are is still shown; level and stats are left out."""
+        self.assertEqual(user_data["profile_visibility"], visibility)
         self.assertEqual(user_data["username"], "privateowner")
         self.assertEqual(user_data["firstname"], "Priv")
         self.assertEqual(user_data["bio"], "Secret bio")
@@ -580,92 +587,94 @@ class ProfilePrivacyTest(TestCase):
         for hidden in ["level", "xp_carryover", "level_xp_requirement"]:
             self.assertNotIn(hidden, user_data)
 
+    def assert_full(self, user_data, visibility):
+        self.assertEqual(user_data["profile_visibility"], visibility)
+        self.assertEqual(user_data["bio"], "Secret bio")
+        self.assertIn("level", user_data)
+
+    # Setting it
+
     def test_profiles_are_public_by_default(self) -> None:
-        self.assertFalse(self.owner_meta.is_private)
+        self.assertEqual(self.owner_meta.profile_visibility, "public")
 
-    def test_make_profile_private(self) -> None:
-        response = self.set_privacy(True)
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["is_private"], True)
-        self.owner_meta.refresh_from_db()
-        self.assertTrue(self.owner_meta.is_private)
+    def test_each_visibility_can_be_set(self) -> None:
+        for value in ["buddies", "only_me", "public"]:
+            response = self.set_visibility(value)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.data, {"profile_visibility": value})
+            self.owner_meta.refresh_from_db()
+            self.assertEqual(self.owner_meta.profile_visibility, value)
 
-    def test_make_profile_public_again(self) -> None:
-        self.set_privacy(True)
-        response = self.set_privacy(False)
-        self.assertEqual(response.status_code, 200)
-        self.owner_meta.refresh_from_db()
-        self.assertFalse(self.owner_meta.is_private)
-
-    def test_non_boolean_is_rejected(self) -> None:
-        for bad in ["true", 1, None]:
-            response = self.set_privacy(bad)
+    def test_unknown_values_are_rejected(self) -> None:
+        for bad in ["private", "friends", "", True, 1, None]:
+            response = self.set_visibility(bad)
             self.assertEqual(response.status_code, 400)
         self.owner_meta.refresh_from_db()
-        self.assertFalse(self.owner_meta.is_private)
+        self.assertEqual(self.owner_meta.profile_visibility, "public")
 
     def test_missing_value_is_rejected(self) -> None:
         response = self.owner_client.post(reverse("set-profile-privacy"), data={}, format="json")
         self.assertEqual(response.status_code, 400)
 
-    def test_changing_privacy_keeps_bio_and_pronouns(self) -> None:
-        self.set_privacy(True)
+    def test_changing_visibility_keeps_bio_and_pronouns(self) -> None:
+        self.set_visibility("only_me")
         self.owner_meta.refresh_from_db()
         self.assertEqual(self.owner_meta.bio, "Secret bio")
         self.assertEqual(self.owner_meta.pronouns, ["they", "them"])
 
     def test_unauthenticated_request_is_rejected(self) -> None:
-        response = APIClient().post(reverse("set-profile-privacy"), data={"is_private": True}, format="json")
+        response = APIClient().post(reverse("set-profile-privacy"), data={"profile_visibility": "only_me"}, format="json")
         self.assertEqual(response.status_code, 401)
 
     def test_no_profile_returns_404(self) -> None:
         self.owner_meta.delete()
-        response = self.set_privacy(True)
+        response = self.set_visibility("buddies")
         self.assertEqual(response.status_code, 404)
 
-    def test_own_profile_info_includes_privacy(self) -> None:
-        self.set_privacy(True)
+    def test_own_profile_info_includes_visibility(self) -> None:
+        self.set_visibility("only_me")
         response = self.owner_client.get("/api/auth/get_user_meta/")
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.data["is_private"])
+        self.assertEqual(response.data["profile_visibility"], "only_me")
 
-    def test_stranger_sees_public_profile_in_full(self) -> None:
+    # Who sees what
+
+    def test_public_profile_is_full_for_strangers(self) -> None:
         _, stranger_client = self.make_user("stranger", "5550011")
-        user_data = self.view_owner(stranger_client)
-        self.assertFalse(user_data["is_private"])
-        self.assertEqual(user_data["bio"], "Secret bio")
-        self.assertEqual(user_data["pronouns"], ["they", "them"])
+        self.assert_full(self.view_owner(stranger_client), "public")
 
-    def test_stranger_sees_locked_private_profile(self) -> None:
-        self.set_privacy(True)
+    def test_buddies_only_profile_is_locked_for_strangers(self) -> None:
+        self.set_visibility("buddies")
         _, stranger_client = self.make_user("stranger", "5550011")
-        self.assert_locked(self.view_owner(stranger_client))
+        self.assert_locked(self.view_owner(stranger_client), "buddies")
 
-    def test_logged_out_viewer_sees_locked_private_profile(self) -> None:
-        self.set_privacy(True)
-        self.assert_locked(self.view_owner(APIClient()))
+    def test_buddies_only_profile_is_locked_when_logged_out(self) -> None:
+        self.set_visibility("buddies")
+        self.assert_locked(self.view_owner(APIClient()), "buddies")
 
-    def test_friend_sees_private_profile_in_full(self) -> None:
-        self.set_privacy(True)
-        friend, friend_client = self.make_user("friend", "5550012")
-        self.owner.buddy.add(friend)
-        friend.buddy.add(self.owner)
-        user_data = self.view_owner(friend_client)
-        self.assertTrue(user_data["is_private"])
-        self.assertEqual(user_data["bio"], "Secret bio")
-        self.assertEqual(user_data["pronouns"], ["they", "them"])
-
-    def test_owner_sees_own_private_profile_in_full(self) -> None:
-        self.set_privacy(True)
-        user_data = self.view_owner(self.owner_client)
-        self.assertEqual(user_data["bio"], "Secret bio")
+    def test_buddy_sees_buddies_only_profile_in_full(self) -> None:
+        self.set_visibility("buddies")
+        _, friend_client = self.make_buddy()
+        self.assert_full(self.view_owner(friend_client), "buddies")
 
     def test_unfriended_user_loses_access(self) -> None:
-        self.set_privacy(True)
-        friend, friend_client = self.make_user("friend", "5550012")
-        self.owner.buddy.add(friend)
-        friend.buddy.add(self.owner)
+        self.set_visibility("buddies")
+        friend, friend_client = self.make_buddy()
         self.owner.buddy.remove(friend)
         friend.buddy.remove(self.owner)
-        self.assert_locked(self.view_owner(friend_client))
-        
+        self.assert_locked(self.view_owner(friend_client), "buddies")
+
+    def test_only_me_profile_is_locked_for_buddies(self) -> None:
+        self.set_visibility("only_me")
+        _, friend_client = self.make_buddy()
+        self.assert_locked(self.view_owner(friend_client), "only_me")
+
+    def test_only_me_profile_is_locked_for_strangers(self) -> None:
+        self.set_visibility("only_me")
+        _, stranger_client = self.make_user("stranger", "5550011")
+        self.assert_locked(self.view_owner(stranger_client), "only_me")
+
+    def test_owner_always_sees_own_profile_in_full(self) -> None:
+        for value in ["public", "buddies", "only_me"]:
+            self.set_visibility(value)
+            self.assert_full(self.view_owner(self.owner_client), value)

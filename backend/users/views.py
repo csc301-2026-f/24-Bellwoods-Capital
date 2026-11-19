@@ -34,6 +34,7 @@ from notifications.expo import send_push_to_user
 from questdata.models import *
 # from journeys.serializers import JourneySerializer
 from users.serializers import UserMetaSerializer
+from users.models import ProfileVisibility
 from .tokens import account_activation_token
 
 User = get_user_model()
@@ -522,17 +523,17 @@ def fetch_all_users(request):
         print("fetch_all_users error:", str(e))
         return Response({"users": [], "error": str(e)}, status=500)
 
-
 def allowed_to_access_full_profile(viewer, owner, meta):
     """Helper for fetch_user_by_username to check if a profile is viewable
-    based on its privacy settings and friends list
+    based on its privacy settings (everyone, buddies or only the owner) and friends list
     """
-    if meta is None or not meta.is_private:
+    if meta is None or meta.profile_visibility == ProfileVisibility.PUBLIC:
         return True
     if not viewer.is_authenticated:
         return False
-    return viewer == owner or owner.buddy.filter(pk=viewer.pk).exists()
-
+    if viewer == owner:
+        return True
+    return meta.profile_visibility == ProfileVisibility.BUDDIES and owner.buddy.filter(pk=viewer.pk).exists()
 
 @api_view(['POST'])
 @permission_classes([])
@@ -569,7 +570,7 @@ def fetch_user_by_username(request):
                 "firstname": firstname,
                 "lastname": lastname,
                 "profile_picture": profile_picture,
-                "is_private": True,
+                "profile_visibility": meta.profile_visibility,
                 "pronouns": pronouns,
                 "bio": bio,
             }})
@@ -578,7 +579,7 @@ def fetch_user_by_username(request):
             "firstname": firstname,
             "lastname": lastname,
             "profile_picture": profile_picture,
-            "is_private": bool(meta and meta.is_private),
+            "profile_visibility": meta.profile_visibility if meta else ProfileVisibility.PUBLIC,
             "level": level,
             "xp_carryover": xp_carryover,
             "level_xp_requirement": level_xp_requirement,
@@ -1358,20 +1359,20 @@ def set_user_pronouns(request):
     return Response({"pronouns": meta.pronouns}, status=status.HTTP_200_OK)
 
 """
-Endpoint to make a profile private or public that is viewable to friend only or public open to all
+Endpoint to set who can see your level, stats and achievements: "public" (everyone), "buddies" or "only_me"
 """
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def set_profile_privacy(request):
-    is_private = request.data.get('is_private')
-    if not isinstance(is_private, bool):
-        return Response({"error": "is_private must be bool."}, status=status.HTTP_400_BAD_REQUEST)
+    visibility = request.data.get('profile_visibility')
+    if visibility not in ProfileVisibility.values:
+        return Response({"error": "profile_visibility must be public, buddies or only_me."},
+                        status=status.HTTP_400_BAD_REQUEST)
 
     meta = UserMeta.objects.filter(user=request.user).first()
     if meta is None:
         return Response({"error": "User profile not found."}, status=status.HTTP_404_NOT_FOUND)
 
-    meta.is_private = is_private
-    meta.save(update_fields=["is_private"])
-    return Response({"is_private": meta.is_private}, status=status.HTTP_200_OK)
-
+    meta.profile_visibility = visibility
+    meta.save(update_fields=["profile_visibility"])
+    return Response({"profile_visibility": meta.profile_visibility}, status=status.HTTP_200_OK)

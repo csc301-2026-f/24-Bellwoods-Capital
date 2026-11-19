@@ -88,8 +88,13 @@ const BuddyProfile = ({navigation, username}) => {
     const achievements = Array.isArray(person.achievements) ? person.achievements : [];
     const quests = Array.isArray(person.public_quests) ? person.public_quests : [];
     const questsDone = person.xp_carryover != null ? Math.ceil(person.xp_carryover / 10) : null;
-    // The server leaves out the level and stats when the profile is private and you aren't their buddy.
-    const locked = !!person.is_private && person.level === undefined;
+    // The server leaves out the level and stats when the profile is buddies-only and you aren't their buddy,
+    // or when it's only-me and you aren't them.
+    const locked = !!person.profile_visibility && person.profile_visibility !== "public" && person.level === undefined;
+    const who = person.firstname || `@${username}`;
+    const lockedMessage = person.profile_visibility === "only_me"
+        ? `${who} keeps their level, stats and achievements to themselves.`
+        : `Add ${who} as a buddy to see their level, stats and achievements.`;
 
     return (
         <Screen
@@ -139,9 +144,7 @@ const BuddyProfile = ({navigation, username}) => {
                         <Icon name="lock-simple" size={22} color={colors.ink2}/>
                     </View>
                     <Txt variant="bodyStrong" align="center" accessibilityRole="header">This profile is private</Txt>
-                    <Txt variant="small" color={colors.ink2} align="center">
-                        Add {person.firstname || `@${username}`} as a buddy to see their level, stats and achievements.
-                    </Txt>
+                    <Txt variant="small" color={colors.ink2} align="center">{lockedMessage}</Txt>
                 </Card>
             ) : (<>
             <Section title="Achievements">
