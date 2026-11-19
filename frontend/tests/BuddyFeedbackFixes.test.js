@@ -252,6 +252,16 @@ describe("Buddies badge", () => {
         await waitFor(() => expect(net.fetchBuddyRequest).toHaveBeenCalled());
         expect(screen.queryByText(/buddy request/)).toBeNull();
     });
+
+    it("clears notification flags when opening a conversation from the real chat list", async () => {
+        const net = {...network([]), getChats: jest.fn(async () => [{chat_id: "A", name: "Study group",
+            members: [{username: "me"}, {username: "sam"}, {username: "alex"}], admins: ["me"]}])};
+        const {navigation} = renderScreen(BuddiesScreen, {network: net});
+        fireEvent.press(await screen.findByText("Study group"));
+        expect(navigation.navigate).toHaveBeenCalledWith("Chat", expect.objectContaining({
+            chat_id: "A", fromNotification: false, notificationIdentifier: undefined,
+        }));
+    });
 });
 
 describe("Buddy requests screen", () => {
@@ -301,16 +311,14 @@ describe("buddy requests in Networking", () => {
         global.fetch = jest.fn(async () => ({ok: true, json: async () => ({requests})}));
     };
 
-    it("shows a banner only for requests that are new since the last check", async () => {
+    it("refreshes new requests without duplicating backend notification delivery", async () => {
+        // Keep the base branch's list-refresh coverage while preserving this PR's single push source.
         serverReturns(["sam"]);
-        await provider.fetchBuddyRequest(); // first check after signing in: no banner for old requests
+        await provider.fetchBuddyRequest(); // Fetching requests must not duplicate the server's push.
         expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
         serverReturns(["sam", "robbie"]);
         await provider.fetchBuddyRequest();
-        expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
-        const {content} = Notifications.scheduleNotificationAsync.mock.calls[0][0];
-        expect(content.body).toBe("robbie wants to be your buddy!");
-        expect(content.data).toEqual({type: "buddy_request", from: "robbie"});
+        expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
         expect(provider.state.buddy_requests).toEqual(["sam", "robbie"]);
     });
 

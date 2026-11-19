@@ -2890,20 +2890,8 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
-    sendNotification = async (from = null) => {
-        await Notifications.scheduleNotificationAsync({
-            content: {
-                title: "New buddy request",
-                body: from ? `${from} wants to be your buddy!` : "You have a new buddy request!",
-                data: {type: "buddy_request", from},
-            },
-            trigger: null, // Immediate trigger
-        });
-    };
-
-    // Returns the usernames who asked you to be buddies. Shows a banner for requests that are new
-    // since the last check (not on the first check after signing in, and not with {notify: false}).
-    fetchBuddyRequest = async ({notify = true} = {}) => {
+    // The backend sends the push; refreshing requests must not create duplicate alerts.
+    fetchBuddyRequest = async () => {
         const username = this.state.username;
         const data = {
             method: "POST",
@@ -2930,17 +2918,11 @@ export class NetworkContextProvider extends React.Component {
             // Signed out or switched accounts while this was loading.
             if (username !== this.state.username) return newBuddyRequests;
 
-            const checkedBefore = this.buddyRequestsCheckedFor === username;
             const previous = this.state.buddy_requests || [];
-            const fresh = newBuddyRequests.filter((name) => !previous.includes(name));
-            this.buddyRequestsCheckedFor = username;
             this.setState({
                 buddy_requests: newBuddyRequests,
                 prev_buddy_requests: previous,
             });
-            if (notify && checkedBefore && fresh.length) {
-                this.sendNotification(fresh.length === 1 ? fresh[0] : null).catch(() => {});
-            }
             return newBuddyRequests;
         } catch (e) {
             console.log("fetchBuddyRequest fails");
@@ -3069,20 +3051,19 @@ export class NetworkContextProvider extends React.Component {
                 Authorization: "Token " + this.state.token,
             },
         };
-        try {
-            return fetch(url + "/api/messages/all/" + chat_id, data)
-                .then((response) => response.json())
-                .then((data) => {
-                    this.setState({
-                        messageThread: data.messages,
-                    });
-                    return data.messages;
-                });
-        } catch (e) {
-            console.log("getAllChatMessages fails");
-            console.log(e);
-            return e;
+        const response = await fetch(url + "/api/messages/all/" + chat_id, data);
+        // Preserve HTTP status so Chat can distinguish lost access from a temporary outage.
+        // Check it before decoding: even a non-JSON denial must close the conversation.
+        if (!response.ok) {
+            if (response.status === 403 || response.status === 404) this.setState({messageThread: []});
+            const error = new Error("Could not load messages");
+            error.status = response.status;
+            throw error;
         }
+        const body = await response.json();
+        if (!Array.isArray(body.messages)) throw new Error("Invalid message response");
+        this.setState({messageThread: body.messages});
+        return body.messages;
     };
 
     getAllAIChatbotMessages = async () => {

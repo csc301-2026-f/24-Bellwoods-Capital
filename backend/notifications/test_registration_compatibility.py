@@ -5,7 +5,8 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 from rest_framework.test import APITestCase
 
-from inbox.models import Chat
+from inbox.models import Chat, Message
+from journeys.models import Quest, SubmittedQuest, AIGeneratedUserQuest
 from .models import PushToken
 
 
@@ -64,6 +65,7 @@ class RegistrationSenderCompatibilityTests(APITestCase):
         self.register(self.recipient)
         self.assertFalse(self.recipient.expo_token)
         self.buddy_request()
+        # Registered devices must receive the routing metadata as well as the visible message.
         self.send.assert_called_once_with(
             self.token, title=None,
             body='You got a buddy request from compat-sender!',
@@ -77,6 +79,71 @@ class RegistrationSenderCompatibilityTests(APITestCase):
             self.token, title=None,
             body='compat-sender has renamed the chat to Renamed chat.', data=None,
         )
+
+    def test_message_and_shared_quest_payloads_reach_registered_devices(self):
+        # Exercise the real endpoints and token selection, mocking only Expo delivery.
+        self.register(self.recipient)
+        # Registering the sender also verifies messages never notify their sender.
+        self.register(self.sender, 'ExpoPushToken[sender-device]')
+        quest = Quest.objects.create(name='Standard quest', description='Test')
+        submitted = SubmittedQuest.objects.create(name='User quest', description='Test')
+        generated = AIGeneratedUserQuest.objects.create(name='AI quest', description='Test')
+        # Cover the app's generic send endpoint and the three dedicated quest endpoints.
+        cases = [
+            ('api-send-messages', {}, None),
+            ('api-send-messages', {'message_type': 'System'}, None),
+            ('api-send-messages', {'message_type': 'Share Quest', 'quest_id': quest.pk}, ('quest', quest)),
+            ('api-send-messages', {'message_type': 'Share Submitted Quest', 'quest_id': submitted.pk}, ('submitted_quest', submitted)),
+            ('api-send-messages', {'message_type': 'Share AI Generated Quest', 'quest_id': generated.pk}, ('ai_generated_user_quest', generated)),
+            ('api-send-quest-messages', {'quest_id': quest.pk}, ('quest', quest)),
+            ('api-send-submitted-quest-messages', {'quest_id': submitted.pk}, ('submitted_quest', submitted)),
+            ('api-send-ai-generated-user-quest-messages', {'quest_id': generated.pk}, ('ai_generated_user_quest', generated)),
+        ]
+        for route, extra, relation in cases:
+            with self.subTest(route=route, extra=extra):
+                self.send.reset_mock()
+                before = Message.objects.count()
+                response = self.client.post(reverse(route), {
+                    'chat_id': str(self.chat.pk), 'content': 'Hello', **extra,
+                }, format='json')
+                self.assertEqual(response.status_code, 201, response.data)
+                self.assertEqual(Message.objects.count(), before + 1)
+                message = Message.objects.latest('time_sent')
+                if relation:
+                    self.assertEqual(getattr(message, relation[0]), relation[1])
+                separator = ':\n' if route == 'api-send-messages' else ':\n\n'
+                # Routing metadata must be added without changing the visible notification body.
+                self.send.assert_called_once_with(
+                    self.token, title=None,
+                    body=self.sender.username + separator + message.content,
+                    data={'type': 'chat_message', 'chat_id': str(self.chat.pk)},
+                )
+
+    def test_logged_out_device_does_not_receive_message_pushes(self):
+        # Adding routing data must preserve logout's suppression of push delivery.
+        self.register(self.recipient)
+        self.unregister()
+        self.client.force_authenticate(user=self.sender)
+        response = self.client.post(reverse('api-send-messages'), {
+            'chat_id': str(self.chat.pk), 'content': 'Hello',
+        }, format='json')
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(Message.objects.filter(chat_id=self.chat).count(), 1)
+        self.send.assert_not_called()
+
+    def test_non_member_cannot_send_or_trigger_message_pushes(self):
+        # Rejected requests must neither create messages nor send notifications.
+        self.register(self.recipient)
+        self.client.force_authenticate(user=self.other)
+        for route in ('api-send-messages', 'api-send-quest-messages',
+                      'api-send-submitted-quest-messages', 'api-send-ai-generated-user-quest-messages'):
+            with self.subTest(route=route):
+                response = self.client.post(reverse(route), {
+                    'chat_id': str(self.chat.pk), 'content': 'Hello',
+                }, format='json')
+                self.assertEqual(response.status_code, 403)
+        self.assertFalse(Message.objects.filter(chat_id=self.chat).exists())
+        self.send.assert_not_called()
 
     def test_logout_stops_buddy_and_chat_pushes_despite_stale_legacy_field(self):
         self.recipient.expo_token = self.token

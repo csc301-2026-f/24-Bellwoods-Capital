@@ -136,6 +136,8 @@ const BuddiesScreen = ({navigation}) => {
     };
 
     const openChat = (chat) => navigation.navigate("Chat", {
+        // A reused Chat route must not keep a previous notification's entry flags.
+        fromNotification: false, notificationIdentifier: undefined,
         chat_id: chat.chat_id, name: chat.rawName, title: chat.displayName, chat_members: chat.members,
         chat_admins: chat.admins, profile_picture: chat.picture,
     });

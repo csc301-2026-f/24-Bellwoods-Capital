@@ -231,8 +231,12 @@ def get_all_messages(request, chat_id):
         - A parameter <chat_id> that is the id of the chat from which we want
         to get the messages from
     """
-    # From the Messages model, chose all messages that have the given Chat ID
-    chat_messages = Message.objects.filter(chat_id=chat_id)
+    # Saved notifications do not grant access after removal from a conversation.
+    chat = get_object_or_404(Chat, chat_id=chat_id)
+    if not chat.members.filter(pk=request.user.pk).exists():
+        return Response({"detail": "You are not a member of this chat."},
+                        status=status.HTTP_403_FORBIDDEN)
+    chat_messages = Message.objects.filter(chat_id=chat)
 
     # Serialize all the given messages as needed
     response = {
@@ -495,7 +499,7 @@ def send_message(request):
                 "details": "Sender is not a member of this chat."
             }
 
-            status = 401
+            status = 403  # Authenticated, but not authorized to send to this chat.
         else:
             # Add new message record to the database
             Message.objects.create(
@@ -509,10 +513,13 @@ def send_message(request):
             )
 
             for user in chat.members.all().exclude(username=sender.username):
+                # Include tap routing for regular, system, and shared-quest messages.
+                # UUIDs must be strings in the JSON push payload.
                 send_push_to_user(user, None,
                                     sender.username
                                     + ":\n"
-                                    + message_content)
+                                    + message_content,
+                                    data={"type": "chat_message", "chat_id": str(chat.chat_id)})
 
     except Exception as exception:
         # Bad request received
@@ -569,7 +576,7 @@ def send_quest_message(request):
                             " and not a superuser"
             }
 
-            status = 401
+            status = 403
 
             return Response(response, status=status)
 
@@ -597,10 +604,12 @@ def send_quest_message(request):
             )
         
         for user in chat.members.all().exclude(username=name):
+                # Open the conversation containing the shared quest when this push is tapped.
                 send_push_to_user(user, None,
                                     name
                                     + ":\n\n"
-                                    + message_template)
+                                    + message_template,
+                                    data={"type": "chat_message", "chat_id": str(chat.chat_id)})
 
     except Exception as exception:
         response = {
@@ -653,7 +662,7 @@ def send_submitted_quest_message(request):
                             " and not a superuser"
             }
 
-            status = 401
+            status = 403
 
             return Response(response, status=status)
 
@@ -681,10 +690,12 @@ def send_submitted_quest_message(request):
             )
         
         for user in chat.members.all().exclude(username=name):
+                # User-created quests use the same chat routing contract as normal messages.
                 send_push_to_user(user, None,
                                     name
                                     + ":\n\n"
-                                    + message_template)
+                                    + message_template,
+                                    data={"type": "chat_message", "chat_id": str(chat.chat_id)})
 
     except Exception as exception:
         response = {
@@ -732,7 +743,7 @@ def send_ai_generated_user_quest_message(request):
                             " and not a superuser"
             }
 
-            status = 401
+            status = 403
 
             return Response(response, status=status)
 
@@ -757,10 +768,12 @@ def send_ai_generated_user_quest_message(request):
             )
         
         for user in chat.members.all().exclude(username=name):
+                # AI-generated quests open their conversation through the shared chat route.
                 send_push_to_user(user, None,
                                     name
                                     + ":\n\n"
-                                    + message_template)
+                                    + message_template,
+                                    data={"type": "chat_message", "chat_id": str(chat.chat_id)})
 
     except Exception as exception:
         response = {
