@@ -970,7 +970,7 @@ def delete_playlist_quest(request, quest_id):
             # playlist_object.save()
             # if playlist_object.loop <= 0:
             playlist_object.delete()
-            return Response({"Sucess: sucessfully deleted"})
+            return Response({"Success": "successfully removed"})
     return Response({"error": "Trying to delete a quest not in playlist"})
 
 

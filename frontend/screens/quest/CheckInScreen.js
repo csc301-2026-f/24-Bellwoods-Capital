@@ -60,13 +60,13 @@ const CheckInScreen = ({route, navigation}) => {
                 result = isUserQuest
                     ? await context.addUserSubmittedQuest(quest.id)
                     : await context.addToPlaylist(quest.id);
-                if (!result || result.error || result.Success === "Failure" || result.Sucess === "Failure") {
+                if (!result || result.error || result.detail || result.Success === "Failure" || result.Sucess === "Failure") {
                     throw new Error("Could not add quest to favourites");
                 }
                 setToast("Added to favourites");
             } else {
                 result = await context.removeFromPlaylist(quest.id, isUserQuest);
-                if (!result || result.error || result.Success === "Failure") {
+                if (!result || result.error || result.detail || result.Success === "Failure" || result.Sucess === "Failure") {
                     throw new Error("Could not remove quest from favourites");
                 }
                 setToast("Removed from favourites");
@@ -74,6 +74,7 @@ const CheckInScreen = ({route, navigation}) => {
         } catch {
             setFavourite(previous);
             favouriteChanged.current = false;
+            setToast("Couldn't update favourites");
         } finally {
             favouriteBusy.current = false;
         }
@@ -143,10 +144,10 @@ const CheckInScreen = ({route, navigation}) => {
             )}
             footer={(
                 <>
-                    <Button title="Skip" variant="secondary" onPress={submit} loading={busy} testID="skip-feedback"
-                            accessibilityLabel="Skip check-in"/>
                     {hasChanges ? <Button title="Save and finish" onPress={submit} loading={busy} testID="save-feedback"
-                            accessibilityLabel={busy ? "Submitting quest feedback" : "Save and finish"}/> : null}
+                            accessibilityLabel={busy ? "Submitting quest feedback" : "Save and finish"}/> :
+                        <Button title="Skip" variant="secondary" onPress={submit} loading={busy} testID="skip-feedback"
+                                accessibilityLabel="Skip check-in"/>}
                 </>
             )}
             overlay={(

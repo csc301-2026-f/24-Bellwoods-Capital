@@ -25,7 +25,7 @@ it("groups and labels the ratings and the survey question", () => {
     fireEvent.press(great);
     expect(screen.getByRole("radio", {name: "Great"}).props.accessibilityState).toMatchObject({selected: true});
     expect(screen.getByLabelText(quest.survey_question)).toBeTruthy();
-    expect(screen.getByRole("button", {name: "Skip check-in"})).toBeTruthy();
+    expect(screen.queryByRole("button", {name: "Skip check-in"})).toBeNull();
     expect(screen.getByRole("button", {name: "Save and finish"})).toBeTruthy();
 });
 
@@ -37,8 +37,23 @@ it("shows only Skip until a rating or answer changes, with share and favourite i
     expect(screen.getByRole("button", {name: `Add ${quest.name} to favourites`})).toBeTruthy();
 
     fireEvent.press(screen.getByRole("radio", {name: "Great"}));
-    expect(screen.getByRole("button", {name: "Skip check-in"})).toBeTruthy();
+    expect(screen.queryByRole("button", {name: "Skip check-in"})).toBeNull();
     expect(screen.getByRole("button", {name: "Save and finish"})).toBeTruthy();
+});
+
+it.each([
+    ["a mood", (view) => fireEvent.press(view.getByRole("radio", {name: "Great"}))],
+    ["a repeat answer", (view) => fireEvent.press(view.getByRole("radio", {name: "Yes"}))],
+    ["a non-blank note", (view) => fireEvent.changeText(view.getByLabelText(quest.survey_question), "Noticed birds")],
+])("switches from Skip to Save and finish after entering %s", (_change, changeForm) => {
+    const view = renderScreen(CheckInScreen, {params});
+    expect(view.getByRole("button", {name: "Skip check-in"})).toBeTruthy();
+    expect(view.queryByRole("button", {name: "Save and finish"})).toBeNull();
+
+    changeForm(view);
+
+    expect(view.queryByRole("button", {name: "Skip check-in"})).toBeNull();
+    expect(view.getByRole("button", {name: "Save and finish"})).toBeTruthy();
 });
 
 it("loads the current favourite state from the playlist even when route data is stale", async () => {
@@ -98,6 +113,26 @@ it("rolls back a failed favourite change and does not overlap repeated taps", as
 
     await act(async () => finishAdd(null));
     expect(screen.getByRole("button", {name: `Add ${quest.name} to favourites`, selected: false})).toBeTruthy();
+    expect(screen.getByText("Couldn't update favourites")).toBeTruthy();
+});
+
+it.each([
+    ["a detail response", {detail: "Not found."}],
+    ["a failed request", null],
+])("rolls back favourite removal and shows an error toast for %s", async (_case, result) => {
+    const network = {
+        removeFromPlaylist: jest.fn().mockResolvedValue(result),
+        getPlaylistQuests: jest.fn().mockResolvedValue([{...quest, is_user_quest: false}]),
+    };
+    renderScreen(CheckInScreen, {network, params: {...params, quest: {...quest, is_playlist: true}}});
+    await screen.findByRole("button", {name: `Remove ${quest.name} from favourites`, selected: true});
+
+    await act(async () => {
+        fireEvent.press(screen.getByRole("button", {name: `Remove ${quest.name} from favourites`}));
+    });
+
+    expect(screen.getByRole("button", {name: `Remove ${quest.name} from favourites`, selected: true})).toBeTruthy();
+    expect(screen.getByText("Couldn't update favourites")).toBeTruthy();
 });
 
 it("announces saving and ignores repeat taps while the check-in is sent", async () => {
@@ -120,7 +155,7 @@ it("announces saving and ignores repeat taps while the check-in is sent", async 
     const saving = screen.getByRole("button", {name: "Submitting quest feedback"});
     expect(saving).toBeDisabled();
     await press(saving);
-    await press(screen.getByRole("button", {name: "Skip check-in"}));
+    await press(saving);
     expect(network.completeQuest).toHaveBeenCalledTimes(1);
 
     await act(async () => finish({Success: "Success"}));
