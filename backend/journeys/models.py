@@ -3,6 +3,7 @@ from django.apps import apps
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.db import IntegrityError, models, transaction
+from django.core.validators import MinValueValidator
 from rest_framework.exceptions import ValidationError
 #from users.models import User
 import django.forms as forms
@@ -90,7 +91,7 @@ class AbstractQuest(models.Model):
     instructions = models.TextField(default='placeholder') # Summary of instructions for quest
     explanation = models.TextField(default='explanation') # Explanation of purpose of quest
     def __str__(self):
-        return self.name
+        return str(self.name)
 
     class Meta:
         abstract = True
@@ -110,7 +111,18 @@ class Quest(AbstractQuest):
 class LockedQuest(AbstractQuest):
     video = models.URLField(max_length=200, blank=True)
     tags = TaggableManager()
-    unlock_price = models.IntegerField(default=0)
+    unlock_price = models.IntegerField(
+        default=0,
+        verbose_name="Price (coins)",
+        validators=[MinValueValidator(0)],
+        help_text="Coins required to unlock this quest in the shop. "
+                  "Use a whole number of 0 or more; 0 allows a free unlock. "
+                  "Price changes apply to future purchases only.",
+    )
+
+    class Meta:
+        verbose_name = "coin-purchasable quest"
+        verbose_name_plural = "coin-purchasable quests"
 
 class HistoricalQuest(AbstractHistory):
     """
@@ -165,7 +177,7 @@ class AbstractJourney(models.Model):
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return self.name
+        return str(self.name)
 
     class Meta:
         abstract = True
@@ -254,7 +266,7 @@ class SubmittedQuest(AbstractQuest):
     access = models.IntegerField(choices=AccessibleBy.choices, default=AccessibleBy.PRIVATE)
 
     def __str__(self):
-        return self.name
+        return str(self.name)
 
 # ============= AI Generated User Quests ===============
 
