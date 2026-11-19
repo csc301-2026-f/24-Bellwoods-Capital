@@ -13,7 +13,7 @@ import {
 } from "../../ui";
 import {categoryForJourney} from "../../theme/tokens";
 import {
-    categoryForQuest, difficultyLabel, journeyByQuestId, minutesLabel, questMeta, questPhoto, realText,
+    categoryForQuest, difficultyLabel, journeyByQuestId, journeyPhoto, minutesLabel, questMeta, questPhoto, realText,
     shortJourneyName,
 } from "../../utils/questHelpers";
 
@@ -327,7 +327,7 @@ const ExploreScreen = ({navigation, route}) => {
             {active.map((j) => (
                 <Pressable key={j.id} onPress={() => navigation.navigate("Journey Details", {journey: j})}>
                     <Card>
-                        <Illustration name={categoryForJourney(j.name)} height={110}/>
+                        <Illustration name={categoryForJourney(j.name)} uri={journeyPhoto(j)} height={110}/>
                         <View style={{padding: 18, paddingTop: 14, gap: 8}}>
                             <View style={{flexDirection: "row", alignItems: "center", gap: 8}}>
                                 <Txt variant="cardTitle" style={{flex: 1}}>{j.name}</Txt>
@@ -349,7 +349,7 @@ const ExploreScreen = ({navigation, route}) => {
                         <Pressable onPress={() => navigation.navigate("Journey Details", {journey: j})}
                                    style={({pressed}) => ({flexDirection: "row", alignItems: "center", gap: 14,
                                        paddingVertical: 10, opacity: pressed ? 0.7 : 1})}>
-                            <Illustration name={categoryForJourney(j.name)} width={64} height={64} radius={16}/>
+                            <Illustration name={categoryForJourney(j.name)} uri={journeyPhoto(j)} width={64} height={64} radius={16}/>
                             <View style={{flex: 1, gap: 2}}>
                                 <Txt variant="bodyStrong">{j.name}</Txt>
                                 <Txt variant="caption" color={colors.ink2}>{j.quests.length} quests</Txt>

@@ -4,7 +4,7 @@ import {View} from "react-native";
 import {NetworkContext} from "../../contexts/Networking";
 import {Button, Card, Icon, Illustration, Loading, Ring, Screen, Txt, colors} from "../../ui";
 import {categoryForJourney} from "../../theme/tokens";
-import {realText} from "../../utils/questHelpers";
+import {journeyPhoto, realText} from "../../utils/questHelpers";
 import QuestCompletionCelebration from "../../components/QuestCompletionCelebration";
 import JourneyCompletionCelebration from "../../components/celebrations/JourneyCompletionCelebration";
 import useJourneyCelebration from "../../hooks/useJourneyCelebration";
@@ -120,7 +120,7 @@ const QuestCompleteScreen = ({route, navigation}) => {
             ) : null}
             {journey && next ? (
                 <View style={{flexDirection: "row", alignItems: "center", gap: 12, alignSelf: "stretch", padding: 4}}>
-                    <Illustration name={categoryForJourney(journey.name)} width={44} height={44} radius={12}/>
+                    <Illustration name={categoryForJourney(journey.name)} uri={journeyPhoto(journey)} width={44} height={44} radius={12}/>
                     <View style={{flex: 1}}>
                         <Txt variant="caption" color={colors.ink2}>Up next in {journey.name}</Txt>
                         <Txt variant="smallStrong">{next.name} · tomorrow</Txt>

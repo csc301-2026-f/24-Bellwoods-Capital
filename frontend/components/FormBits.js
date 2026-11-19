@@ -11,7 +11,11 @@ export const ACCESS = [
     {value: 3, label: "Only you", caption: "Visible in your library", icon: "lock-simple"},
 ];
 
-/** Dashed cover box. Tapping picks an image; once set it shows the image with Change / Remove. */
+/**
+ * Dashed cover box. Tapping picks an image; once set it shows the image with Change / Remove.
+ * Note: images are stored on Cloudinary, which rejects files over 10 MB (10485760 bytes).
+ * A larger image makes the quest/journey save fail with a 500 from the backend.
+ */
 export const CoverPicker = ({image, onChange}) => {
     const pick = async () => {
         const result = await ImagePicker.launchImageLibraryAsync({
