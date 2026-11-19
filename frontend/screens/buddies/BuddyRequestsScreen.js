@@ -29,18 +29,32 @@ const BuddyRequestsScreen = ({navigation, route}) => {
     const [busy, setBusy] = useState(null);
     const [added, setAdded] = useState(null); // {id, name} of the buddy just added, while the card shows
     const inFlight = useRef(false);
+    // Persist the latest load number across renders without triggering another render.
     const loadSequence = useRef(0);
 
     const load = useCallback(async () => {
+        // Starting a load makes every earlier load's saved number out of date.
         const sequence = ++loadSequence.current;
-        const names = await context.fetchBuddyRequest();
-        if (sequence !== loadSequence.current) return;
-        const people = await Promise.all((Array.isArray(names) ? names : []).map((n) => context.fetchUserByUsername(n)));
-        // Profile lookups can finish after a later notification or pull-to-refresh.
-        // Only the newest load may replace the list or stop its refresh indicator.
-        if (sequence !== loadSequence.current) return;
-        setRequests(people.filter(Boolean));
-        setRefreshing(false);
+        try {
+            const names = await context.fetchBuddyRequest();
+            // Skip superseded lists before spending time fetching their profiles.
+            if (sequence !== loadSequence.current) return;
+            // The networking layer can return an Error instead of rejecting.
+            if (!Array.isArray(names)) throw new Error("Invalid buddy request list");
+            const people = await Promise.all(names.map((n) => context.fetchUserByUsername(n)));
+            // Profile lookups can finish after a later refresh or accept/decline action.
+            if (sequence !== loadSequence.current) return;
+            setRequests(people.filter(Boolean));
+        } catch {
+            // An old failure must not show an alert over a newer refresh or completed action.
+            if (sequence !== loadSequence.current) return;
+            // Keep previously loaded requests; allow pull-to-refresh after an initial failure.
+            setRequests((list) => list ?? []);
+            Alert.alert("Couldn't load buddy requests", "Please pull down to try again.");
+        } finally {
+            // A superseded load must not stop the spinner belonging to the latest load.
+            if (sequence === loadSequence.current) setRefreshing(false);
+        }
     }, [context.token]);
 
     const notificationIdentifier = route?.params?.notificationIdentifier;
@@ -62,6 +76,11 @@ const BuddyRequestsScreen = ({navigation, route}) => {
                 Alert.alert("Couldn’t add buddy", "Please try accepting the request again.");
                 return;
             }
+            // Invalidate after success so refreshes started during acceptance are covered too.
+            // Their stale results must not put this person back into the displayed list.
+            loadSequence.current += 1;
+            // Those invalidated loads can no longer clear their spinner in finally.
+            setRefreshing(false);
             setRequests((list) => list.filter((p) => p.username !== person.username));
             setAdded({id: Date.now(), name: person.firstname || person.username});
             // A chat or achievement problem must not undo a buddy that was added.
@@ -76,6 +95,10 @@ const BuddyRequestsScreen = ({navigation, route}) => {
     };
 
     const decline = (person) => {
+        // Decline removes the row immediately; pending refreshes must not restore it.
+        loadSequence.current += 1;
+        // Clear the spinner here because invalidated loads no longer own it.
+        setRefreshing(false);
         context.rejectBuddyRequest(person.username);
         setRequests((list) => list.filter((p) => p.username !== person.username));
     };
