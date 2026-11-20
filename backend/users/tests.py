@@ -633,6 +633,69 @@ class ProfileQuestsTest(ProfileViewTestCase):
         self.assertNotIn("user_name", quest)
 
 
+class ProfileAchievementsTest(ProfileViewTestCase):
+    """Tests for privateowner's stats and achievements on their profile (issue #138)"""
+
+    def setUp(self) -> None:
+        super().setUp()
+        # This month's XP and the XP toward their next level are different numbers, so the profile can't mix them up
+        self.owner_meta.num_quests_completed = 5
+        self.owner_meta.level = 2
+        self.owner_meta.monthly_xp = 40
+        self.owner_meta.xp_carryover = 3
+        self.owner_meta.save()
+
+    def progress(self, user_data, title):
+        achievement = next(a for a in user_data["achievements"] if a["title"] == title)
+        return achievement["progress"], achievement["threshold"]
+
+    def assert_no_stats(self, user_data):
+        for hidden in ["achievements", "num_quests_completed", "monthly_xp"]:
+            self.assertNotIn(hidden, user_data)
+
+    def test_profiles_show_every_achievement_with_progress(self) -> None:
+        user_data = self.view_owner(APIClient())
+        self.assertEqual(len(user_data["achievements"]), 12)
+        self.assertEqual(self.progress(user_data, "Quest Taker"), (5, 5))
+        self.assertEqual(self.progress(user_data, "Adventurer"), (5, 15))
+        self.assertEqual(self.progress(user_data, "Greenhorn"), (2, 2))
+
+    def test_achievements_match_their_own_achievements_screen(self) -> None:
+        _, stranger_client = self.make_user("stranger", "5550013")
+        own_screen = self.owner_client.get(reverse("get-achievements"))
+        self.assertEqual(own_screen.status_code, 200)
+        self.assertEqual(self.view_owner(stranger_client)["achievements"], own_screen.data)
+
+    def test_profiles_show_quests_done_and_xp_this_month(self) -> None:
+        user_data = self.view_owner(APIClient())
+        self.assertEqual(user_data["num_quests_completed"], 5)
+        self.assertEqual(user_data["monthly_xp"], 40)
+
+    def test_buddies_see_achievements_on_a_buddies_only_profile(self) -> None:
+        _, friend_client = self.make_buddy()
+        self.set_visibility("buddies")
+        user_data = self.view_owner(friend_client)
+        self.assertEqual(user_data["monthly_xp"], 40)
+        self.assertEqual(self.progress(user_data, "Friendly"), (1, 1))
+
+    def test_buddies_only_profiles_hide_achievements_and_stats_from_other_users(self) -> None:
+        _, stranger_client = self.make_user("stranger", "5550013")
+        self.set_visibility("buddies")
+        self.assert_no_stats(self.view_owner(stranger_client))
+
+    def test_only_me_profiles_hide_achievements_and_stats_even_from_buddies(self) -> None:
+        _, friend_client = self.make_buddy()
+        self.set_visibility("only_me")
+        self.assert_no_stats(self.view_owner(friend_client))
+
+    def test_users_without_profile_info_still_load(self) -> None:
+        self.owner_meta.delete()
+        user_data = self.view_owner(APIClient())
+        self.assertEqual(user_data["achievements"], [])
+        self.assertIsNone(user_data["num_quests_completed"])
+        self.assertIsNone(user_data["monthly_xp"])
+
+        
 class ProfilePrivacyTest(ProfileViewTestCase):
     """Tests for set_profile_privacy and how public, buddies-only and only-me profiles look to other users"""
     def assert_locked(self, user_data, visibility):

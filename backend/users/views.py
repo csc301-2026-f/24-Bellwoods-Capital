@@ -29,6 +29,7 @@ from taggit.models import Tag
 import pytz
 
 # App-specific imports
+from achievements.views import achievements_for
 from journeys.serializers import *
 from notifications.expo import send_push_to_user
 from questdata.models import *
@@ -598,6 +599,9 @@ def fetch_user_by_username(request):
             "bio": bio,
             "public_quests": ProfileQuestSerializer(quests_on_profile(request.user, user), many=True,
                                                     context={"request": request}).data,
+            "num_quests_completed": meta.num_quests_completed if meta else None,
+            "monthly_xp": meta.monthly_xp if meta else None,
+            "achievements": achievements_for(user, meta) if meta else [],
         }
         return Response({"user": user_data})
     except Exception as e:

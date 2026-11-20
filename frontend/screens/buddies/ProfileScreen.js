@@ -142,7 +142,6 @@ const BuddyProfile = ({navigation, username}) => {
     const name = `${person.firstname || ""} ${person.lastname || ""}`.trim() || username;
     const achievements = Array.isArray(person.achievements) ? person.achievements : [];
     const quests = Array.isArray(person.public_quests) ? person.public_quests : [];
-    const questsDone = person.xp_carryover != null ? Math.ceil(person.xp_carryover / 10) : null;
     // The server leaves out the level and stats when the profile is buddies-only and you aren't their buddy,
     // or when it's only-me and you aren't them.
     const locked = !!person.profile_visibility && person.profile_visibility !== "public" && person.level === undefined;
@@ -180,8 +179,8 @@ const BuddyProfile = ({navigation, username}) => {
             {locked ? null : (
             <View style={{flexDirection: "row", gap: 10}}>
                 <Stat value={person.level} label="Level"/>
-                <Stat value={questsDone} label="Quests done"/>
-                <Stat value={person.xp_carryover} label="XP this month"/>
+                <Stat value={person.num_quests_completed} label="Quests done"/>
+                <Stat value={person.monthly_xp} label="XP this month"/>
             </View>
             )}
 
