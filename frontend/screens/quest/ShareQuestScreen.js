@@ -100,7 +100,8 @@ const ShareQuestScreen = ({navigation, route}) => {
                     errors[0] || "Your selected chats are kept so you can try again.");
                 return;
             }
-            navigation.popToTop();
+            if (purpose === "invite") navigation.goBack();
+            else navigation.popToTop();
         } catch {
             Alert.alert("Messages could not be sent", "Please check your connection and try again.");
         } finally {
@@ -118,8 +119,10 @@ const ShareQuestScreen = ({navigation, route}) => {
 
     return (
         <Screen
+            keyboard
             scroll
-            header={<NavBar title={title} backIcon="x" onBack={() => navigation.popToTop()}/>}
+            header={<NavBar title={title} backIcon="x" onBack={() => purpose === "invite"
+                ? navigation.goBack() : navigation.popToTop()}/>}
             footer={<Button title={buttonTitle} disabled={busy || !selected.length || !message.trim()} onPress={done}/>}
             contentStyle={{gap: 14}}
         >

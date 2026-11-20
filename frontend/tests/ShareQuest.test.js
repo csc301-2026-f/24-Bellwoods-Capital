@@ -30,6 +30,14 @@ it("requires a recipient before sending", async () => {
     expect(n.sendQuestShareMessage).not.toHaveBeenCalled();
 });
 
+it("closes an invite with goBack", async () => {
+    const {findByLabelText, navigation} = renderScreen(ShareQuestScreen,
+        {network: network(), params: {quest, purpose: "invite"}});
+    fireEvent.press(await findByLabelText("Back"));
+    expect(navigation.goBack).toHaveBeenCalledTimes(1);
+    expect(navigation.popToTop).not.toHaveBeenCalled();
+});
+
 it("shares an invited quest and preserves a failed recipient for retry", async () => {
     const n = network();
     n.sendQuestShareMessage.mockResolvedValueOnce({ok: false, error: "Try again"})
@@ -42,7 +50,8 @@ it("shares an invited quest and preserves a failed recipient for retry", async (
         "c1", 5, "built_in", expect.any(String), "invite", ""));
     expect(navigation.popToTop).not.toHaveBeenCalled();
     fireEvent.press(getByText("Send to 1 chat"));
-    await waitFor(() => expect(navigation.popToTop).toHaveBeenCalled());
+    await waitFor(() => expect(navigation.goBack).toHaveBeenCalledTimes(1));
+    expect(navigation.popToTop).not.toHaveBeenCalled();
     expect(n.sendQuestShareMessage).toHaveBeenCalledTimes(2);
 });
 

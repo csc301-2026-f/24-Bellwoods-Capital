@@ -67,8 +67,8 @@ const ChatScreen = ({navigation, route}) => {
             const quest = rawQuest ? {...rawQuest,
                 ...(field === "submitted_quest" ? {is_user_quest: true} : {}),
                 ...(field === "ai_generated_user_quest" ? {is_ai_generated: true} : {})} : null;
-            // Quests shared from someone's own library are added to yours under Shared (as before).
-            if (!mine && m.share_purpose === "invite"
+            // Quests shared from someone's own library are added to yours under Shared.
+            if (!mine && m.share_purpose !== "share"
                 && field === "submitted_quest" && quest && !added.current.has(quest.id)) {
                 added.current.add(quest.id);
                 context.addSharedQuest(quest.id);

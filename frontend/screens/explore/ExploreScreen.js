@@ -582,7 +582,7 @@ const ExploreScreen = ({navigation, route}) => {
                             {icon: "paper-plane-tilt", title: "Share with a buddy", run: () => {
                                 const quest = options;
                                 setOptions(null);
-                                navigation.navigate("Share Quest", {quest, journey: journeyMap[quest.id] || null,
+                                navigation.navigate("Share Quest", {quest, journey: journeyMap.get(quest.id) || null,
                                     purpose: "invite"});
                             }},
                             {icon: "heart", title: options.is_playlist === true || options.is_playlist === "True"
