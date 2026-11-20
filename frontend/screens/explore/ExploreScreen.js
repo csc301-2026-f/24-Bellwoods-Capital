@@ -14,7 +14,8 @@ import {
 } from "../../ui";
 import {categoryForJourney} from "../../theme/tokens";
 import {
-    categoryForQuest, difficultyLabel, journeyByQuestId, minutesLabel, questMeta, realText, shortJourneyName,
+    categoryForQuest, difficultyLabel, journeyByQuestId, journeyPhoto, minutesLabel, questMeta, questPhoto, realText,
+    shortJourneyName,
 } from "../../utils/questHelpers";
 
 const COOLDOWN_MS = 24 * 60 * 60 * 1000;
@@ -323,6 +324,7 @@ const ExploreScreen = ({navigation, route}) => {
                     title={item.name}
                     meta={isPurchased(item) ? `Unlocked · ${questMeta(item, journeyMap)}` : questMeta(item, journeyMap)}
                     category={categoryForQuest(item, journeyMap)}
+                    image={questPhoto(item)}
                     onPress={() => openQuest(item)}
                     onLongPress={() => setOptions(item)}
                 />
@@ -379,7 +381,7 @@ const ExploreScreen = ({navigation, route}) => {
                     {activeShown.map((j) => (
                         <Pressable key={j.id} onPress={() => navigation.navigate("Journey Details", {journey: j})}>
                             <Card>
-                                <Illustration name={categoryForJourney(j.name)} height={110}/>
+                                <Illustration name={categoryForJourney(j.name)} uri={journeyPhoto(j)} height={110}/>
                                 <View style={{padding: 18, paddingTop: 14, gap: 8}}>
                                     <View style={{flexDirection: "row", alignItems: "center", gap: 8}}>
                                         <Txt variant="cardTitle" style={{flex: 1}}>{j.name}</Txt>
@@ -400,7 +402,7 @@ const ExploreScreen = ({navigation, route}) => {
                 <Pressable onPress={() => navigation.navigate("Journey Details", {journey: item})}
                            style={({pressed}) => ({flexDirection: "row", alignItems: "center", gap: 14,
                                paddingVertical: 10, opacity: pressed ? 0.7 : 1})}>
-                    <Illustration name={categoryForJourney(item.name)} width={64} height={64} radius={16}/>
+                    <Illustration name={categoryForJourney(item.name)} uri={journeyPhoto(item)} width={64} height={64} radius={16}/>
                     <View style={{flex: 1, gap: 2}}>
                         <Txt variant="bodyStrong">{item.name}</Txt>
                         <Txt variant="caption" color={colors.ink2}>{(item.quests || []).length} quests</Txt>

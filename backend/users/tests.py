@@ -669,3 +669,300 @@ class ProfilePrivacyTest(TestCase):
         friend.buddy.remove(self.owner)
         self.assert_locked(self.view_owner(friend_client))
         
+
+
+class PublicQuestsOnProfileTest(TestCase):
+    """fetch_user_by_username lists the quests the person made that the viewer may see."""
+
+    def setUp(self) -> None:
+        self.owner = User.objects.create_user(username="maker", email="maker@example.com", password="pass12345")
+        UserMeta.objects.create(user=self.owner, firstname="Quest", lastname="Maker", age=20, phone_number="5550101")
+        self.buddy = self.make_user("makerbuddy", "5550102")
+        self.stranger = self.make_user("stranger", "5550103")
+        self.owner.buddy.add(self.buddy)
+        self.buddy.buddy.add(self.owner)
+        for name, access in [("For everyone", AccessibleBy.EVERYONE), ("For friends", AccessibleBy.FRIENDS),
+                             ("Just me", AccessibleBy.PRIVATE)]:
+            SubmittedQuest.objects.create(name=name, email="maker@example.com", user_name="maker",
+                                          created_by=self.owner, access=access)
+        # Someone else's quest the owner saved to their library isn't theirs to show.
+        SubmittedQuest.objects.create(name="Saved copy", email="maker@example.com", user_name="maker",
+                                      created_by=self.owner, access=AccessibleBy.EVERYONE, is_shared=True)
+
+    def make_user(self, username, phone_number):
+        user = User.objects.create_user(username=username, email=f"{username}@example.com", password="pass12345")
+        UserMeta.objects.create(user=user, firstname="Other", lastname="User", age=20, phone_number=phone_number)
+        return user
+
+    def quests_seen_by(self, viewer):
+        client = APIClient()
+        client.force_authenticate(user=viewer)
+        response = client.post(reverse("api-fetch-user-by-username"), data={"username": "maker"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        return response.data["user"]["public_quests"]
+
+    def test_stranger_sees_only_everyone_quests(self) -> None:
+        quests = self.quests_seen_by(self.stranger)
+        self.assertEqual([q["name"] for q in quests], ["For everyone"])
+
+    def test_buddy_also_sees_friends_quests(self) -> None:
+        names = {q["name"] for q in self.quests_seen_by(self.buddy)}
+        self.assertEqual(names, {"For everyone", "For friends"})
+
+    def test_creator_email_is_not_shared(self) -> None:
+        quest = self.quests_seen_by(self.stranger)[0]
+        self.assertNotIn("email", quest)
+        self.assertTrue(quest["is_user_quest"])
+
+    def test_private_profile_hides_quests_from_strangers(self) -> None:
+        UserMeta.objects.filter(user=self.owner).update(is_private=True)
+        client = APIClient()
+        client.force_authenticate(user=self.stranger)
+        response = client.post(reverse("api-fetch-user-by-username"), data={"username": "maker"}, format="json")
+        self.assertNotIn("public_quests", response.data["user"])
+
+    def test_request_status(self) -> None:
+        Buddy_Request.objects.create(from_user=self.stranger, to_user=self.owner)
+        client = APIClient()
+        client.force_authenticate(user=self.stranger)
+        response = client.post(reverse("api-fetch-user-by-username"), data={"username": "maker"}, format="json")
+        self.assertEqual(response.data["user"]["request_status"], "sent")
+
+
+class SuggestedBuddiesTest(TestCase):
+    """suggested_buddies: friends of buddies first, then other users; ?q searches everyone."""
+
+    def setUp(self) -> None:
+        self.me = self.make_user("me", "5550201", monthly_xp=0)
+        self.robbie = self.make_user("robbie", "5550202", monthly_xp=5)
+        self.ana = self.make_user("ana", "5550203", monthly_xp=0)      # Robbie's buddy
+        self.bo = self.make_user("bo", "5550204", monthly_xp=500)      # not connected, very active
+        self.cy = self.make_user("cy", "5550205", monthly_xp=1)        # Robbie's buddy, asked me
+        self.befriend(self.me, self.robbie)
+        self.befriend(self.robbie, self.ana)
+        self.befriend(self.robbie, self.cy)
+        Buddy_Request.objects.create(from_user=self.cy, to_user=self.me)
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.me)
+
+    def make_user(self, username, phone_number, monthly_xp):
+        user = User.objects.create_user(username=username, email=f"{username}@example.com", password="pass12345")
+        UserMeta.objects.create(user=user, firstname=username.title(), lastname="Test", age=20,
+                                phone_number=phone_number, monthly_xp=monthly_xp)
+        return user
+
+    def befriend(self, a, b):
+        a.buddy.add(b)
+        b.buddy.add(a)
+
+    def get(self, **params):
+        response = self.client.get(reverse("api-suggested-buddies"), params)
+        self.assertEqual(response.status_code, 200)
+        return response.data["users"]
+
+    def test_friends_of_buddies_come_first(self) -> None:
+        users = self.get()
+        names = [u["username"] for u in users]
+        self.assertEqual(names[:2], ["cy", "ana"])  # Cy asked me first; both share Robbie
+        self.assertIn("bo", names)
+        self.assertNotIn("robbie", names)  # already a buddy
+        self.assertNotIn("me", names)
+        cy, ana = users[0], users[1]
+        self.assertEqual(cy["mutual_count"], 1)
+        self.assertEqual(cy["mutual_names"], ["Robbie"])
+        self.assertEqual(cy["status"], "received")
+        self.assertEqual(cy["reason"], "Wants to be your buddy")
+        self.assertEqual(ana["reason"], "Buddies with Robbie")
+        bo = next(u for u in users if u["username"] == "bo")
+        self.assertIsNone(bo["reason"])  # only suggested because he's active
+
+    def test_shared_group_chats_and_interests_count(self) -> None:
+        from inbox.models import Chat
+        dee = self.make_user("dee", "5550206", monthly_xp=0)
+        eve = self.make_user("eve", "5550207", monthly_xp=0)
+        chat = Chat.objects.create(name="Morning walkers")
+        chat.members.add(self.me, dee, self.robbie)
+        UserMeta.objects.get(user=self.me).interests.add("kindness", "sleep")
+        UserMeta.objects.get(user=eve).interests.add("kindness")
+        users = self.get()
+        reasons = {u["username"]: u["reason"] for u in users}
+        self.assertEqual(reasons["dee"], "In Morning walkers with you")
+        self.assertEqual(reasons["eve"], "Also into kindness")
+        names = [u["username"] for u in users]
+        # Mutual buddies outrank a shared chat, which outranks a shared interest, which outranks activity.
+        self.assertLess(names.index("ana"), names.index("dee"))
+        self.assertLess(names.index("dee"), names.index("eve"))
+        self.assertLess(names.index("eve"), names.index("bo"))
+
+    def test_search_filters_everyone_including_buddies(self) -> None:
+        self.assertEqual([u["username"] for u in self.get(q="ro")], ["robbie"])
+        self.assertEqual(self.get(q="ro")[0]["status"], "buddy")
+        self.assertEqual([u["username"] for u in self.get(q="Bo")], ["bo"])
+        self.assertEqual(self.get(q="zzz"), [])
+
+    def test_people_you_asked_move_to_pending(self) -> None:
+        Buddy_Request.objects.create(from_user=self.me, to_user=self.bo)
+        response = self.client.get(reverse("api-suggested-buddies"))
+        self.assertNotIn("bo", [u["username"] for u in response.data["users"]])
+        self.assertEqual([u["username"] for u in response.data["pending"]], ["bo"])
+        self.assertEqual(response.data["pending"][0]["status"], "sent")
+        # Searching still finds them, marked as asked.
+        self.assertEqual(self.get(q="bo")[0]["status"], "sent")
+        self.assertNotIn("pending", self.client.get(reverse("api-suggested-buddies"), {"q": "bo"}).data)
+
+    def test_inactive_accounts_are_left_out(self) -> None:
+        User.objects.filter(username="bo").update(is_active=False)
+        self.assertNotIn("bo", [u["username"] for u in self.get()])
+        self.assertEqual(self.get(q="bo"), [])
+
+    def test_requires_login(self) -> None:
+        self.assertEqual(APIClient().get(reverse("api-suggested-buddies")).status_code, 401)
+
+    def test_random_match_skips_buddies_people_asked_and_inactive_accounts(self) -> None:
+        Buddy_Request.objects.create(from_user=self.me, to_user=self.bo)
+        Buddy_Request.objects.create(from_user=self.me, to_user=self.ana)
+        User.objects.filter(username="cy").update(is_active=False)
+        for _ in range(5):
+            response = self.client.get(reverse("api-get-random-user"))
+            self.assertEqual(response.data, {"details": "No random buddy match."})  # Robbie is a buddy
+        dee = self.make_user("dee", "5550206", monthly_xp=0)
+        self.assertEqual(self.client.get(reverse("api-get-random-user")).data, {"username": dee.username})
+
+
+@mock.patch("users.views.send_push_to_user")
+class BuddyRequestAuthTest(TestCase):
+    """The buddy endpoints act as the signed-in user, never as a username from the body"""
+
+    ENDPOINTS = {
+        "send": "api-send-buddy-request",
+        "accept": "api-accept-buddy-request",
+        "reject": "api-reject-buddy-request",
+        "requests": "api-fetch-buddy-request",
+        "buddies": "api-fetch-buddy",
+        "is_buddy": "api-fetch-buddy-by-username",
+    }
+
+    def setUp(self) -> None:
+        self.alice, self.alice_client = self.make_user("alice", "5550101")
+        self.bob, self.bob_client = self.make_user("bob", "5550102")
+        self.carol, self.carol_client = self.make_user("carol", "5550103")
+
+    def make_user(self, username, phone_number):
+        user = User.objects.create_user(username=username, email=f"{username}@example.com", password="pass12345")
+        UserMeta.objects.create(user=user, firstname=username.title(), lastname="User", age=20, phone_number=phone_number)
+        token, _ = Token.objects.get_or_create(user=user)
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION="Token " + token.key)
+        return user, client
+
+    def post(self, client, endpoint, data):
+        return client.post(reverse(self.ENDPOINTS[endpoint]), data=data, format="json")
+
+    def is_buddy(self, a, b):
+        return a.buddy.filter(pk=b.pk).exists()
+
+    # Signed out
+
+    def test_signed_out_is_401_on_every_endpoint(self, _push) -> None:
+        bodies = {
+            "send": {"from": "alice", "to": "bob"},
+            "accept": {"from": "alice", "to": "bob"},
+            "reject": {"from": "alice", "to": "bob"},
+            "requests": {"user": "bob"},
+            "buddies": {"user": "bob"},
+            "is_buddy": {"username": "bob", "buddy_username": "alice"},
+        }
+        Buddy_Request.objects.create(from_user=self.alice, to_user=self.bob)
+        self.alice.buddy.add(self.carol)
+        self.carol.buddy.add(self.alice)
+        for endpoint, body in bodies.items():
+            for client in (APIClient(), self.null_auth_client()):
+                with self.subTest(endpoint=endpoint, header=client._credentials):
+                    response = self.post(client, endpoint, body)
+                    self.assertEqual(response.status_code, 401)
+        # Nothing changed hands.
+        self.assertTrue(Buddy_Request.objects.filter(from_user=self.alice, to_user=self.bob).exists())
+        self.assertFalse(self.is_buddy(self.alice, self.bob))
+        _push.assert_not_called()
+
+    def null_auth_client(self):
+        """What the App Store build (3.0.1) sends: an `Authorization: null` header"""
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION="null")
+        return client
+
+    def test_signed_out_reads_still_return_empty_values(self, _push) -> None:
+        # The 3.0.1 app reads these fields without checking the status code.
+        self.assertEqual(self.post(APIClient(), "requests", {"user": "bob"}).json()["requests"], [])
+        self.assertEqual(self.post(APIClient(), "buddies", {"user": "bob"}).json()["requests"], [])
+        self.assertIs(self.post(APIClient(), "is_buddy", {"username": "bob", "buddy_username": "a"}).json()["is_buddy"], False)
+
+    # Acting as someone else
+
+    def test_cannot_send_a_request_as_someone_else(self, _push) -> None:
+        response = self.post(self.carol_client, "send", {"from": "alice", "to": "bob"})
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Buddy_Request.objects.exists())
+        _push.assert_not_called()
+
+    def test_cannot_accept_a_request_sent_to_someone_else(self, _push) -> None:
+        Buddy_Request.objects.create(from_user=self.alice, to_user=self.bob)
+        response = self.post(self.carol_client, "accept", {"from": "alice", "to": "bob"})
+        self.assertEqual(response.status_code, 403)
+        # Leaving `to` out acts as carol, who has no request from alice.
+        response = self.post(self.carol_client, "accept", {"from": "alice"})
+        self.assertEqual(response.status_code, 404)
+        # Alice can't accept her own request on bob's behalf either.
+        response = self.post(self.alice_client, "accept", {"from": "alice", "to": "bob"})
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(self.is_buddy(self.alice, self.bob))
+        self.assertTrue(Buddy_Request.objects.filter(from_user=self.alice, to_user=self.bob).exists())
+
+    def test_cannot_reject_a_request_sent_to_someone_else(self, _push) -> None:
+        Buddy_Request.objects.create(from_user=self.alice, to_user=self.bob)
+        response = self.post(self.carol_client, "reject", {"from": "alice", "to": "bob"})
+        self.assertEqual(response.status_code, 403)
+        response = self.post(self.carol_client, "reject", {"from": "alice"})
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(Buddy_Request.objects.filter(from_user=self.alice, to_user=self.bob).exists())
+
+    def test_cannot_read_someone_elses_requests_or_buddies(self, _push) -> None:
+        Buddy_Request.objects.create(from_user=self.alice, to_user=self.bob)
+        self.bob.buddy.add(self.carol)
+        self.carol.buddy.add(self.bob)
+        self.assertEqual(self.post(self.alice_client, "requests", {"user": "bob"}).status_code, 403)
+        self.assertEqual(self.post(self.alice_client, "buddies", {"user": "bob"}).status_code, 403)
+        response = self.post(self.alice_client, "is_buddy", {"username": "bob", "buddy_username": "carol"})
+        self.assertEqual(response.status_code, 403)
+
+    # Acting as yourself, with or without the old body fields
+
+    def test_send_and_accept_with_old_body_fields(self, push) -> None:
+        response = self.post(self.alice_client, "send", {"from": "alice", "to": "bob"})
+        self.assertEqual(response.data["response"], "Buddy request sent!")
+        push.assert_called_once()
+        self.assertEqual(self.post(self.bob_client, "requests", {"user": "bob"}).data["requests"], ["alice"])
+        response = self.post(self.bob_client, "accept", {"from": "alice", "to": "bob"})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(self.is_buddy(self.alice, self.bob))
+        self.assertTrue(self.is_buddy(self.bob, self.alice))
+        self.assertFalse(Buddy_Request.objects.exists())
+        response = self.post(self.alice_client, "is_buddy", {"username": "alice", "buddy_username": "bob"})
+        self.assertIs(response.data["is_buddy"], True)
+        names = [b["username"] for b in self.post(self.alice_client, "buddies", {"user": "alice"}).data["requests"]]
+        self.assertEqual(names, ["bob"])
+
+    def test_send_reject_and_read_without_body_usernames(self, _push) -> None:
+        self.assertEqual(self.post(self.alice_client, "send", {"to": "bob"}).data["response"], "Buddy request sent!")
+        self.assertEqual(self.post(self.bob_client, "requests", {}).data["requests"], ["alice"])
+        self.assertEqual(self.post(self.bob_client, "reject", {"from": "alice"}).status_code, 200)
+        self.assertFalse(Buddy_Request.objects.exists())
+        self.assertFalse(self.is_buddy(self.alice, self.bob))
+        self.assertEqual(self.post(self.bob_client, "buddies", {}).data["requests"], [])
+        self.assertIs(self.post(self.bob_client, "is_buddy", {"buddy_username": "alice"}).data["is_buddy"], False)
+
+    def test_sending_back_a_pending_request_makes_buddies(self, _push) -> None:
+        Buddy_Request.objects.create(from_user=self.alice, to_user=self.bob)
+        self.assertEqual(self.post(self.bob_client, "send", {"to": "alice"}).data["response"], "Buddies!")
+        self.assertTrue(self.is_buddy(self.alice, self.bob))
+        self.assertFalse(Buddy_Request.objects.exists())

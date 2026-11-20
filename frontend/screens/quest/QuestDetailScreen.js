@@ -9,7 +9,8 @@ import {
     cancelReminder, clockLabel, loadReminder, nextAt, reminderOptions, scheduleReminder, timeLabel,
 } from "../../utils/questReminder";
 import {
-    categoryForQuest, difficultyLabel, journeyByQuestId, journeyLabel, minutesLabel, paragraph, realText, splitSteps,
+    categoryForQuest, difficultyLabel, journeyByQuestId, journeyLabel, minutesLabel, paragraph, questPhoto, realText,
+    splitSteps,
 } from "../../utils/questHelpers";
 
 /**
@@ -112,7 +113,7 @@ const QuestDetailScreen = ({route, navigation}) => {
                 setVisible={setShareOpen}
             />
             <ScrollView contentContainerStyle={{paddingBottom: 24}} showsVerticalScrollIndicator={false}>
-                <Illustration name={category} height={300}/>
+                <Illustration name={category} uri={questPhoto(quest)} height={300}/>
                 <View style={{position: "absolute", top: insets.top + 8, left: 20, right: 20, flexDirection: "row",
                     gap: 10}}>
                     <IconButton icon="arrow-left" filled onPress={() => navigation.goBack()} accessibilityLabel="Back"/>

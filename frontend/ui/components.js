@@ -438,7 +438,7 @@ export const IconWell = ({icon, color = colors.ink2, bg = colors.sunken, size: d
 );
 
 /** One row in a quest list: category thumbnail, title, meta line, and a trailing element. */
-export const QuestRow = ({title, meta, category = "focus", onPress, onLongPress, right, titleColor, testID,
+export const QuestRow = ({title, meta, category = "focus", image, onPress, onLongPress, right, titleColor, testID,
                              accessibilityLabel, accessibilityHint, accessibilityRole, accessibilityState}) => (
     <PressScale
         testID={testID}
@@ -455,7 +455,7 @@ export const QuestRow = ({title, meta, category = "focus", onPress, onLongPress,
         scaleTo={0.98}
         contentStyle={({pressed}) => [styles.questRow, {opacity: pressed ? 0.75 : 1}]}
     >
-        <Illustration name={category} width={56} height={56} radius={radius.thumb}/>
+        <Illustration name={category} uri={image} width={56} height={56} radius={radius.thumb}/>
         <View style={{flex: 1, gap: 2}}>
             <Txt variant="bodyStrong" color={titleColor} numberOfLines={1}>{title}</Txt>
             {meta ? <Txt variant="caption" color={colors.ink2} numberOfLines={1}>{meta}</Txt> : null}

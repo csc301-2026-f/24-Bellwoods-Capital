@@ -4,7 +4,7 @@ import {useFocusEffect} from "@react-navigation/native";
 import {NetworkContext} from "../../contexts/Networking";
 import {
     Avatar, Button, Card, Chip, Divider, EmptyState, Icon, IconButton, Loading, Screen, Segmented, TitleRow, Txt, colors,
-    initialsFor, tintFor, usePop,
+    initialsFor, tintFor, usePop, Toast,
 } from "../../ui";
 import {RankUpProvider, RankUpRow, useFocusGuard, useRankUp} from "../../components/animations/RankUp";
 import RankUpCelebration from "../../components/animations/RankUpCelebration";
@@ -20,11 +20,22 @@ const daysUntilNextMonth = () => {
 };
 
 /** Buddies tab (Figma: 05 Buddies): chats and the leaderboard in one place. */
-const BuddiesScreen = ({navigation}) => {
+const BuddiesScreen = ({navigation, route}) => {
     const context = useContext(NetworkContext);
     const [tab, setTab] = useState(0);
     const [chats, setChats] = useState(null);
-    const [requests, setRequests] = useState([]);
+    const [loadedRequests, setRequests] = useState([]);
+    const [chatAccessNotice, setChatAccessNotice] = useState("");
+    // Consume the fallback explanation once so later visits do not replay an old notice.
+    useFocusEffect(useCallback(() => {
+        const notice = route?.params?.chatAccessNotice;
+        if (!notice) return;
+        setChatAccessNotice(notice);
+        navigation.setParams({chatAccessNotice: undefined});
+    }, [navigation, route?.params?.chatAccessNotice]));
+    // The app keeps the live list of requests up to date (Networking.js checks every few seconds), so use it,
+    // even when it's empty; the list loaded with the chats is only a fallback.
+    const requests = Array.isArray(context.buddy_requests) ? context.buddy_requests : loadedRequests;
     const [refreshing, setRefreshing] = useState(false);
     const [scope, setScope] = useState("everyone");
     const [board, setBoard] = useState(null);
@@ -133,6 +144,8 @@ const BuddiesScreen = ({navigation}) => {
     };
 
     const openChat = (chat) => navigation.navigate("Chat", {
+        // A reused Chat route must not keep a previous notification's entry flags.
+        fromNotification: false, notificationIdentifier: undefined,
         chat_id: chat.chat_id, name: chat.rawName, title: chat.displayName, chat_members: chat.members,
         chat_admins: chat.admins, profile_picture: chat.picture,
     });
@@ -275,8 +288,10 @@ const BuddiesScreen = ({navigation}) => {
     return (
         <RankUpProvider value={rankUpState}>
             <Screen tab padded={false} header={header} contentStyle={{paddingTop: 0}}
-                    overlay={tab === 1 ? <RankUpCelebration boardName={scope === "everyone" ? "Everyone" : "Buddies"}/>
-                        : null}>
+                    overlay={<>
+                        {tab === 1 ? <RankUpCelebration boardName={scope === "everyone" ? "Everyone" : "Buddies"}/> : null}
+                        <Toast visible={!!chatAccessNotice} text={chatAccessNotice} onHide={() => setChatAccessNotice("")}/>
+                    </>}>
                 {tab === 0 ? chatList : leaderboard}
             </Screen>
         </RankUpProvider>
