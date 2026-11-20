@@ -7,6 +7,7 @@ import {ChatSelectModal} from "../../components/ChatSelectModal";
 import {TIME_BUCKETS, matchesTime} from "../filters/timeFilter";
 import {DIFFICULTY_BUCKETS, matchesDifficulty} from "../filters/difficultyFilter";
 import {RECENT_OPTIONS, buildLastCompleted, matchesRecent} from "../filters/recentFilter";
+import {filterJourneyOptions, matchesJourneyQuery} from "../filters/journeyFilter";
 import {
     Button, Card, Chip, Coins, Divider, EmptyState, Icon, IconWell, Illustration, Loading, ProgressBar, QuestRow,
     Screen, SearchField, Segmented, Sheet, Tag, TitleRow, Toast, Txt, colors,
@@ -67,6 +68,9 @@ const ExploreScreen = ({navigation, route}) => {
     const [search, setSearch] = useState("");
     const [filterOpen, setFilterOpen] = useState(false);
     const [selectedJourneys, setSelectedJourneys] = useState(new Set());
+    const [journeyQuery, setJourneyQuery] = useState("");
+    const [selectedOnly, setSelectedOnly] = useState(false);
+    const [journeyCatalogQuery, setJourneyCatalogQuery] = useState("");
     const [times, setTimes] = useState(new Set());
     const [difficulties, setDifficulties] = useState(new Set());
     const [recent, setRecent] = useState(new Set());
@@ -120,6 +124,16 @@ const ExploreScreen = ({navigation, route}) => {
     }, [tab]);
 
     const journeys = Array.isArray(context.journeys) ? context.journeys : [];
+    const selectedOnlyActive = selectedOnly && selectedJourneys.size > 0;
+    const visibleJourneys = filterJourneyOptions(journeys, {
+        query: journeyQuery,
+        selectedIds: selectedJourneys,
+        selectedOnly: selectedOnlyActive,
+    });
+    const journeyNeedle = journeyQuery.trim().toLowerCase();
+    const showOther = selectedOnlyActive
+        ? selectedJourneys.has(OTHER)
+        : !journeyNeedle || "other quests".includes(journeyNeedle);
     const journeyMap = useMemo(() => journeyByQuestId(journeys), [journeys]);
     const filterState = {search, selectedJourneys, times, difficulties, recent, lastCompleted};
     const results = useMemo(() => filterQuests(quests, journeys, filterState),
@@ -132,6 +146,22 @@ const ExploreScreen = ({navigation, route}) => {
         setTimes(new Set());
         setDifficulties(new Set());
         setRecent(new Set());
+        setJourneyQuery("");
+        setSelectedOnly(false);
+    };
+
+    const closeFilter = () => {
+        setFilterOpen(false);
+        setJourneyQuery("");
+        setSelectedOnly(false);
+    };
+
+    const toggleJourney = (id) => {
+        setSelectedJourneys((prev) => {
+            const next = toggleIn(prev, id);
+            if (next.size === 0) setSelectedOnly(false);
+            return next;
+        });
     };
 
     const activeChips = [
@@ -322,44 +352,69 @@ const ExploreScreen = ({navigation, route}) => {
     );
 
     // ---------- Journeys ----------
+    const restingJourneys = journeys.filter((j) => !active.some((a) => a.id === j.id));
+    const activeShown = active.filter((j) => matchesJourneyQuery(j, journeyCatalogQuery));
+    const restingShown = restingJourneys.filter((j) => matchesJourneyQuery(j, journeyCatalogQuery));
+    const catalogSize = active.length + restingJourneys.length;
+    const catalogMatches = activeShown.length + restingShown.length;
     const journeysTab = (
-        <ScrollView contentContainerStyle={{padding: 24, paddingTop: 14, gap: 14}}>
-            {active.map((j) => (
-                <Pressable key={j.id} onPress={() => navigation.navigate("Journey Details", {journey: j})}>
-                    <Card>
-                        <Illustration name={categoryForJourney(j.name)} uri={journeyPhoto(j)} height={110}/>
-                        <View style={{padding: 18, paddingTop: 14, gap: 8}}>
-                            <View style={{flexDirection: "row", alignItems: "center", gap: 8}}>
-                                <Txt variant="cardTitle" style={{flex: 1}}>{j.name}</Txt>
-                                <Tag label="In progress" tone="accent"/>
-                            </View>
-                            <Txt variant="caption" color={colors.ink2}>{j.done} of {j.total} quests done</Txt>
-                            <ProgressBar progress={j.total ? j.done / j.total : 0}/>
-                        </View>
-                    </Card>
-                </Pressable>
-            ))}
-            <Txt variant="bodyStrong" style={{marginTop: active.length ? 6 : 0}}>
-                {active.length ? "More journeys" : "Pick a journey"}
-            </Txt>
-            <View>
-                {journeys.filter((j) => !active.some((a) => a.id === j.id)).map((j, i) => (
-                    <View key={j.id}>
-                        {i > 0 ? <Divider/> : null}
-                        <Pressable onPress={() => navigation.navigate("Journey Details", {journey: j})}
-                                   style={({pressed}) => ({flexDirection: "row", alignItems: "center", gap: 14,
-                                       paddingVertical: 10, opacity: pressed ? 0.7 : 1})}>
-                            <Illustration name={categoryForJourney(j.name)} uri={journeyPhoto(j)} width={64} height={64} radius={16}/>
-                            <View style={{flex: 1, gap: 2}}>
-                                <Txt variant="bodyStrong">{j.name}</Txt>
-                                <Txt variant="caption" color={colors.ink2}>{j.quests.length} quests</Txt>
-                            </View>
-                            <Icon name="caret-right" size={20} color={colors.muted}/>
+        <FlatList
+            data={restingShown}
+            keyExtractor={(j) => String(j.id)}
+            keyboardShouldPersistTaps="handled"
+            initialNumToRender={12}
+            maxToRenderPerBatch={16}
+            windowSize={7}
+            ItemSeparatorComponent={Divider}
+            contentContainerStyle={{padding: 24, paddingTop: 14, gap: 14}}
+            ListHeaderComponent={(
+                <View style={{gap: 14}}>
+                    <SearchField value={journeyCatalogQuery} onChangeText={setJourneyCatalogQuery}
+                                 onClear={() => setJourneyCatalogQuery("")} placeholder="Search journeys"
+                                 active={!!journeyCatalogQuery.trim()} clearTestID="clear-journey-list-search"
+                                 accessibilityLabel="Search journeys"/>
+                    {journeyCatalogQuery.trim() ? (
+                        <Txt variant="caption" color={colors.muted} testID="journey-search-count">
+                            {catalogMatches} of {catalogSize}
+                        </Txt>
+                    ) : null}
+                    {activeShown.map((j) => (
+                        <Pressable key={j.id} onPress={() => navigation.navigate("Journey Details", {journey: j})}>
+                            <Card>
+                                <Illustration name={categoryForJourney(j.name)} uri={journeyPhoto(j)} height={110}/>
+                                <View style={{padding: 18, paddingTop: 14, gap: 8}}>
+                                    <View style={{flexDirection: "row", alignItems: "center", gap: 8}}>
+                                        <Txt variant="cardTitle" style={{flex: 1}}>{j.name}</Txt>
+                                        <Tag label="In progress" tone="accent"/>
+                                    </View>
+                                    <Txt variant="caption" color={colors.ink2}>{j.done} of {j.total} quests done</Txt>
+                                    <ProgressBar progress={j.total ? j.done / j.total : 0}/>
+                                </View>
+                            </Card>
                         </Pressable>
+                    ))}
+                    <Txt variant="bodyStrong" style={{marginTop: activeShown.length ? 6 : 0}}>
+                        {active.length ? "More journeys" : "Pick a journey"}
+                    </Txt>
+                </View>
+            )}
+            renderItem={({item}) => (
+                <Pressable onPress={() => navigation.navigate("Journey Details", {journey: item})}
+                           style={({pressed}) => ({flexDirection: "row", alignItems: "center", gap: 14,
+                               paddingVertical: 10, opacity: pressed ? 0.7 : 1})}>
+                    <Illustration name={categoryForJourney(item.name)} uri={journeyPhoto(item)} width={64} height={64} radius={16}/>
+                    <View style={{flex: 1, gap: 2}}>
+                        <Txt variant="bodyStrong">{item.name}</Txt>
+                        <Txt variant="caption" color={colors.ink2}>{(item.quests || []).length} quests</Txt>
                     </View>
-                ))}
-            </View>
-        </ScrollView>
+                    <Icon name="caret-right" size={20} color={colors.muted}/>
+                </Pressable>
+            )}
+            ListEmptyComponent={journeyCatalogQuery.trim() && catalogMatches === 0 ? (
+                <EmptyState icon="magnifying-glass" title="No journeys match"
+                            body="Try a different name or tag."/>
+            ) : null}
+        />
     );
 
     // ---------- For you ----------
@@ -406,7 +461,7 @@ const ExploreScreen = ({navigation, route}) => {
         <Screen tab padded={false} header={header} contentStyle={{paddingTop: 0}}>
             {tab === 0 ? questsTab : tab === 1 ? journeysTab : forYouTab}
 
-            <Sheet visible={filterOpen} onClose={() => setFilterOpen(false)} gap={18}>
+            <Sheet visible={filterOpen} onClose={closeFilter} gap={18}>
                 <View style={{flexDirection: "row", alignItems: "center"}}>
                     <Txt variant="heading" style={{flex: 1}}>Filter quests</Txt>
                     {activeCount ? (
@@ -418,18 +473,62 @@ const ExploreScreen = ({navigation, route}) => {
                 {/* Sized to the screen so the "Show quests" button stays visible on small phones and with large text. */}
                 <ScrollView style={{maxHeight: Math.min(460, windowHeight * 0.55)}} contentContainerStyle={{gap: 18}}
                             testID="filter-scroll">
-                    <View>
+                    <View style={{gap: 8}}>
                         <SectionHead title="Journey"
                                      note={selectedJourneys.size ? `${selectedJourneys.size} selected` : "None"}/>
-                        <View style={{flexDirection: "row", flexWrap: "wrap", gap: 8}}>
-                            {journeys.map((j) => (
-                                <Chip key={j.id} small label={shortJourneyName(j.name)} dot={categoryForJourney(j.name)}
-                                      selected={selectedJourneys.has(j.id)}
-                                      onPress={() => setSelectedJourneys(toggleIn(selectedJourneys, j.id))}/>
-                            ))}
-                            <Chip small label="Other quests" selected={selectedJourneys.has(OTHER)}
-                                  onPress={() => setSelectedJourneys(toggleIn(selectedJourneys, OTHER))}/>
+                        <SearchField value={journeyQuery} onChangeText={setJourneyQuery}
+                                     onClear={() => setJourneyQuery("")} placeholder="Search journeys"
+                                     active={!!journeyNeedle} clearTestID="clear-journey-search"
+                                     accessibilityLabel="Search journeys"/>
+                        <View style={{flexDirection: "row", alignItems: "center"}}>
+                            <Txt variant="caption" color={colors.muted} style={{flex: 1}} testID="journey-filter-count">
+                                {journeyNeedle || selectedOnlyActive
+                                    ? `${visibleJourneys.length} of ${journeys.length}`
+                                    : `${journeys.length} ${journeys.length === 1 ? "journey" : "journeys"}`}
+                            </Txt>
+                            {selectedJourneys.size > 0 ? (
+                                <Pressable onPress={() => setSelectedOnly((on) => !on)} hitSlop={8}
+                                           testID="journey-filter-selected-only">
+                                    <Txt variant="smallStrong" color={colors.ink2}>
+                                        {selectedOnlyActive ? "Show all" : "Show selected"}
+                                    </Txt>
+                                </Pressable>
+                            ) : null}
                         </View>
+                        {visibleJourneys.length === 0 ? (
+                            <Txt variant="small" color={colors.ink2} testID="journey-filter-empty">
+                                {journeyNeedle ? "No journeys match" : "No journeys"}
+                            </Txt>
+                        ) : (
+                            <FlatList
+                                data={visibleJourneys}
+                                keyExtractor={(j) => String(j.id)}
+                                extraData={selectedJourneys}
+                                nestedScrollEnabled
+                                keyboardShouldPersistTaps="handled"
+                                initialNumToRender={12}
+                                maxToRenderPerBatch={16}
+                                windowSize={5}
+                                testID="filter-journeys-scroll"
+                                style={{
+                                    height: Math.min(Math.max(visibleJourneys.length, 1) * 44, 220),
+                                    flexGrow: 0,
+                                }}
+                                renderItem={({item}) => (
+                                    <View style={{alignItems: "flex-start", justifyContent: "center", minHeight: 44}}>
+                                        <Chip small label={shortJourneyName(item.name)} dot={categoryForJourney(item.name)}
+                                              selected={selectedJourneys.has(item.id)}
+                                              onPress={() => toggleJourney(item.id)}/>
+                                    </View>
+                                )}
+                            />
+                        )}
+                        {showOther ? (
+                            <View style={{alignItems: "flex-start"}}>
+                                <Chip small label="Other quests" selected={selectedJourneys.has(OTHER)}
+                                      onPress={() => toggleJourney(OTHER)}/>
+                            </View>
+                        ) : null}
                     </View>
                     <View>
                         <SectionHead title="Time" note={times.size ? `${times.size} selected` : "None"}/>
@@ -463,7 +562,7 @@ const ExploreScreen = ({navigation, route}) => {
                     </View>
                 </ScrollView>
                 <Button title={`Show ${sheetResults} ${sheetResults === 1 ? "quest" : "quests"}`}
-                        onPress={() => setFilterOpen(false)}/>
+                        onPress={closeFilter}/>
             </Sheet>
 
             <Sheet visible={!!options} onClose={() => setOptions(null)} gap={6}>

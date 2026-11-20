@@ -1,7 +1,8 @@
 import React from "react";
 import {fireEvent, render, screen} from "@testing-library/react-native";
 import ProfileScreen from "../screens/buddies/ProfileScreen";
-import TodayScreen, {activeJourneyQuests, moreForToday, upNextInJourney} from "../screens/today/TodayScreen";
+import TodayScreen, {activeJourneyQuests} from "../screens/today/TodayScreen";
+import {upNextInJourney, wantMoreToday} from "../screens/today/wantMoreToday";
 import Illustration from "../ui/Illustration";
 import {journeyPhoto, questPhoto} from "../utils/questHelpers";
 import {renderScreen} from "./helpers/renderScreen";
@@ -57,45 +58,55 @@ describe("quest photos", () => {
 describe("Want more today?", () => {
     const kindness = {id: 14, name: "Kindness"};
     const sleep = {id: 18, name: "Sleep"};
-    const picks = [{id: 1, name: "Random A"}, {id: 2, name: "Random B"}, {id: 3, name: "Random C"}];
+    const focus = {id: 21, name: "Focus"};
+    const recommended = [{id: 1, name: "Stretch"}, {id: 2, name: "Call a friend"}, {id: 3, name: "Journal"}];
+    const names = (items) => items.map((i) => i.quest.name);
 
-    it("suggests the next quest in each active journey before random picks", () => {
+    it("suggests the next quest in the other active journeys, skipping the one Today leads with", () => {
         const journeys = [
             {journey: kindness, next: {id: 5, name: "Give a compliment"}, after: {id: 6, name: "Hold a door"}},
             {journey: sleep, next: {id: 9, name: "No screens"}, after: null},
         ];
-        const items = moreForToday(journeys, picks, [{quest_name: "Something else"}]);
-        expect(items.map((i) => i.quest.name)).toEqual(["Give a compliment", "No screens"]);
-        expect(items[1].journey).toBe(sleep);
-    });
-
-    it("skips to the following quest when you just did the journey's next one", () => {
-        const journeys = [{journey: kindness, next: {id: 5, name: "Give a compliment"}, after: {id: 6, name: "Hold a door"}}];
-        const items = moreForToday(journeys, picks, [{quest_name: "Give a compliment"}]);
-        expect(items.map((i) => i.quest.name)).toEqual(["Hold a door", "Random A"]);
+        const items = wantMoreToday(journeys, recommended, [{quest_name: "Something else"}]);
+        expect(names(items)).toEqual(["No screens"]);
+        expect(items[0].journey).toBe(sleep);
+        expect(items[0].kind).toBe("journey");
     });
 
     it("skips every journey quest you already did today, not just the next one", () => {
         const remaining = [{id: 5, name: "Give a compliment"}, {id: 6, name: "Hold a door"}, {id: 7, name: "Thank someone"}];
-        const journeys = [{journey: kindness, next: remaining[0], after: remaining[1], remaining}];
+        const journeys = [
+            {journey: focus, next: {id: 1, name: "Breathe"}, remaining: [{id: 1, name: "Breathe"}]},
+            {journey: kindness, next: remaining[0], after: remaining[1], remaining},
+        ];
         const today = [{quest_name: "Give a compliment"}, {quest_name: "Hold a door"}];
-        const items = moreForToday(journeys, picks, today);
-        expect(items.map((i) => i.quest.name)).toEqual(["Thank someone", "Random A"]);
+        const items = wantMoreToday(journeys, recommended, today);
+        expect(names(items)).toEqual(["Thank someone"]);
         expect(items[0].journey).toBe(kindness);
-        expect(upNextInJourney(journeys[0], today).name).toBe("Thank someone");
+        expect(upNextInJourney(journeys[1], today).name).toBe("Thank someone");
+    });
+
+    it("falls back to the following quest without a full remaining list", () => {
+        const journey = {journey: kindness, next: {id: 5, name: "Give a compliment"}, after: {id: 6, name: "Hold a door"}};
+        expect(upNextInJourney(journey, [{quest_name: "Give a compliment"}]).name).toBe("Hold a door");
     });
 
     it("has no journey suggestion once you did all of its remaining quests today", () => {
         const remaining = [{id: 5, name: "Give a compliment"}, {id: 6, name: "Hold a door"}];
-        const journeys = [{journey: kindness, next: remaining[0], after: remaining[1], remaining}];
+        const journeys = [
+            {journey: focus, next: {id: 1, name: "Breathe"}},
+            {journey: kindness, next: remaining[0], after: remaining[1], remaining},
+        ];
         const today = [{quest_name: "Give a compliment"}, {quest_name: "Hold a door"}];
-        expect(upNextInJourney(journeys[0], today)).toBeNull();
-        expect(moreForToday(journeys, picks, today).map((i) => i.quest.name)).toEqual(["Random A", "Random B"]);
+        expect(upNextInJourney(journeys[1], today)).toBeNull();
+        const items = wantMoreToday(journeys, recommended, today);
+        expect(names(items)).toEqual(["Stretch", "Call a friend"]);
+        expect(items.every((i) => i.kind === "recommendation")).toBe(true);
     });
 
-    it("falls back to daily picks with no active journey, leaving out today's quest", () => {
-        const items = moreForToday([], picks, [{quest_name: "Random A"}]);
-        expect(items.map((i) => i.quest.name)).toEqual(["Random B", "Random C"]);
+    it("falls back to recommendations with no other active journey, leaving out today's quest", () => {
+        const items = wantMoreToday([], recommended, [{quest_name: "Stretch"}]);
+        expect(names(items)).toEqual(["Call a friend", "Journal"]);
         expect(items.every((i) => i.journey === null)).toBe(true);
     });
 
@@ -111,9 +122,9 @@ describe("Want more today?", () => {
         expect(context.getJourneyProgress.mock.calls).toEqual([[14, {quiet: false}], [18, {quiet: true}]]);
     });
 
-    it("shows every active journey even past two", () => {
-        const journeys = [1, 2, 3].map((n) => ({journey: {id: n, name: `J${n}`}, next: {id: 10 + n, name: `Q${n}`}}));
-        expect(moreForToday(journeys, picks, [])).toHaveLength(3);
+    it("shows at most two journey quests", () => {
+        const journeys = [1, 2, 3, 4].map((n) => ({journey: {id: n, name: `J${n}`}, next: {id: 10 + n, name: `Q${n}`}}));
+        expect(names(wantMoreToday(journeys, recommended, []))).toEqual(["Q2", "Q3"]);
     });
 });
 
