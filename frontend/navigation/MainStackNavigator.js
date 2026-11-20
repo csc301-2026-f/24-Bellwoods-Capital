@@ -58,6 +58,9 @@ const SHEET = {
     gestureDirection: "vertical",
 };
 
+/** A sheet that only closes with its own close button (for forms, where a stray drag would lose typing). */
+const FORM_SHEET = {...SHEET, gestureEnabled: false};
+
 // Header for the admin-only screens that still draw their content under a stack header.
 const stackOptions = {
     headerStyle: {backgroundColor: colors.canvas, shadowColor: "transparent", elevation: 0},
@@ -162,9 +165,10 @@ const YouStackNavigator = () => (
         <YouStack.Screen name="Achievements" component={AchievementsScreen} options={NO_HEADER}/>
         <YouStack.Screen name="Library" component={LibraryScreen} options={NO_HEADER}/>
         <YouStack.Screen name="UserStatistics" component={StatisticsScreen} options={NO_HEADER}/>
-        <YouStack.Screen name="Create Quest" component={QuestFormScreen} options={SHEET}/>
-        <YouStack.Screen name="NewQuest" component={QuestFormScreen} options={SHEET}/>
-        <YouStack.Screen name="Edit Quest" component={QuestFormScreen} options={SHEET}/>
+        {/* No drag-to-close on the quest form: dragging to scroll was closing it and losing the input (#3). */}
+        <YouStack.Screen name="Create Quest" component={QuestFormScreen} options={FORM_SHEET}/>
+        <YouStack.Screen name="NewQuest" component={QuestFormScreen} options={FORM_SHEET}/>
+        <YouStack.Screen name="Edit Quest" component={QuestFormScreen} options={FORM_SHEET}/>
         <YouStack.Screen name="Create Journey" component={JourneyFormScreen} options={SHEET}/>
         <YouStack.Screen name="Edit Journey" component={JourneyFormScreen} options={SHEET}/>
         <YouStack.Screen name="Quest Selection" component={QuestPickerScreen} options={NO_HEADER}/>
