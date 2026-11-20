@@ -3,8 +3,8 @@ import {Alert, Pressable, View} from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import {NetworkContext} from "../../contexts/Networking";
 import {
-    Avatar, Button, Card, Divider, Field, Icon, IconButton, Loading, NavBar, Screen, Sheet, Toast, Txt, colors,
-    initialsFor, tintFor,
+    Avatar, Button, Card, Divider, Field, Icon, IconButton, Loading, NavBar, Screen, Segmented, Sheet, Toast, Txt,
+    colors, initialsFor, tintFor,
 } from "../../ui";
 import {chatWithBuddy} from "./BuddyRequestsScreen";
 import {ACCESS} from "../../components/FormBits";
@@ -30,12 +30,62 @@ const Stat = ({value, label}) => (
     </Card>
 );
 
-const Section = ({title, children}) => (
-    <View style={{gap: 10}}>
-        <Txt variant="bodyStrong">{title}</Txt>
-        {children}
-    </View>
-);
+// One tab per section, so the profile doesn't turn into one long scroll (#134). #98 adds Favourites.
+const PROFILE_TABS = ["Achievements", "Quests"];
+
+const ProfileTabs = ({achievements, quests, addQuest}) => {
+    const [tab, setTab] = useState(0);
+    const tabName = PROFILE_TABS[tab];
+    return (
+        <View style={{gap: 10}}>
+            <Segmented options={PROFILE_TABS} value={tab} onChange={setTab}/>
+            {tabName === "Achievements" ? <>
+                {achievements.length ? (
+                    <Card style={{paddingHorizontal: 16}}>
+                        {achievements.map((a, i) => {
+                            const done = a.progress === undefined || a.progress >= a.threshold;
+                            return (
+                                <View key={a.id || a.title || i}>
+                                    {i ? <Divider/> : null}
+                                    <View style={{flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12}}>
+                                        <View style={{width: 36, height: 36, borderRadius: 18, alignItems: "center",
+                                            justifyContent: "center", backgroundColor: done ? colors.accentTint : colors.sunken}}>
+                                            <Icon name={done ? BADGES[i % BADGES.length] : "lock-simple"} size={18}
+                                                  color={done ? colors.accent : colors.muted}/>
+                                        </View>
+                                        <View style={{flex: 1}}>
+                                            <Txt variant="bodyStrong">{a.title || a.name || "Achievement"}</Txt>
+                                            {a.description ? <Txt variant="caption" color={colors.ink2}>{a.description}</Txt> : null}
+                                        </View>
+                                        {a.progress !== undefined && a.threshold !== undefined ? (
+                                            <Txt variant="small" color={colors.ink2}>{a.progress} / {a.threshold}</Txt>
+                                        ) : null}
+                                    </View>
+                                </View>
+                            );
+                        })}
+                    </Card>
+                ) : (
+                    <Txt variant="small" color={colors.ink2}>No achievements yet.</Txt>
+                )}
+            </> : null}
+            {tabName === "Quests" ? <>
+                {quests.length ? quests.map((q, i) => (
+                    <Card key={q.id || i} padded style={{gap: 8}}>
+                        <Txt variant="cardTitle">{q.name}</Txt>
+                        <Txt variant="caption" color={colors.ink2}>
+                            {[minutesLabel(q.estimated_time), difficultyLabel(q.difficulty),
+                                q.access === BUDDIES_ONLY.value ? BUDDIES_ONLY.label : null].filter(Boolean).join(" · ")}
+                        </Txt>
+                        {q.instructions ? <Txt variant="small" color={colors.ink2} numberOfLines={4}>{q.instructions}</Txt> : null}
+                        <Button small inline variant="secondary" icon="plus" title="Add to my library"
+                                style={{marginTop: 4}} onPress={() => addQuest(q)}/>
+                    </Card>
+                )) : <Txt variant="small" color={colors.ink2}>No public quests yet.</Txt>}
+            </> : null}
+        </View>
+    );
+};
 
 const BuddyProfile = ({navigation, username}) => {
     const context = useContext(NetworkContext);
@@ -151,53 +201,9 @@ const BuddyProfile = ({navigation, username}) => {
                     <Txt variant="bodyStrong" align="center" accessibilityRole="header">This profile is private</Txt>
                     <Txt variant="small" color={colors.ink2} align="center">{lockedMessage}</Txt>
                 </Card>
-            ) : (<>
-            <Section title="Achievements">
-                {achievements.length ? (
-                    <Card style={{paddingHorizontal: 16}}>
-                        {achievements.map((a, i) => {
-                            const done = a.progress === undefined || a.progress >= a.threshold;
-                            return (
-                                <View key={a.id || a.title || i}>
-                                    {i ? <Divider/> : null}
-                                    <View style={{flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12}}>
-                                        <View style={{width: 36, height: 36, borderRadius: 18, alignItems: "center",
-                                            justifyContent: "center", backgroundColor: done ? colors.accentTint : colors.sunken}}>
-                                            <Icon name={done ? BADGES[i % BADGES.length] : "lock-simple"} size={18}
-                                                  color={done ? colors.accent : colors.muted}/>
-                                        </View>
-                                        <View style={{flex: 1}}>
-                                            <Txt variant="bodyStrong">{a.title || a.name || "Achievement"}</Txt>
-                                            {a.description ? <Txt variant="caption" color={colors.ink2}>{a.description}</Txt> : null}
-                                        </View>
-                                        {a.progress !== undefined && a.threshold !== undefined ? (
-                                            <Txt variant="small" color={colors.ink2}>{a.progress} / {a.threshold}</Txt>
-                                        ) : null}
-                                    </View>
-                                </View>
-                            );
-                        })}
-                    </Card>
-                ) : (
-                    <Txt variant="small" color={colors.ink2}>No achievements yet.</Txt>
-                )}
-            </Section>
-
-            <Section title="Public quests">
-                {quests.length ? quests.map((q, i) => (
-                    <Card key={q.id || i} padded style={{gap: 8}}>
-                        <Txt variant="cardTitle">{q.name}</Txt>
-                        <Txt variant="caption" color={colors.ink2}>
-                            {[minutesLabel(q.estimated_time), difficultyLabel(q.difficulty),
-                                q.access === BUDDIES_ONLY.value ? BUDDIES_ONLY.label : null].filter(Boolean).join(" · ")}
-                        </Txt>
-                        {q.instructions ? <Txt variant="small" color={colors.ink2} numberOfLines={4}>{q.instructions}</Txt> : null}
-                        <Button small inline variant="secondary" icon="plus" title="Add to my library"
-                                style={{marginTop: 4}} onPress={() => addQuest(q)}/>
-                    </Card>
-                )) : <Txt variant="small" color={colors.ink2}>No public quests yet.</Txt>}
-            </Section>
-            </>)}
+            ) : (
+                <ProfileTabs achievements={achievements} quests={quests} addQuest={addQuest}/>
+            )}
 
             <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)} gap={6}>
                 <Pressable onPress={removeBuddy} accessibilityRole="button"

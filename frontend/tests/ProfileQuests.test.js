@@ -25,8 +25,12 @@ const renderProfile = (publicQuests, network = {}) => renderScreen(ProfileScreen
     },
 });
 
+// Quests are in their own tab (#134).
+const openQuestsTab = async () => fireEvent.press(await screen.findByText("Quests"));
+
 it("lists their quests with time and difficulty", async () => {
     renderProfile([walk]);
+    await openQuestsTab();
     expect(await screen.findByText("Morning walk")).toBeTruthy();
     expect(screen.getByText("20 min · Easy")).toBeTruthy();
     expect(screen.getByText("Walk around the block")).toBeTruthy();
@@ -34,12 +38,14 @@ it("lists their quests with time and difficulty", async () => {
 
 it("says which quests only their buddies can see", async () => {
     renderProfile([stretch]);
+    await openQuestsTab();
     expect(await screen.findByText("5 min · Buddies only")).toBeTruthy();
 });
 
 it("adds a quest to your library", async () => {
     const addSharedQuest = jest.fn().mockResolvedValue({success: "successfully added"});
     renderProfile([walk], {addSharedQuest});
+    await openQuestsTab();
     fireEvent.press(await screen.findByText("Add to my library"));
     await waitFor(() => expect(addSharedQuest).toHaveBeenCalledWith(7));
     expect(await screen.findByText("Added to your library under Shared")).toBeTruthy();
@@ -47,6 +53,6 @@ it("adds a quest to your library", async () => {
 
 it("says so when they have no quests you can see", async () => {
     renderProfile([]);
-    expect(await screen.findByText("No public quests yet."))
-        .toBeTruthy();
+    await openQuestsTab();
+    expect(await screen.findByText("No public quests yet.")).toBeTruthy();
 });
