@@ -695,6 +695,87 @@ class ProfileAchievementsTest(ProfileViewTestCase):
         self.assertIsNone(user_data["num_quests_completed"])
         self.assertIsNone(user_data["monthly_xp"])
 
+class ProfileFavouritesTest(ProfileViewTestCase):
+    """Tests for the quests privateowner favourited showing on their profile, for their buddies only (issue #98)"""
+
+    def setUp(self) -> None:
+        super().setUp()
+        # Someone who counts privateowner as a buddy, so privateowner can see (and favourite) their Buddies only quests
+        self.maker, _ = self.make_user("maker", "5550014")
+        self.maker.buddy.add(self.owner)
+        self.favourite(self.owner_client, Quest.objects.create(name="Drink water", description="A glass of water"))
+        for name, access, maker, is_shared in [
+            ("Morning walk", AccessibleBy.EVERYONE, "privateowner", False),
+            ("Buddy stretch", AccessibleBy.FRIENDS, "privateowner", False),
+            ("Private journal", AccessibleBy.PRIVATE, "privateowner", False),
+            ("Maker's stretch", AccessibleBy.FRIENDS, "maker", False),
+            # A Buddies only quest privateowner added from someone else's share: privateowner counts as its maker
+            ("Shared stretch", AccessibleBy.FRIENDS, "privateowner", True),
+        ]:
+            self.favourite(self.owner_client, SubmittedQuest.objects.create(
+                name=name, user_name=maker, email=f"{maker}@example.com", access=access, is_shared=is_shared))
+
+    def favourite(self, client, quest):
+        """Taps the heart on quest the same way the app does"""
+        if isinstance(quest, Quest):
+            url = reverse("api-add-user-quest-to-playlist", args=[quest.id])
+        else:
+            url = reverse("api-add-user-submitted-quest-playlist", args=[quest.id])
+        self.assertEqual(client.post(url).status_code, 200)
+
+    def favourite_names(self, client):
+        return [quest["name"] for quest in self.view_owner(client)["favourite_quests"]]
+
+    def test_buddies_see_the_favourites_they_are_allowed_to_see(self) -> None:
+        _, friend_client = self.make_buddy()
+        self.assertCountEqual(self.favourite_names(friend_client),
+                              ["Drink water", "Morning walk", "Buddy stretch", "Shared stretch"])
+
+    def test_buddies_of_the_maker_also_see_the_makers_buddies_only_quests(self) -> None:
+        friend, friend_client = self.make_buddy()
+        self.maker.buddy.add(friend)
+        self.assertCountEqual(self.favourite_names(friend_client),
+                              ["Drink water", "Morning walk", "Buddy stretch", "Maker's stretch", "Shared stretch"])
+
+    def test_owner_sees_their_favourites_except_hidden_ones(self) -> None:
+        self.assertCountEqual(self.favourite_names(self.owner_client),
+                              ["Drink water", "Morning walk", "Buddy stretch", "Maker's stretch", "Shared stretch"])
+
+    def test_other_users_get_no_favourites(self) -> None:
+        _, stranger_client = self.make_user("stranger", "5550013")
+        self.assertIsNone(self.view_owner(stranger_client)["favourite_quests"])
+        self.assertIsNone(self.view_owner(APIClient())["favourite_quests"])
+
+    def test_locked_profiles_send_no_favourites(self) -> None:
+        _, friend_client = self.make_buddy()
+        self.set_visibility("only_me")
+        self.assertNotIn("favourite_quests", self.view_owner(friend_client))
+
+    def test_hearts_show_the_viewers_own_favourites(self) -> None:
+        _, friend_client = self.make_buddy()
+        walk = SubmittedQuest.objects.get(name="Morning walk")
+        # A built-in quest can have the same id as walk, since they're in separate tables
+        same_id, _ = Quest.objects.get_or_create(id=walk.id, defaults={"name": "Same id", "description": "-"})
+        self.favourite(friend_client, same_id)
+        self.favourite(friend_client, SubmittedQuest.objects.get(name="Buddy stretch"))
+        hearts = {quest["name"]: quest["is_playlist"] for quest in self.view_owner(friend_client)["favourite_quests"]}
+        self.assertFalse(hearts["Morning walk"])
+        self.assertTrue(hearts["Buddy stretch"])
+
+    def test_favourites_leave_out_private_details(self) -> None:
+        _, friend_client = self.make_buddy()
+        walk = next(q for q in self.view_owner(friend_client)["favourite_quests"] if q["name"] == "Morning walk")
+        self.assertTrue(walk["is_user_quest"])
+        for hidden in ["email", "user_name", "loop", "time_added"]:
+            self.assertNotIn(hidden, walk)
+
+    def test_your_own_favourites_list_still_shows_all_of_them(self) -> None:
+        response = self.owner_client.get(reverse("api-get-user-playlist"))
+        self.assertEqual(response.status_code, 200)
+        self.assertCountEqual([quest["name"] for quest in response.data],
+                              ["Drink water", "Morning walk", "Buddy stretch", "Private journal", "Maker's stretch",
+                               "Shared stretch"])
+        self.assertTrue(all(quest["is_playlist"] for quest in response.data))
         
 class ProfilePrivacyTest(ProfileViewTestCase):
     """Tests for set_profile_privacy and how public, buddies-only and only-me profiles look to other users"""

@@ -4,11 +4,11 @@ import * as ImagePicker from "expo-image-picker";
 import {NetworkContext} from "../../contexts/Networking";
 import {
     Avatar, Button, Card, Divider, Field, Icon, IconButton, Loading, NavBar, Screen, Segmented, Sheet, Toast, Txt,
-    colors, initialsFor, tintFor,
+    QuestRow, colors, initialsFor, tintFor,
 } from "../../ui";
 import {chatWithBuddy} from "./BuddyRequestsScreen";
 import {ACCESS} from "../../components/FormBits";
-import {difficultyLabel, minutesLabel} from "../../utils/questHelpers";
+import {categoryForQuest, difficultyLabel, journeyByQuestId, minutesLabel, questMeta} from "../../utils/questHelpers";
 
 // Must match MAX_BIO_LENGTH, MAX_PRONOUNS and MAX_PRONOUN_LENGTH in backend/users/views.py.
 const MAX_BIO_LENGTH = 150;
@@ -31,11 +31,12 @@ const Stat = ({value, label}) => (
 );
 
 // One tab per section, so the profile doesn't turn into one long scroll (#134). #98 adds Favourites.
-const PROFILE_TABS = ["Achievements", "Quests"];
+const PROFILE_TABS = ["Achievements", "Quests", "Favourites"];
 
-const ProfileTabs = ({achievements, quests, addQuest}) => {
+const ProfileTabs = ({achievements, quests, addQuest, favourites, who, navigation}) => {
     const [tab, setTab] = useState(0);
     const tabName = PROFILE_TABS[tab];
+    const journeyMap = journeyByQuestId(useContext(NetworkContext).journeys);
     return (
         <View style={{gap: 10}}>
             <Segmented options={PROFILE_TABS} value={tab} onChange={setTab}/>
@@ -82,6 +83,24 @@ const ProfileTabs = ({achievements, quests, addQuest}) => {
                                 style={{marginTop: 4}} onPress={() => addQuest(q)}/>
                     </Card>
                 )) : <Txt variant="small" color={colors.ink2}>No public quests yet.</Txt>}
+            </> : null}
+            {tabName === "Favourites" ? <>
+                {!Array.isArray(favourites) ? (
+                    <Txt variant="small" color={colors.ink2}>{`Only ${who}’s buddies can see their favourites.`}</Txt>
+                ) : favourites.length ? (
+                    <Card style={{paddingHorizontal: 16}}>
+                        {favourites.map((q, i) => (
+                            <View key={`${q.is_user_quest ? "made" : "built-in"}-${q.id}`}>
+                                {i ? <Divider/> : null}
+                                <QuestRow title={q.name} meta={questMeta(q, journeyMap)}
+                                          category={categoryForQuest(q, journeyMap)}
+                                          onPress={() => navigation.navigate("Quest Details", {quest: q, journey: null})}/>
+                            </View>
+                        ))}
+                    </Card>
+                ) : (
+                    <Txt variant="small" color={colors.ink2}>No favourites yet.</Txt>
+                )}
             </> : null}
         </View>
     );
@@ -201,7 +220,8 @@ const BuddyProfile = ({navigation, username}) => {
                     <Txt variant="small" color={colors.ink2} align="center">{lockedMessage}</Txt>
                 </Card>
             ) : (
-                <ProfileTabs achievements={achievements} quests={quests} addQuest={addQuest}/>
+                <ProfileTabs achievements={achievements} quests={quests} addQuest={addQuest}
+                             favourites={person.favourite_quests} who={who} navigation={navigation}/>
             )}
 
             <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)} gap={6}>
