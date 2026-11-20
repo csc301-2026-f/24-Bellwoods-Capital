@@ -46,6 +46,11 @@ class SubmittedPlaylistQuestSerializer(AbstractQuestSerializer):
         model = SubmittedQuest
         fields = AbstractQuestSerializer.Meta.fields
 
+class ProfileQuestSerializer(SubmittedPlaylistQuestSerializer):
+    """A quest on its creator's profile: the playlist fields (no email or username) plus who can see it."""
+    class Meta(SubmittedPlaylistQuestSerializer.Meta):
+        fields = SubmittedPlaylistQuestSerializer.Meta.fields + ['access']
+
 class JourneySerializer(TaggitSerializer, serializers.ModelSerializer):
 
     tags = TagListSerializerField()

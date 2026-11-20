@@ -7,6 +7,8 @@ import {
     initialsFor, tintFor,
 } from "../../ui";
 import {chatWithBuddy} from "./BuddyRequestsScreen";
+import {ACCESS} from "../../components/FormBits";
+import {difficultyLabel, minutesLabel} from "../../utils/questHelpers";
 
 // Must match MAX_BIO_LENGTH, MAX_PRONOUNS and MAX_PRONOUN_LENGTH in backend/users/views.py.
 const MAX_BIO_LENGTH = 150;
@@ -17,6 +19,9 @@ const MAX_PRONOUN_LENGTH = 10;
 // With a `username` param that isn't you, shows that person's profile; otherwise edits your own.
 
 const BADGES = ["check", "star", "flame", "sun", "users", "heart", "path", "trophy"];
+
+// Created quests only a buddie can see 
+const BUDDIES_ONLY = ACCESS.find((a) => a.value === 2);
 
 const Stat = ({value, label}) => (
     <Card style={{flex: 1, padding: 14, borderRadius: 18, gap: 2}}>
@@ -183,7 +188,8 @@ const BuddyProfile = ({navigation, username}) => {
                     <Card key={q.id || i} padded style={{gap: 8}}>
                         <Txt variant="cardTitle">{q.name}</Txt>
                         <Txt variant="caption" color={colors.ink2}>
-                            {[q.estimated_time ? `${q.estimated_time} min` : null, q.difficulty].filter(Boolean).join(" · ")}
+                            {[minutesLabel(q.estimated_time), difficultyLabel(q.difficulty),
+                                q.access === BUDDIES_ONLY.value ? BUDDIES_ONLY.label : null].filter(Boolean).join(" · ")}
                         </Txt>
                         {q.instructions ? <Txt variant="small" color={colors.ink2} numberOfLines={4}>{q.instructions}</Txt> : null}
                         <Button small inline variant="secondary" icon="plus" title="Add to my library"

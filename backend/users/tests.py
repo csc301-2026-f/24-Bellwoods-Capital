@@ -546,8 +546,8 @@ class SimultaneousProfileSaveTest(TestCase):
         self.user_meta.refresh_from_db()
         self.assertEqual(self.user_meta.bio, "I love hiking")
         self.assertEqual(self.user_meta.pronouns, ["they", "them"])
-class ProfilePrivacyTest(TestCase):
-    """Tests for set_profile_privacy and how public, buddies-only and only-me profiles look to other users"""
+class ProfileViewTestCase(TestCase):
+    """Setup and helpers for tests that look at privateowner's profile as other users"""
 
     def setUp(self) -> None:
         self.owner = User.objects.create_user(username="privateowner", email="privateowner@example.com", password="pass12345")
@@ -577,6 +577,64 @@ class ProfilePrivacyTest(TestCase):
         self.assertEqual(response.status_code, 200)
         return response.data["user"]
 
+class ProfileQuestsTest(ProfileViewTestCase):
+    """Tests for the quests privateowner made showing on their profile (issue #91)"""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.make_quest("Morning walk", AccessibleBy.EVERYONE)
+        self.make_quest("Buddy stretch", AccessibleBy.FRIENDS)
+        self.make_quest("Private journal", AccessibleBy.PRIVATE)
+        # Quests they added from someone else are in their Shared list, not Created by you
+        self.make_quest("Copied quest", AccessibleBy.EVERYONE, is_shared=True)
+        self.make_quest("Someone else's quest", AccessibleBy.EVERYONE, username="someoneelse")
+
+    def make_quest(self, name, access, is_shared=False, username="privateowner"):
+        return SubmittedQuest.objects.create(name=name, user_name=username, email=f"{username}@example.com",
+                                             access=access, is_shared=is_shared)
+
+    def quest_names(self, client):
+        return [quest["name"] for quest in self.view_owner(client)["public_quests"]]
+
+    def test_other_users_see_only_everyone_quests(self) -> None:
+        _, stranger_client = self.make_user("stranger", "5550013")
+        self.assertEqual(self.quest_names(stranger_client), ["Morning walk"])
+
+    def test_signed_out_viewers_see_only_everyone_quests(self) -> None:
+        self.assertEqual(self.quest_names(APIClient()), ["Morning walk"])
+
+    def test_buddies_also_see_buddies_only_quests(self) -> None:
+        _, friend_client = self.make_buddy()
+        self.assertEqual(self.quest_names(friend_client), ["Buddy stretch", "Morning walk"])
+
+    def test_owner_sees_what_buddies_see_but_not_only_you_quests(self) -> None:
+        self.assertEqual(self.quest_names(self.owner_client), ["Buddy stretch", "Morning walk"])
+
+    def test_buddies_see_quests_on_a_buddies_only_profile(self) -> None:
+        _, friend_client = self.make_buddy()
+        self.set_visibility("buddies")
+        self.assertEqual(self.quest_names(friend_client), ["Buddy stretch", "Morning walk"])
+
+    def test_private_profiles_show_no_quests_to_other_users(self) -> None:
+        _, stranger_client = self.make_user("stranger", "5550013")
+        self.set_visibility("buddies")
+        self.assertNotIn("public_quests", self.view_owner(stranger_client))
+
+    def test_only_me_profiles_show_no_quests_even_to_buddies(self) -> None:
+        _, friend_client = self.make_buddy()
+        self.set_visibility("only_me")
+        self.assertNotIn("public_quests", self.view_owner(friend_client))
+
+    def test_quests_leave_out_email_and_username(self) -> None:
+        quest = self.view_owner(APIClient())["public_quests"][0]
+        self.assertEqual(quest["name"], "Morning walk")
+        self.assertEqual(quest["access"], AccessibleBy.EVERYONE)
+        self.assertNotIn("email", quest)
+        self.assertNotIn("user_name", quest)
+
+
+class ProfilePrivacyTest(ProfileViewTestCase):
+    """Tests for set_profile_privacy and how public, buddies-only and only-me profiles look to other users"""
     def assert_locked(self, user_data, visibility):
         """Who they are is still shown; level and stats are left out."""
         self.assertEqual(user_data["profile_visibility"], visibility)

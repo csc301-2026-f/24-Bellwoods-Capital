@@ -535,6 +535,17 @@ def allowed_to_access_full_profile(viewer, owner, meta):
         return True
     return meta.profile_visibility == ProfileVisibility.BUDDIES and owner.buddy.filter(pk=viewer.pk).exists()
 
+def quests_on_profile(viewer, owner):
+    """Helper for fetch_user_by_username to fetch the quests made by a user that they
+    wish to share on their profile such as quests shown to everyone, or buddies and return who should it be visible to
+    only you quests nevber show
+    """
+    access = [AccessibleBy.EVERYONE]
+    if viewer.is_authenticated and (viewer == owner or owner.buddy.filter(pk=viewer.pk).exists()):
+        access.append(AccessibleBy.FRIENDS)
+    return SubmittedQuest.objects.filter(
+        user_name=owner.username, is_shared=False, access__in=access).order_by("-id")
+
 @api_view(['POST'])
 @permission_classes([])
 def fetch_user_by_username(request):
@@ -585,6 +596,8 @@ def fetch_user_by_username(request):
             "level_xp_requirement": level_xp_requirement,
             "pronouns": pronouns,
             "bio": bio,
+            "public_quests": ProfileQuestSerializer(quests_on_profile(request.user, user), many=True,
+                                                    context={"request": request}).data,
         }
         return Response({"user": user_data})
     except Exception as e:
