@@ -3,7 +3,7 @@ import {Keyboard, StyleSheet, TextInput, View} from "react-native";
 import {NetworkContext} from "../../contexts/Networking";
 import {Button, Divider, Field, IconButton, Screen, Txt, colors, radius, size, type} from "../../ui";
 import QuestSteps from "../../components/QuestSteps";
-import {amountLabel, countTotal, questCount, questSteps} from "../../utils/questHelpers";
+import {amountLabel, countTotal, historyLoaded, questCount, questSteps} from "../../utils/questHelpers";
 
 const sentenceCase = (t = "") => t.charAt(0).toUpperCase() + t.slice(1);
 
@@ -18,8 +18,11 @@ const QuestResponseScreen = ({route, navigation}) => {
     const [answer, setAnswer] = useState("");
     const [numericField, setNumericField] = useState("");
     const [busy, setBusy] = useState(false);
-    const [sofar, setSofar] = useState(null); // {total, times} from History, for counted quests
+    // {total, times} from History, for counted quests. Stays null while loading and if History couldn't load,
+    // so a failed request is never mistaken for a total of zero.
+    const [sofar, setSofar] = useState(null);
     const scrollRef = useRef(null);
+    const answerFocused = useRef(false);
     const steps = questSteps(quest);
     const count = quest.is_unlocked ? null : questCount(quest);
     const unit = count?.unit || "";
@@ -29,14 +32,18 @@ const QuestResponseScreen = ({route, navigation}) => {
         if (!count) return;
         let live = true;
         Promise.resolve(context.fetchQuestHistory?.())
-            .then((history) => { if (live) setSofar(countTotal(history, quest)); })
+            .then((history) => { if (live && historyLoaded(history)) setSofar(countTotal(history, quest)); })
             .catch(() => {});
         return () => { live = false; };
     }, [quest.id]);
 
-    // The answer box sits at the bottom, under the steps: keep it in view above the keyboard.
+    // The answer box sits at the bottom, under the steps: keep it in view above the keyboard while it's
+    // being typed in. Only for that box, so typing the number above it never scrolls the number away.
+    const showAnswer = () => scrollRef.current?.scrollToEnd?.({animated: true});
     useEffect(() => {
-        const sub = Keyboard.addListener("keyboardDidShow", () => scrollRef.current?.scrollToEnd?.({animated: true}));
+        const sub = Keyboard.addListener("keyboardDidShow", () => {
+            if (answerFocused.current) showAnswer();
+        });
         return () => sub.remove();
     }, []);
 
@@ -100,9 +107,10 @@ const QuestResponseScreen = ({route, navigation}) => {
                         {unit ? <Txt color={colors.ink2}>{unit.toLowerCase()}</Txt> : null}
                     </View>
                     <Txt variant="caption" color={colors.ink2} testID="count-so-far">
-                        {sofar?.times
-                            ? `Optional · ${amountLabel(sofar.total, count)} so far, over ${sofar.times === 1 ? "1 time" : `${sofar.times} times`}`
-                            : "Optional · adds to your running total"}
+                        {!sofar ? "Optional"
+                            : sofar.times
+                                ? `Optional · ${amountLabel(sofar.total, count)} so far, over ${sofar.times === 1 ? "1 time" : `${sofar.times} times`}`
+                                : "Optional · adds to your running total"}
                     </Txt>
                 </View>
             ) : null}
@@ -114,6 +122,12 @@ const QuestResponseScreen = ({route, navigation}) => {
                 onChangeText={setAnswer}
                 placeholder="What did you notice?"
                 accessibilityLabel={`Response to ${quest.name}`}
+                onFocus={() => {
+                    answerFocused.current = true;
+                    // Moving here from the number box: the keyboard is already up, so no keyboardDidShow.
+                    if (Keyboard.isVisible?.()) showAnswer();
+                }}
+                onBlur={() => { answerFocused.current = false; }}
                 style={{marginTop: 8}}
                 maxLength={500}
             />

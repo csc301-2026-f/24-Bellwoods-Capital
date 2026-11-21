@@ -123,7 +123,7 @@ export const scrollThumb = (view, content, offset, minThumb = 24) => {
 export const Field = React.forwardRef(({
     label, value, onChangeText, placeholder, error, helper, helperColor = colors.ink2, secure = false,
     trailing, multiline = false, fixedHeight, style, inputStyle, autoFocus,
-    onScroll, onContentSizeChange, onLayout, ...inputProps
+    onScroll, onContentSizeChange, onLayout, onFocus, onBlur, ...inputProps
 }, ref) => {
     // fixedHeight (multiline only): the box stays this tall and its text scrolls inside it,
     // instead of growing with every line and swallowing the page's scroll gestures.
@@ -154,8 +154,14 @@ export const Field = React.forwardRef(({
                     placeholderTextColor={colors.muted}
                     secureTextEntry={secure && hidden}
                     selectionColor={colors.accent}
-                    onFocus={() => setFocused(true)}
-                    onBlur={() => setFocused(false)}
+                    onFocus={(e) => {
+                        setFocused(true);
+                        onFocus?.(e);
+                    }}
+                    onBlur={(e) => {
+                        setFocused(false);
+                        onBlur?.(e);
+                    }}
                     multiline={multiline}
                     textAlignVertical={multiline ? "top" : "center"}
                     scrollEnabled={fixed ? true : undefined}

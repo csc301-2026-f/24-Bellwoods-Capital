@@ -96,6 +96,13 @@ export const splitSteps = (text) => {
 const sameDay = (a, b) =>
     a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
+/**
+ * True when a history response really loaded: a list, or the backend's {"error": ...} reply for an empty
+ * history. fetchQuestHistory returns null when the request fails, and a sign-in error has no "error" key.
+ */
+export const historyLoaded = (history) => Array.isArray(history)
+    || (history !== null && typeof history === "object" && "error" in history);
+
 /** History entries as an array (the backend returns an object with an error for an empty history). */
 export const historyList = (history) => (Array.isArray(history) ? history : []);
 

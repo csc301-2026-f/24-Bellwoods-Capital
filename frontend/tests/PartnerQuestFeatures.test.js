@@ -1,12 +1,12 @@
 import React from "react";
-import {Animated} from "react-native";
+import {Animated, Keyboard, ScrollView} from "react-native";
 import {act, fireEvent, render, waitFor} from "@testing-library/react-native";
 import QuestResponseScreen from "../screens/quest/QuestResponseScreen";
 import QuestDetailScreen from "../screens/quest/QuestDetailScreen";
 import QuestFormScreen from "../screens/you/QuestFormScreen";
 import HistoryScreen from "../screens/you/HistoryScreen";
 import QuestCreationSuccess from "../components/QuestCreationSuccess";
-import {countTotal, questSteps} from "../utils/questHelpers";
+import {countTotal, historyLoaded, questSteps} from "../utils/questHelpers";
 import {renderScreen} from "./helpers/renderScreen";
 
 // Partner's nice-to-haves (Nov 2026): where a shared quest is saved, a units box that adds up,
@@ -71,6 +71,35 @@ describe("units box adds up", () => {
         })));
     });
 
+    // Review on #145: a failed History request must not look like a total of zero.
+    const finishWith = async (history) => {
+        const fetchQuestHistory = jest.fn().mockResolvedValue(history);
+        const screen = renderScreen(QuestResponseScreen, {network: {fetchQuestHistory}, params: {quest: pushUps}});
+        await waitFor(() => expect(fetchQuestHistory).toHaveBeenCalled());
+        fireEvent.changeText(screen.getByLabelText("Push ups in times"), "30");
+        fireEvent.press(screen.getByTestId("finish-quest"));
+        await waitFor(() => expect(screen.navigation.navigate).toHaveBeenCalled());
+        return {screen, params: screen.navigation.navigate.mock.calls[0][1]};
+    };
+
+    it.each([
+        ["a failed request", null],
+        ["a sign-in error", {detail: "Invalid token."}],
+    ])("shows no total after %s", async (_, history) => {
+        expect(historyLoaded(history)).toBe(false);
+        const {screen, params} = await finishWith(history);
+        expect(screen.getByTestId("count-so-far").props.children).toBe("Optional");
+        expect(params.numericField).toBe("30");
+        expect(params.numericTotal).toBeUndefined();
+    });
+
+    it("counts the backend's empty-history reply as a real zero", async () => {
+        expect(historyLoaded({error: "hihihi"})).toBe(true);
+        const {screen, params} = await finishWith({error: "hihihi"});
+        expect(screen.getByTestId("count-so-far").props.children).toBe("Optional · adds to your running total");
+        expect(params.numericTotal).toBe(30);
+    });
+
     it("leaves the number box off quests that count nothing and shop quests", () => {
         const plain = renderScreen(QuestResponseScreen, {params: {quest: {id: 1, name: "Walk", instructions: "Walk."}}});
         expect(plain.queryByTestId("count-so-far")).toBeNull();
@@ -84,6 +113,38 @@ describe("units box adds up", () => {
             getFeaturedQuests: jest.fn().mockResolvedValue([]),
         }});
         expect(await screen.findByText("Push ups: 20 times")).toBeTruthy();
+    });
+});
+
+describe("keyboard keeps the answer box in view", () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it("scrolls down for the answer box but not for the number box", async () => {
+        const shown = [];
+        jest.spyOn(Keyboard, "addListener").mockImplementation((event, cb) => {
+            if (event === "keyboardDidShow") shown.push(cb);
+            return {remove: () => {}};
+        });
+        jest.spyOn(Keyboard, "isVisible").mockReturnValue(false);
+        const scrollToEnd = jest.spyOn(ScrollView.prototype, "scrollToEnd").mockImplementation(() => {});
+        const screen = renderScreen(QuestResponseScreen, {
+            network: {fetchQuestHistory: jest.fn().mockResolvedValue([])}, params: {quest: pushUps},
+        });
+        const keyboardShows = () => act(() => shown.forEach((cb) => cb()));
+
+        fireEvent(screen.getByLabelText("Push ups in times"), "focus");
+        keyboardShows();
+        expect(scrollToEnd).not.toHaveBeenCalled();
+
+        fireEvent(screen.getByLabelText("Response to Push-up set"), "focus");
+        keyboardShows();
+        expect(scrollToEnd).toHaveBeenCalledTimes(1);
+
+        // Switching from the number box while the keyboard is already up scrolls straight away.
+        fireEvent(screen.getByLabelText("Response to Push-up set"), "blur");
+        Keyboard.isVisible.mockReturnValue(true);
+        fireEvent(screen.getByLabelText("Response to Push-up set"), "focus");
+        expect(scrollToEnd).toHaveBeenCalledTimes(2);
     });
 });
 
