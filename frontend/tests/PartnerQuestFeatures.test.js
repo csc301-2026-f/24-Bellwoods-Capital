@@ -1,0 +1,149 @@
+import React from "react";
+import {Animated} from "react-native";
+import {act, fireEvent, render, waitFor} from "@testing-library/react-native";
+import QuestResponseScreen from "../screens/quest/QuestResponseScreen";
+import QuestDetailScreen from "../screens/quest/QuestDetailScreen";
+import QuestFormScreen from "../screens/you/QuestFormScreen";
+import HistoryScreen from "../screens/you/HistoryScreen";
+import QuestCreationSuccess from "../components/QuestCreationSuccess";
+import {countTotal, questSteps} from "../utils/questHelpers";
+import {renderScreen} from "./helpers/renderScreen";
+
+// Partner's nice-to-haves (Nov 2026): where a shared quest is saved, a units box that adds up,
+// and instructions before "Why do this quest?" with the answer box under the steps.
+
+jest.mock("@react-navigation/native", () => require("./helpers/renderScreen").mockNavigation());
+jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
+jest.mock("../components/ChatSelectModal", () => ({ChatSelectModal: () => null}));
+jest.mock("expo-image-picker", () => ({launchImageLibraryAsync: jest.fn(), MediaTypeOptions: {All: "All"}}));
+jest.mock("expo-notifications", () => ({
+    getPermissionsAsync: jest.fn().mockResolvedValue({granted: true}),
+    requestPermissionsAsync: jest.fn(),
+    scheduleNotificationAsync: jest.fn(),
+    cancelScheduledNotificationAsync: jest.fn(),
+    SchedulableTriggerInputTypes: {DATE: "date"},
+}));
+jest.useRealTimers();
+
+const pushUps = {
+    id: 7, name: "Push-up set", explanation: "Strength helps mood.", instructions: "1. Warm up.\n2. Do push-ups.",
+    numeric_description: "Push ups", numeric_unit: "times",
+};
+const history = [
+    {id: 1, quest_name: "Push-up set", quest_numeric_description: "Push ups", numeric_field: 20,
+        submit_time: "2026-11-01T10:00:00Z"},
+    {id: 2, quest_name: "Push-up set", quest_numeric_description: "Push ups", numeric_field: 25,
+        submit_time: "2026-11-08T10:00:00Z"},
+    {id: 3, quest_name: "Push-up set", quest_numeric_description: "Push ups", numeric_field: null,
+        submit_time: "2026-11-09T10:00:00Z"},
+    {id: 4, quest_name: "Plank", quest_numeric_description: "Seconds", numeric_field: 60,
+        submit_time: "2026-11-10T10:00:00Z"},
+];
+
+// Text in render order, to check what comes before what.
+const textOrder = (tree) => {
+    const out = [];
+    const walk = (node) => {
+        if (node === null || node === undefined) return;
+        if (typeof node === "string") out.push(node);
+        else if (Array.isArray(node)) node.forEach(walk);
+        else walk(node.children);
+    };
+    walk(tree);
+    return out.join(" | ");
+};
+
+describe("units box adds up", () => {
+    it("totals the numbers logged for the same quest only", () => {
+        expect(countTotal(history, pushUps)).toEqual({total: 45, times: 2});
+        expect(countTotal({error: "no history"}, pushUps)).toEqual({total: 0, times: 0});
+        expect(countTotal(history, {name: "Walk", numeric_description: "None"})).toEqual({total: 0, times: 0});
+    });
+
+    it("shows the running total while doing the quest and carries the new total forward", async () => {
+        const fetchQuestHistory = jest.fn().mockResolvedValue(history);
+        const screen = renderScreen(QuestResponseScreen, {network: {fetchQuestHistory}, params: {quest: pushUps}});
+        expect(await screen.findByText("Optional · 45 times so far, over 2 times")).toBeTruthy();
+        fireEvent.changeText(screen.getByLabelText("Push ups in times"), "30");
+        fireEvent.press(screen.getByTestId("finish-quest"));
+        await waitFor(() => expect(screen.navigation.navigate).toHaveBeenCalledWith("Feedback", expect.objectContaining({
+            numericField: "30", numericTotal: 75,
+        })));
+    });
+
+    it("leaves the number box off quests that count nothing and shop quests", () => {
+        const plain = renderScreen(QuestResponseScreen, {params: {quest: {id: 1, name: "Walk", instructions: "Walk."}}});
+        expect(plain.queryByTestId("count-so-far")).toBeNull();
+        const bought = renderScreen(QuestResponseScreen, {params: {quest: {...pushUps, is_unlocked: true}}});
+        expect(bought.queryByTestId("count-so-far")).toBeNull();
+    });
+
+    it("shows each logged number in History", async () => {
+        const screen = renderScreen(HistoryScreen, {network: {
+            fetchQuestHistory: jest.fn().mockResolvedValue(history.slice(0, 1).map((h) => ({...h, quest_numeric_unit: "times"}))),
+            getFeaturedQuests: jest.fn().mockResolvedValue([]),
+        }});
+        expect(await screen.findByText("Push ups: 20 times")).toBeTruthy();
+    });
+});
+
+describe("instructions come first", () => {
+    it("quest page shows How to do it before Why do this quest?", () => {
+        const screen = renderScreen(QuestDetailScreen, {params: {quest: pushUps, viewOnly: true}});
+        const order = textOrder(screen.toJSON());
+        expect(order.indexOf("How to do it")).toBeGreaterThan(-1);
+        expect(order.indexOf("How to do it")).toBeLessThan(order.indexOf("Why do this quest?"));
+        expect(order.indexOf("Do push-ups.")).toBeLessThan(order.indexOf("Strength helps mood."));
+    });
+
+    it("doing a quest shows the steps above the answer box, which comes last", () => {
+        const screen = renderScreen(QuestResponseScreen, {
+            network: {fetchQuestHistory: jest.fn().mockResolvedValue([])}, params: {quest: pushUps},
+        });
+        const order = textOrder(screen.toJSON());
+        expect(order.indexOf("Warm up.")).toBeLessThan(order.indexOf("How did it go?"));
+        expect(order.indexOf("Push ups")).toBeLessThan(order.indexOf("How did it go?"));
+        expect(questSteps(pushUps)).toEqual(["Warm up.", "Do push-ups."]);
+    });
+
+    it("Create a quest asks for instructions before why", () => {
+        const screen = renderScreen(QuestFormScreen);
+        const order = textOrder(screen.toJSON());
+        expect(order.indexOf("Instructions")).toBeLessThan(order.indexOf("Why do this quest?"));
+    });
+});
+
+describe("shared quest pop-up says where the quest went", () => {
+    beforeEach(() => {
+        jest.spyOn(Animated, "sequence").mockImplementation(() => ({start: () => {}, stop: () => {}}));
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    it.each([
+        [1, "Anyone on Thrive can see it on your profile."],
+        [2, "Your buddies can see it on your profile."],
+    ])("access %i says where it's saved and who can see it", (access, audience) => {
+        const screen = render(<QuestCreationSuccess questName="Walk" access={access} onFinish={() => {}}/>);
+        const where = textOrder(screen.getByTestId("quest-saved-where"));
+        expect(where).toContain("You → Created by you");
+        expect(where).toContain(audience);
+    });
+
+    it("an only-you quest just says where it's saved", () => {
+        const screen = render(<QuestCreationSuccess questName="Walk" access={3} onFinish={() => {}}/>);
+        expect(textOrder(screen.getByTestId("quest-saved-where"))).not.toContain("can see it");
+    });
+
+    it("making an existing quest public shows the card too", async () => {
+        const updateQuest = jest.fn().mockResolvedValue({id: 3});
+        const screen = renderScreen(QuestFormScreen, {
+            network: {updateQuest},
+            params: {quest: {id: 3, name: "Walk", instructions: "Go", explanation: "Air", access: 3}},
+        });
+        fireEvent.press(screen.getByLabelText("Who can see this: Only you"));
+        fireEvent.press(await screen.findByText("Everyone"));
+        await act(async () => { fireEvent.press(screen.getByText("Save changes")); });
+        expect(screen.getByText("Quest updated")).toBeTruthy();
+        expect(screen.navigation.goBack).not.toHaveBeenCalled();
+    });
+});
