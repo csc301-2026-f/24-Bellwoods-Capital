@@ -82,7 +82,7 @@ const QuestFormScreen = ({navigation, route}) => {
         >
             {created !== null ? <QuestCreationSuccess questName={created} onFinish={finishCreated}/> : null}
             <CoverPicker image={image} onChange={setImage}/>
-            <Field label="Title" value={name} onChangeText={setName} placeholder="Evening gratitude walk" error={errors.name}/>
+            <Field label="Title" value={name} onChangeText={setName} placeholder="What will you call this quest?" error={errors.name}/>
             <Field label="Why do this quest?" value={explanation} onChangeText={setExplanation} {...multi}
                    placeholder="How does this quest help?" error={errors.explanation}/>
             <Field label="Instructions" value={instructions} onChangeText={setInstructions} {...multi}
@@ -103,7 +103,7 @@ const QuestFormScreen = ({navigation, route}) => {
             <View style={{gap: 8}}>
                 <FormLabel>Something to count</FormLabel>
                 <View style={{flexDirection: "row", gap: 10}}>
-                    <Field value={numericDescription} onChangeText={setNumericDescription} placeholder="Push ups"
+                    <Field value={numericDescription} onChangeText={setNumericDescription} placeholder="What to count"
                            error={errors.numericDescription} style={{flex: 3}}/>
                     <Field value={numericUnit} onChangeText={setNumericUnit} placeholder="Unit" style={{flex: 2}}/>
                 </View>

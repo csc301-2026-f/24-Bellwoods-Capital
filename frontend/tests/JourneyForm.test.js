@@ -18,7 +18,7 @@ it("picks quests on the Quest Selection screen and creates the journey", async (
     const {getByText, getByPlaceholderText, navigation, findByText} = renderScreen(JourneyFormScreen, {
         network: {uploadJourney, getUserEmail: jest.fn().mockResolvedValue("me@example.com")},
     });
-    fireEvent.changeText(getByPlaceholderText("A calmer week"), "Calm");
+    fireEvent.changeText(getByPlaceholderText("What will you call this journey?"), "Calm");
     fireEvent.changeText(getByPlaceholderText("What is this journey about?"), "Slow down");
     fireEvent.press(getByText("Add quests"));
     const [route, params] = navigation.navigate.mock.calls[0];
