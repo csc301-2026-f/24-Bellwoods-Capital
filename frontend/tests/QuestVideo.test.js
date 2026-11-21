@@ -104,3 +104,18 @@ describe("Quest page video", () => {
         expect(view.queryByLabelText("Play video for Make Your Bed")).toBeNull();
     });
 });
+
+describe("parseQuestVideo without the URL API", () => {
+    // React Native's URL throws on hostname/pathname, so the parser must not rely on it.
+    it("still parses every link when URL getters throw", () => {
+        const RealURL = global.URL;
+        global.URL = class { constructor() { throw new Error("URL is not implemented"); } };
+        try {
+            expect(parseQuestVideo("https://www.youtube.com/watch?v=KgzLzbd-zT4")?.id).toBe("KgzLzbd-zT4");
+            expect(parseQuestVideo("https://youtu.be/1Evwgu369Jw")?.id).toBe("1Evwgu369Jw");
+            expect(parseQuestVideo("https://vimeo.com/134892175?ref=em-share")?.id).toBe("134892175");
+        } finally {
+            global.URL = RealURL;
+        }
+    });
+});

@@ -6,36 +6,45 @@
 
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
 
+/**
+ * Splits a link into host, path parts and a query lookup. Done by hand because React Native's
+ * built-in URL can't read hostname, pathname or searchParams (they throw "not implemented").
+ */
 const parseUrl = (url) => {
-    try {
-        return new URL(String(url).trim());
-    } catch {
-        return null;
-    }
+    const m = String(url).trim().match(/^https?:\/\/([^/?#]+)([^?#]*)(\?[^#]*)?/i);
+    if (!m) return null;
+    const query = m[3] || "";
+    return {
+        host: m[1].toLowerCase().replace(/:\d+$/, ""),
+        parts: m[2].split("/").filter(Boolean),
+        param: (name) => {
+            const q = query.match(new RegExp(`[?&]${name}=([^&]*)`));
+            return q ? decodeURIComponent(q[1]) : null;
+        },
+    };
 };
 
 const youtubeId = (u) => {
-    const host = u.hostname.replace(/^(www\.|m\.)/, "");
+    const host = u.host.replace(/^(www\.|m\.)/, "");
     let id = null;
     if (host === "youtu.be") {
-        id = u.pathname.split("/")[1];
+        id = u.parts[0];
     } else if (host === "youtube.com" || host === "youtube-nocookie.com") {
-        const parts = u.pathname.split("/").filter(Boolean);
-        if (parts[0] === "watch") id = u.searchParams.get("v");
-        else if (["embed", "shorts", "live", "v"].includes(parts[0])) id = parts[1];
+        if (u.parts[0] === "watch") id = u.param("v");
+        else if (["embed", "shorts", "live", "v"].includes(u.parts[0])) id = u.parts[1];
     }
     return id && YOUTUBE_ID.test(id) ? id : null;
 };
 
 const vimeoInfo = (u) => {
-    const host = u.hostname.replace(/^www\./, "");
-    const parts = u.pathname.split("/").filter(Boolean);
-    if (host === "vimeo.com" && /^\d+$/.test(parts[0] || "")) {
+    const host = u.host.replace(/^www\./, "");
+    const [a, b, c] = u.parts;
+    if (host === "vimeo.com" && /^\d+$/.test(a || "")) {
         // Unlisted videos have a privacy hash after the id: vimeo.com/123/abc123
-        return {id: parts[0], hash: /^[a-f0-9]+$/i.test(parts[1] || "") ? parts[1] : u.searchParams.get("h")};
+        return {id: a, hash: /^[a-f0-9]+$/i.test(b || "") ? b : u.param("h")};
     }
-    if (host === "player.vimeo.com" && parts[0] === "video" && /^\d+$/.test(parts[1] || "")) {
-        return {id: parts[1], hash: u.searchParams.get("h")};
+    if (host === "player.vimeo.com" && a === "video" && /^\d+$/.test(b || "")) {
+        return {id: b, hash: c && /^[a-f0-9]+$/i.test(c) ? c : u.param("h")};
     }
     return null;
 };
