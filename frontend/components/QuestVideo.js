@@ -70,8 +70,13 @@ const QuestVideo = ({video, title, testID = "quest-video"}) => {
                 )}
             </View>
             <Pressable onPress={() => Linking.openURL(video.watchUrl)} hitSlop={8} accessibilityRole="link"
+                       accessibilityLabel={`Open video in ${video.label}`}
                        style={{alignSelf: "flex-start"}} testID={`${testID}-open`}>
-                <Txt variant="small" color={colors.muted} style={{fontStyle: "italic"}}>{`Video not playing? Open in ${video.label}`}</Txt>
+                <Txt variant="small" color={colors.muted} style={{fontStyle: "italic"}}>
+                    {"Video not playing? "}
+                    <Txt variant="small" color={colors.ink2}
+                         style={{fontStyle: "italic", textDecorationLine: "underline"}}>{`Open in ${video.label}`}</Txt>
+                </Txt>
             </Pressable>
         </View>
     );
