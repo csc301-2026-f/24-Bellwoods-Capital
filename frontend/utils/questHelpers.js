@@ -96,6 +96,13 @@ export const splitSteps = (text) => {
 const sameDay = (a, b) =>
     a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
+/**
+ * True when a history response really loaded: a list, or the backend's {"error": ...} reply for an empty
+ * history. fetchQuestHistory returns null when the request fails, and a sign-in error has no "error" key.
+ */
+export const historyLoaded = (history) => Array.isArray(history)
+    || (history !== null && typeof history === "object" && "error" in history);
+
 /** History entries as an array (the backend returns an object with an error for an empty history). */
 export const historyList = (history) => (Array.isArray(history) ? history : []);
 
@@ -141,3 +148,46 @@ export const relativeDay = (iso, now = new Date()) => {
     if (diff < 7) return d.toLocaleDateString("en-US", {weekday: "short"});
     return d.toLocaleDateString("en-US", {month: "short", day: "numeric"});
 };
+
+/** Why the quest is worth doing: its explanation, or its description when it has none. */
+export const questWhy = (quest) => paragraph(quest?.explanation) || paragraph(quest?.description);
+
+/**
+ * The quest's how-to steps. Quests without instructions fall back to their description,
+ * unless that description is already being shown as the "why".
+ */
+export const questSteps = (quest) => {
+    const steps = splitSteps(quest?.instructions);
+    if (steps.length) return steps;
+    return paragraph(quest?.description) !== questWhy(quest) ? splitSteps(quest?.description) : [];
+};
+
+/** What a quest asks people to count, e.g. {label: "Push ups", unit: "times"}, or null when it counts nothing. */
+export const questCount = (quest) => {
+    const label = realText(quest?.numeric_description);
+    return label ? {label, unit: realText(quest?.numeric_unit) || ""} : null;
+};
+
+/**
+ * The person's running total for a quest's count, added up from their history: every number they
+ * logged when finishing it. History entries name the quest and its count label but not its id.
+ * Returns {total, times}, where times is how many finishes logged a number.
+ */
+export const countTotal = (history, quest) => {
+    const count = questCount(quest);
+    let total = 0;
+    let times = 0;
+    if (!count) return {total, times};
+    historyList(history).forEach((h) => {
+        if (h.quest_name !== quest.name || realText(h.quest_numeric_description) !== count.label) return;
+        if (h.numeric_field === null || h.numeric_field === undefined || h.numeric_field === "") return;
+        const n = Number(h.numeric_field);
+        if (!Number.isFinite(n)) return;
+        total += n;
+        times += 1;
+    });
+    return {total, times};
+};
+
+/** A logged amount with the quest's unit, e.g. "340 times", or the count's label when it has no unit. */
+export const amountLabel = (n, count) => `${n} ${(count.unit || count.label).toLowerCase()}`;

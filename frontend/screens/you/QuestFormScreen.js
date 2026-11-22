@@ -26,7 +26,7 @@ const QuestFormScreen = ({navigation, route}) => {
     const [busy, setBusy] = useState(false);
     const scrollRef = useRef(null);
 
-    const [created, setCreated] = useState(null); // the new quest's name, while "Quest created" shows
+    const [created, setCreated] = useState(null); // {name, title}, while the "Quest created" card shows
     const submit = async () => {
         if (busy) return;
         const e = {};
@@ -56,9 +56,11 @@ const QuestFormScreen = ({navigation, route}) => {
                 Alert.alert(existing ? "Couldn’t save the quest" : "Quest creation failed", "Please try again.");
                 return;
             }
-            // A new quest gets a short "Quest created" moment, then the screen closes.
-            if (existing) navigation.goBack();
-            else setCreated(name.trim());
+            // A new quest gets a short "Quest created" moment that says where it went, then the screen closes.
+            // An edit that makes a quest public or buddies-only gets the same card, so people know where it is.
+            if (!existing) setCreated({name: name.trim(), title: "Quest created"});
+            else if (Number(access) !== Number(existing.access) && Number(access) !== 3) setCreated({name: name.trim(), title: "Quest updated"});
+            else navigation.goBack();
         } catch (err) {
             console.warn("Saving the quest failed:", err);
             Alert.alert(existing ? "Couldn’t save the quest" : "Quest creation failed", "Please try again.");
@@ -80,13 +82,16 @@ const QuestFormScreen = ({navigation, route}) => {
                             onPress={submit}/>}
             contentStyle={{gap: 16}}
         >
-            {created !== null ? <QuestCreationSuccess questName={created} onFinish={finishCreated}/> : null}
+            {created !== null ? (
+                <QuestCreationSuccess questName={created.name} title={created.title} access={access}
+                                      onFinish={finishCreated}/>
+            ) : null}
             <CoverPicker image={image} onChange={setImage}/>
             <Field label="Title" value={name} onChangeText={setName} placeholder="What will you call this quest?" error={errors.name}/>
-            <Field label="Why do this quest?" value={explanation} onChangeText={setExplanation} {...multi}
-                   placeholder="How does this quest help?" error={errors.explanation}/>
             <Field label="Instructions" value={instructions} onChangeText={setInstructions} {...multi}
                    placeholder="How to complete this quest" error={errors.instructions}/>
+            <Field label="Why do this quest?" value={explanation} onChangeText={setExplanation} {...multi}
+                   placeholder="How does this quest help?" error={errors.explanation}/>
             <Field label="Estimated time" value={minutes} onChangeText={setMinutes} keyboardType="number-pad"
                    placeholder="Minutes" error={errors.minutes}
                    trailing={<Txt variant="small" color={colors.ink2}>min</Txt>}/>
@@ -108,7 +113,8 @@ const QuestFormScreen = ({navigation, route}) => {
                     <Field value={numericUnit} onChangeText={setNumericUnit} placeholder="Unit" style={{flex: 2}}/>
                 </View>
                 <Txt variant="caption" color={colors.ink2}>
-                    People will log “{numericDescription || "Push ups"}: 7 {numericUnit || "times"}”.
+                    Each time someone finishes it they log a number, like “{numericDescription || "Push ups"}: 7
+                    {" "}{numericUnit || "times"}”, and Thrive adds up their total.
                 </Txt>
             </View>
             <Card padded style={{gap: 6}}>
