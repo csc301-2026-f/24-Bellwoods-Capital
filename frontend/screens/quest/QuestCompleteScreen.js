@@ -4,7 +4,7 @@ import {View} from "react-native";
 import {NetworkContext} from "../../contexts/Networking";
 import {Button, Card, Icon, Illustration, Loading, Ring, Screen, Txt, colors} from "../../ui";
 import {categoryForJourney} from "../../theme/tokens";
-import {journeyPhoto, realText} from "../../utils/questHelpers";
+import {amountLabel, journeyPhoto, questCount, realText} from "../../utils/questHelpers";
 import QuestCompletionCelebration from "../../components/QuestCompletionCelebration";
 import JourneyCompletionCelebration from "../../components/celebrations/JourneyCompletionCelebration";
 import useJourneyCelebration from "../../hooks/useJourneyCelebration";
@@ -15,7 +15,9 @@ import useJourneyCelebration from "../../hooks/useJourneyCelebration";
  */
 const QuestCompleteScreen = ({route, navigation}) => {
     const context = useContext(NetworkContext);
-    const {quest, journey, answer, oldXp = 0, oldLevel = 1, oldXpRequirement = 100, oldCoins} = route.params;
+    const {
+        quest, journey, answer, oldXp = 0, oldLevel = 1, oldXpRequirement = 100, oldCoins, numericTotal,
+    } = route.params;
     const [meta, setMeta] = useState(null);
     const [coins, setCoins] = useState(null);
     const [next, setNext] = useState(null);
@@ -49,6 +51,7 @@ const QuestCompleteScreen = ({route, navigation}) => {
     const coinGain = typeof oldCoins === "number" && typeof coins === "number" ? coins - oldCoins : null;
     const streak = context.streak?.streak || 0;
     const note = realText(answer);
+    const count = typeof numericTotal === "number" ? questCount(quest) : null;
 
     const done = () => {
         if (quest.is_unlocked) {
@@ -112,6 +115,12 @@ const QuestCompleteScreen = ({route, navigation}) => {
                     </Txt>
                 </Card>
             </View>
+            {count ? (
+                <Card padded style={{alignSelf: "stretch", gap: 4}} testID="count-total">
+                    <Txt variant="caption" color={colors.ink2}>{count.label} · your total</Txt>
+                    <Txt variant="bodyStrong">{amountLabel(numericTotal, count)}</Txt>
+                </Card>
+            ) : null}
             {note ? (
                 <Card padded style={{alignSelf: "stretch", gap: 6}}>
                     <Txt variant="caption" color={colors.ink2}>Your note</Txt>

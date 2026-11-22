@@ -6,7 +6,8 @@ import {
 } from "../../ui";
 import {categoryForJourney} from "../../theme/tokens";
 import {
-    categoryForQuest, historyList, journeyByQuestId, journeyLabel, realText, relativeDay, shortTime,
+    amountLabel, categoryForQuest, historyList, journeyByQuestId, journeyLabel, questCount, realText, relativeDay,
+    shortTime,
 } from "../../utils/questHelpers";
 
 // The backend names where a quest was done: a journey name, or one of these placeholders.
@@ -80,6 +81,11 @@ const HistoryScreen = ({navigation}) => {
                     renderItem={({item}) => {
                         const canRedo = quests.some((q) => q.name === item.quest_name);
                         const note = realText(item.answer);
+                        // The number logged for counted quests, e.g. "Push ups: 20 times".
+                        const count = questCount({numeric_description: item.quest_numeric_description,
+                            numeric_unit: item.quest_numeric_unit});
+                        const logged = count && item.numeric_field !== null && item.numeric_field !== undefined
+                            ? `${count.label}: ${amountLabel(item.numeric_field, count)}` : null;
                         return (
                             <Card padded style={{gap: 10, paddingVertical: 14, paddingHorizontal: 16}}>
                                 <View style={{flexDirection: "row", alignItems: "center", gap: 12}}>
@@ -101,6 +107,7 @@ const HistoryScreen = ({navigation}) => {
                                     ) : null}
                                 </View>
                                 {note ? <Txt variant="quote" color={colors.ink2}>“{note}”</Txt> : null}
+                                {logged ? <Txt variant="small" color={colors.ink2}>{logged}</Txt> : null}
                             </Card>
                         );
                     }}
