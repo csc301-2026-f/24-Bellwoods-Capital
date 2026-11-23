@@ -29,6 +29,7 @@ from taggit.models import Tag
 import pytz
 
 # App-specific imports
+from achievements.views import achievements_for
 from journeys.serializers import *
 from notifications.expo import send_push_to_user
 from questdata.models import *
@@ -535,6 +536,58 @@ def allowed_to_access_full_profile(viewer, owner, meta):
         return True
     return meta.profile_visibility == ProfileVisibility.BUDDIES and owner.buddy.filter(pk=viewer.pk).exists()
 
+def is_owner_or_buddy(viewer, owner):
+    """True if viewer is owner or one of owner's buddies. Signed-out viewers never are."""
+    return viewer.is_authenticated and (viewer == owner or owner.buddy.filter(pk=viewer.pk).exists())
+
+def quests_on_profile(viewer, owner):
+    """Helper for fetch_user_by_username to fetch the quests made by a user that they
+    wish to share on their profile such as quests shown to everyone, or buddies and return who should it be visible to
+    only you quests nevber show
+    """
+    access = [AccessibleBy.EVERYONE]
+    if is_owner_or_buddy(viewer, owner):
+        access.append(AccessibleBy.FRIENDS)
+    return SubmittedQuest.objects.filter(
+        created_by=owner, is_shared=False, access__in=access).order_by("-id")
+
+def favourites_on_profile(viewer, owner, request):
+    """Helper for fetch_user_by_username
+
+    returns the quests a user has favorited but only to the owner or a buddy and none to anyone else
+    built in quests follow this completely but user made are a bit different
+
+    for favorite user created quests it will be subject to the creators 
+    privacy settings that is 
+
+    if a favorited quest is set to everyone can see then it will display to anyone who can view a users favorite tab
+
+    if a favorited quest is set to buddies then only the CREATOR and friends of the CREATOR can see it,
+    and if the owner added it from someone else's share, the owner counts as the CREATOR
+
+    no one can see it even if the owner hearts thier own only me quest
+    """
+    if not is_owner_or_buddy(viewer, owner):
+        return None
+    makers = set(viewer.buddies.values_list("pk", flat=True)) | {viewer.pk}
+    visible = {saved.quest_id for saved in User_Playlist_Object.objects.filter(user=owner).select_related("quest")
+               if saved.quest.access == AccessibleBy.EVERYONE
+               or (saved.quest.access == AccessibleBy.FRIENDS and saved.quest.created_by_id in makers)}
+    # Built-in quests and quests people made are in separate tables, so their ids can be the same
+    viewer_favourites = {
+        False: set(Playlist_Object.objects.filter(user=viewer).values_list("quest_id", flat=True)),
+        True: set(User_Playlist_Object.objects.filter(user=viewer).values_list("quest_id", flat=True)),
+    }
+    favourites = []
+    for quest in favourite_quests(owner, request):
+        if quest["is_user_quest"] and quest["id"] not in visible:
+            continue
+        quest["is_playlist"] = quest["id"] in viewer_favourites[quest["is_user_quest"]]
+        del quest["loop"]
+        del quest["time_added"]
+        favourites.append(quest)
+    return favourites
+
 @api_view(['POST'])
 @permission_classes([])
 def fetch_user_by_username(request):
@@ -585,6 +638,12 @@ def fetch_user_by_username(request):
             "level_xp_requirement": level_xp_requirement,
             "pronouns": pronouns,
             "bio": bio,
+            "public_quests": ProfileQuestSerializer(quests_on_profile(request.user, user), many=True,
+                                                    context={"request": request}).data,
+            "num_quests_completed": meta.num_quests_completed if meta else None,
+            "monthly_xp": meta.monthly_xp if meta else None,
+            "achievements": achievements_for(user, meta) if meta else [],
+            "favourite_quests": favourites_on_profile(request.user, user, request),
         }
         return Response({"user": user_data})
     except Exception as e:
@@ -895,12 +954,13 @@ def get_user_interests(request):
     meta_data = UserMetaSerializer(instance=meta).data
     return Response(meta_data["interests"])
 
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
-def playlist(request):
-    # Get the playlist for the authenticated user
-    user = request.user
+def favourite_quests(user, request):
+    """the built in quests a user favourited then quests people made
+    used to retrieve a users favorite quests 
 
+    used by your own favourites list in your library (playlist) and by the favourites tab
+    on your profile (favourites_on_profile)
+    """
     playlist = Playlist_Object.objects.filter(user=user)
     lst = []
     for playlist_object in playlist:
@@ -922,7 +982,14 @@ def playlist(request):
         data['is_shared'] = user_playlist_object.quest.is_shared
         data['is_playlist'] = True
         lst.append(data)
-    return Response(lst)
+    return lst
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def playlist(request):
+    # Get the playlist for the authenticated user
+    return Response(favourite_quests(request.user, request))
 
 
 @api_view(['POST'])

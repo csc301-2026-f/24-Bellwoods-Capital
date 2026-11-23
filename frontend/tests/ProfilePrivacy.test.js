@@ -214,7 +214,7 @@ describe("Buddy profile privacy", () => {
         await screen.findByText("This profile is private");
         expect(screen.queryByText("Level")).toBeNull();
         expect(screen.queryByText("Achievements")).toBeNull();
-        expect(screen.queryByText("Public quests")).toBeNull();
+        expect(screen.queryByText("Quests")).toBeNull();
     });
 
     it("still lets you add a private profile as a buddy", async () => {
