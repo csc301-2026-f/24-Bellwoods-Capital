@@ -569,10 +569,10 @@ def favourites_on_profile(viewer, owner, request):
     """
     if not is_owner_or_buddy(viewer, owner):
         return None
-    makers = set(viewer.buddies.values_list("username", flat=True)) | {viewer.username}
+    makers = set(viewer.buddies.values_list("pk", flat=True)) | {viewer.pk}
     visible = {saved.quest_id for saved in User_Playlist_Object.objects.filter(user=owner).select_related("quest")
                if saved.quest.access == AccessibleBy.EVERYONE
-               or (saved.quest.access == AccessibleBy.FRIENDS and saved.quest.user_name in makers)}
+               or (saved.quest.access == AccessibleBy.FRIENDS and saved.quest.created_by_id in makers)}
     # Built-in quests and quests people made are in separate tables, so their ids can be the same
     viewer_favourites = {
         False: set(Playlist_Object.objects.filter(user=viewer).values_list("quest_id", flat=True)),

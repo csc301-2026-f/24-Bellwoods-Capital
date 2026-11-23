@@ -715,15 +715,16 @@ class ProfileFavouritesTest(ProfileViewTestCase):
         self.maker.buddy.add(self.owner)
         self.favourite(self.owner_client, Quest.objects.create(name="Drink water", description="A glass of water"))
         for name, access, maker, is_shared in [
-            ("Morning walk", AccessibleBy.EVERYONE, "privateowner", False),
-            ("Buddy stretch", AccessibleBy.FRIENDS, "privateowner", False),
-            ("Private journal", AccessibleBy.PRIVATE, "privateowner", False),
-            ("Maker's stretch", AccessibleBy.FRIENDS, "maker", False),
+            ("Morning walk", AccessibleBy.EVERYONE, self.owner, False),
+            ("Buddy stretch", AccessibleBy.FRIENDS, self.owner, False),
+            ("Private journal", AccessibleBy.PRIVATE, self.owner, False),
+            ("Maker's stretch", AccessibleBy.FRIENDS, self.maker, False),
             # A Buddies only quest privateowner added from someone else's share: privateowner counts as its maker
-            ("Shared stretch", AccessibleBy.FRIENDS, "privateowner", True),
+            ("Shared stretch", AccessibleBy.FRIENDS, self.owner, True),
         ]:
             self.favourite(self.owner_client, SubmittedQuest.objects.create(
-                name=name, user_name=maker, email=f"{maker}@example.com", access=access, is_shared=is_shared))
+                name=name, user_name=maker.username, email=maker.email, access=access, is_shared=is_shared,
+                created_by=maker))
 
     def favourite(self, client, quest):
         """Taps the heart on quest the same way the app does"""
@@ -746,6 +747,13 @@ class ProfileFavouritesTest(ProfileViewTestCase):
         self.maker.buddy.add(friend)
         self.assertCountEqual(self.favourite_names(friend_client),
                               ["Drink water", "Morning walk", "Buddy stretch", "Maker's stretch", "Shared stretch"])
+
+    def test_buddies_only_quests_stay_after_their_maker_changes_username(self) -> None:
+        friend, friend_client = self.make_buddy()
+        self.maker.buddy.add(friend)
+        self.maker.username = "renamedmaker"  # what set_username does
+        self.maker.save()
+        self.assertIn("Maker's stretch", self.favourite_names(friend_client))        
 
     def test_owner_sees_their_favourites_except_hidden_ones(self) -> None:
         self.assertCountEqual(self.favourite_names(self.owner_client),
