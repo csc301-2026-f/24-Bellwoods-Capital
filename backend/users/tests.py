@@ -587,11 +587,13 @@ class ProfileQuestsTest(ProfileViewTestCase):
         self.make_quest("Private journal", AccessibleBy.PRIVATE)
         # Quests they added from someone else are in their Shared list, not Created by you
         self.make_quest("Copied quest", AccessibleBy.EVERYONE, is_shared=True)
-        self.make_quest("Someone else's quest", AccessibleBy.EVERYONE, username="someoneelse")
+        someone_else, _ = self.make_user("someoneelse", "5550015")
+        self.make_quest("Someone else's quest", AccessibleBy.EVERYONE, maker=someone_else)
 
-    def make_quest(self, name, access, is_shared=False, username="privateowner"):
-        return SubmittedQuest.objects.create(name=name, user_name=username, email=f"{username}@example.com",
-                                             access=access, is_shared=is_shared)
+    def make_quest(self, name, access, is_shared=False, maker=None):
+        maker = maker or self.owner
+        return SubmittedQuest.objects.create(name=name, user_name=maker.username, email=maker.email,
+                                             access=access, is_shared=is_shared, created_by=maker)
 
     def quest_names(self, client):
         return [quest["name"] for quest in self.view_owner(client)["public_quests"]]
@@ -631,6 +633,14 @@ class ProfileQuestsTest(ProfileViewTestCase):
         self.assertEqual(quest["access"], AccessibleBy.EVERYONE)
         self.assertNotIn("email", quest)
         self.assertNotIn("user_name", quest)
+
+    def test_quests_stay_on_the_profile_after_a_username_change(self) -> None:
+        """Quests keep the username they were made under, so the profile finds them by who made them"""
+        response = self.owner_client.patch(reverse("set-username"), data={"username": "renamedowner"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        response = APIClient().post(reverse("api-fetch-user-by-username"), data={"username": "renamedowner"},
+                                    format="json")
+        self.assertEqual([quest["name"] for quest in response.data["user"]["public_quests"]], ["Morning walk"])
 
 
 class ProfileAchievementsTest(ProfileViewTestCase):

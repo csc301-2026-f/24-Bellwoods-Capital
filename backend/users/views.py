@@ -549,7 +549,7 @@ def quests_on_profile(viewer, owner):
     if is_owner_or_buddy(viewer, owner):
         access.append(AccessibleBy.FRIENDS)
     return SubmittedQuest.objects.filter(
-        user_name=owner.username, is_shared=False, access__in=access).order_by("-id")
+        created_by=owner, is_shared=False, access__in=access).order_by("-id")
 
 def favourites_on_profile(viewer, owner, request):
     """Helper for fetch_user_by_username
