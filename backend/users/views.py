@@ -545,7 +545,7 @@ def quests_on_profile(viewer, owner):
     if viewer.is_authenticated and (viewer == owner or owner.buddy.filter(pk=viewer.pk).exists()):
         access.append(AccessibleBy.FRIENDS)
     return SubmittedQuest.objects.filter(
-        user_name=owner.username, is_shared=False, access__in=access).order_by("-id")
+        created_by=owner, is_shared=False, access__in=access).order_by("-id")
 
 @api_view(['POST'])
 @permission_classes([])
