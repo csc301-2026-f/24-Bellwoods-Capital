@@ -50,6 +50,12 @@ it("favourites a quest and can remove it again", async () => {
     await waitFor(() => expect(network.removeFromPlaylist).toHaveBeenCalledWith(3, false));
 });
 
+it.each([["an AI pick", {is_ai_generated: true}], ["a bought quest", {is_unlocked: true}]])(
+    "has no heart on %s, since those can't go in favourites", (_, extra) => {
+        const {queryByLabelText} = renderScreen(QuestDetailScreen, {params: {quest: {...quest, ...extra}}});
+        expect(queryByLabelText("Add Call a friend to favourites")).toBeNull();
+    });
+
 it("begins the quest", () => {
     const {getByTestId, navigation} = renderScreen(QuestDetailScreen, {params: {quest}});
     fireEvent.press(getByTestId("begin-quest"));

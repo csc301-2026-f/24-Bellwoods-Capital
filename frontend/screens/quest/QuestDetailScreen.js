@@ -9,7 +9,8 @@ import {
     cancelReminder, clockLabel, loadReminder, nextAt, reminderOptions, scheduleReminder, timeLabel,
 } from "../../utils/questReminder";
 import {
-    categoryForQuest, difficultyLabel, journeyByQuestId, journeyLabel, minutesLabel, paragraph, realText, splitSteps,
+    canFavourite, categoryForQuest, difficultyLabel, journeyByQuestId, journeyLabel, minutesLabel, paragraph, realText,
+    splitSteps,
 } from "../../utils/questHelpers";
 
 /**
@@ -125,10 +126,10 @@ const QuestDetailScreen = ({route, navigation}) => {
                     {purchased ? null : <IconButton icon="share-network" filled onPress={() => setShareOpen(true)}
                                 accessibilityLabel={`Share ${quest.name}`}
                                 accessibilityHint="Choose a chat to share this quest with"/>}
-                    {purchased ? null : <IconButton icon="heart" filled onPress={toggleFavourite}
+                    {canFavourite(quest) ? <IconButton icon="heart" filled onPress={toggleFavourite}
                                 color={favourite ? colors.danger : colors.ink} weight={favourite ? "fill" : "regular"}
                                 accessibilityLabel={favourite ? `Remove ${quest.name} from favourites` : `Add ${quest.name} to favourites`}
-                                accessibilityState={{selected: favourite}}/>}
+                                accessibilityState={{selected: favourite}}/> : null}
                 </View>
                 <View style={{paddingHorizontal: 24, paddingTop: 22, gap: 10}}>
                     <View style={{flexDirection: "row", gap: 6, flexWrap: "wrap"}}>
