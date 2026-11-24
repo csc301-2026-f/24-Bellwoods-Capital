@@ -21,6 +21,7 @@ import url from "./networkingHelpers/BackendURL";
 export const NetworkContext = React.createContext({});
 
 const PUSH_REGISTRATION_CLEANUP_WAIT_MS = 10000;
+const DUPLICATE_EMAIL_MESSAGE = "An account is already registered with this email address.";
 
 export class NetworkContextProvider extends React.Component {
     state = {
@@ -243,9 +244,31 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
-    // Send a new user registration date to the server, get a new token
+    // Check whether an email can be used before starting account creation.
+    checkEmailAvailability = async (email) => {
+        try {
+            const response = await fetch(`${url}/api/auth/check-email/?email=${encodeURIComponent(email.trim())}`);
+            const body = await response.text();
+            let result;
+            try {
+                result = JSON.parse(body);
+            } catch {
+                return {ok: false, available: null, message: "Email availability checking is temporarily unavailable."};
+            }
+            if (!response.ok || typeof result?.available !== "boolean") {
+                return {ok: false, available: null, message: "Email availability checking is temporarily unavailable."};
+            }
+            return {ok: true, available: result.available, message: result.response};
+        } catch (e) {
+            console.log("checkEmailAvailability fails");
+            console.log(e);
+            return {ok: false, available: null, message: "Email availability checking is temporarily unavailable."};
+        }
+    };
+
+    // Send a new user registration to the server.
     signUp = async (username, password, email, firstName, lastName, age, sex, phone_number, {quiet = false} = {}) => {
-        // Returns {ok, message}. With quiet, the result is not shown as an alert.
+        // Returns {ok, message, field}. With quiet, the result is not shown as an alert.
         const data = {
             method: "POST",
             headers: {
@@ -280,7 +303,11 @@ export class NetworkContextProvider extends React.Component {
                 this.setState({
                     registerSuccess: "f",
                 });
-                return {ok: false, message: respJson?.response || "Something went wrong. Try again."};
+                return {
+                    ok: false,
+                    message: respJson?.response || "Something went wrong. Try again.",
+                    field: respJson?.field || (respJson?.response === DUPLICATE_EMAIL_MESSAGE ? "email" : undefined),
+                };
             } else {
                 if (!quiet) this.registerSuccessAlert();
                 console.log("The user was registered, not activated yet.");
@@ -4218,6 +4245,7 @@ export class NetworkContextProvider extends React.Component {
                     isLoading: this.state.isLoading,
                     isAdmin: this.state.isAdmin,
                     username: this.state.username,
+                    checkEmailAvailability: this.checkEmailAvailability,
                     signUp: this.signUp,
                     signIn: this.signIn,
                     googleSignIn: this.googleSignIn,
