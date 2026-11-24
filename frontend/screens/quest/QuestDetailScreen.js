@@ -5,6 +5,8 @@ import {NetworkContext} from "../../contexts/Networking";
 import {ChatSelectModal} from "../../components/ChatSelectModal";
 import {Button, Card, Divider, Icon, IconButton, Illustration, Radio, Sheet, Tag, Toast, Txt, colors} from "../../ui";
 import TimePicker from "../../ui/TimePicker";
+import QuestVideo from "../../components/QuestVideo";
+import {parseQuestVideo} from "../../utils/questVideo";
 import {
     cancelReminder, clockLabel, loadReminder, nextAt, reminderOptions, scheduleReminder, timeLabel,
 } from "../../utils/questReminder";
@@ -74,6 +76,8 @@ const QuestDetailScreen = ({route, navigation}) => {
     const steps = splitSteps(quest.instructions);
     const stepsFallback = !steps.length && paragraph(quest.description) !== why ? splitSteps(quest.description) : [];
     const allSteps = steps.length ? steps : stepsFallback;
+    // Links the in-app player understands play under the description; others keep the header button.
+    const video = parseQuestVideo(quest.video);
     const isUserQuest = quest.is_user_quest === true || quest.is_user_quest === "True";
     // Bought (unlocked) quests can't be shared or favourited, as in the quest list.
     const purchased = quest.is_unlocked === true || quest.is_unlocked === "True";
@@ -117,7 +121,7 @@ const QuestDetailScreen = ({route, navigation}) => {
                     gap: 10}}>
                     <IconButton icon="arrow-left" filled onPress={() => navigation.goBack()} accessibilityLabel="Back"/>
                     <View style={{flex: 1}}/>
-                    {quest.video ? (
+                    {quest.video && !video ? (
                         <IconButton icon="play" filled onPress={() => Linking.openURL(quest.video)}
                                     accessibilityLabel={`Play video for ${quest.name}`}
                                     accessibilityHint="Opens the quest video link"/>
@@ -138,6 +142,7 @@ const QuestDetailScreen = ({route, navigation}) => {
                     </View>
                     <Txt variant="title">{quest.name}</Txt>
                     {why ? <Txt color={colors.ink2}>{why}</Txt> : null}
+                    {video ? <QuestVideo video={video} title={quest.name}/> : null}
                     {allSteps.length ? (
                         <View style={{marginTop: 8}}>
                             <Txt variant="bodyStrong" style={{marginBottom: 4}} accessibilityRole="header">How to do it</Txt>
