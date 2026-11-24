@@ -117,7 +117,7 @@ const CheckInScreen = ({route, navigation}) => {
                 label={survey ? survey : "Anything to add? Optional"}
                 value={surveyAnswer}
                 onChangeText={setSurveyAnswer}
-                placeholder="Felt good to slow down."
+                placeholder={survey ? "Write your response" : "Add a note"}
                 style={{marginTop: 16}}
             />
         </Screen>

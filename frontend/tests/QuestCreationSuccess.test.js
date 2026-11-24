@@ -41,7 +41,7 @@ describe("quest creation celebration", () => {
         network: {newQuest, getUserEmail: jest.fn().mockResolvedValue("user@example.com"), username: "user"},
     });
     const fillForm = (screen, title = "Take a walk") => {
-        fireEvent.changeText(screen.getByPlaceholderText("Evening gratitude walk"), title);
+        fireEvent.changeText(screen.getByPlaceholderText("What will you call this quest?"), title);
         fireEvent.changeText(screen.getByPlaceholderText("How to complete this quest"), "Walk outside");
         fireEvent.changeText(screen.getByPlaceholderText("How does this quest help?"), "Fresh air");
     };

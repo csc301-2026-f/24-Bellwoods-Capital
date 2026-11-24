@@ -62,7 +62,7 @@ const JourneyFormScreen = ({navigation, route}) => {
             contentStyle={{gap: 16}}
         >
             <CoverPicker image={image} onChange={setImage}/>
-            <Field label="Title" value={name} onChangeText={setName} placeholder="A calmer week" error={errors.name}/>
+            <Field label="Title" value={name} onChangeText={setName} placeholder="What will you call this journey?" error={errors.name}/>
             <Field label="Description" value={description} onChangeText={setDescription} multiline inputStyle={type.body}
                    placeholder="What is this journey about?" error={errors.description}/>
 
