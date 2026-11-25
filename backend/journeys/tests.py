@@ -424,3 +424,44 @@ class HideQuestTest(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual([quest["id"] for quest in response.data], [self.quest.id])
 
+class EditOwnSubmissionsTest(TestCase):
+    """Only the person who made a quest or journey can edit it, and an edit can't approve it"""
+
+    def setUp(self) -> None:
+        self.owner = User.objects.create_user(username="owner", email="owner@example.com", password="pass12345")
+        self.other = User.objects.create_user(username="other", email="other@example.com", password="pass12345")
+        self.quest = SubmittedQuest.objects.create(name="Morning walk", description="d", user_name="owner",
+                                                   email="owner@example.com", created_by=self.owner)
+        self.journey = SubmittedJourney.objects.create(name="My week", description="d", user_name="owner",
+                                                       email="owner@example.com", created_by=self.owner)
+
+    def edit(self, user, data):
+        """PATCHes the quest and the journey the way the edit forms do, as user (None for signed out)"""
+        client = APIClient()
+        if user is not None:
+            client.force_authenticate(user=user)
+        quest = client.patch(reverse("api-update-user-quest", args=[self.quest.id]), data=data, format="json")
+        journey = client.patch(reverse("api-update-user-journey", args=[self.journey.id]), data=data, format="json")
+        self.quest.refresh_from_db()
+        self.journey.refresh_from_db()
+        return quest.status_code, journey.status_code
+
+    def test_signed_out_requests_cannot_edit(self) -> None:
+        self.assertEqual(self.edit(None, {"name": "Changed"}), (401, 401))
+        self.assertEqual((self.quest.name, self.journey.name), ("Morning walk", "My week"))
+
+    def test_other_users_cannot_edit_someone_elses(self) -> None:
+        self.assertEqual(self.edit(self.other, {"name": "Changed"}), (403, 403))
+        self.assertEqual((self.quest.name, self.journey.name), ("Morning walk", "My week"))
+
+    def test_the_maker_can_edit_their_own(self) -> None:
+        self.assertEqual(self.edit(self.owner, {"name": "Changed"}), (202, 202))
+        self.assertEqual((self.quest.name, self.journey.name), ("Changed", "Changed"))
+
+    def test_an_edit_cannot_approve_it(self) -> None:
+        # Approving a journey on two edits in a row used to copy it into the app's own catalog
+        self.edit(self.owner, {"approved": True})
+        self.edit(self.owner, {"approved": True})
+        self.assertFalse(self.quest.approved)
+        self.assertFalse(self.journey.approved)
+        self.assertFalse(Journey.objects.filter(name="My week").exists())
