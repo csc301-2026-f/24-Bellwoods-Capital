@@ -77,7 +77,8 @@ const QuestCompleteScreen = ({route, navigation}) => {
                             accessibilityHint={quest.is_unlocked ? "Returns to the shop" : "Returns to Today"}/>
                     <Button title="Share with a buddy" variant="secondary" icon="paper-plane-tilt"
                             accessibilityHint="Opens quest sharing options"
-                            onPress={() => navigation.navigate("Share Quest", {quest, journey, answer, journeyCompleted: journeyFinished})}/>
+                            onPress={() => navigation.navigate("Share Quest", {quest, journey, answer,
+                                purpose: "share", journeyCompleted: journeyFinished})}/>
                 </>
             )}
         >
@@ -114,7 +115,7 @@ const QuestCompleteScreen = ({route, navigation}) => {
             </View>
             {note ? (
                 <Card padded style={{alignSelf: "stretch", gap: 6}}>
-                    <Txt variant="caption" color={colors.ink2}>Your note</Txt>
+                    <Txt variant="caption" color={colors.ink2}>Response</Txt>
                     <Txt variant="quote">“{note}”</Txt>
                 </Card>
             ) : null}

@@ -2,7 +2,6 @@ import React, {useContext, useEffect, useState} from "react";
 import {Alert, Linking, Pressable, ScrollView, View} from "react-native";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {NetworkContext} from "../../contexts/Networking";
-import {ChatSelectModal} from "../../components/ChatSelectModal";
 import {Button, Card, Divider, Icon, IconButton, Illustration, Radio, Sheet, Tag, Toast, Txt, colors} from "../../ui";
 import TimePicker from "../../ui/TimePicker";
 import QuestVideo from "../../components/QuestVideo";
@@ -23,7 +22,6 @@ const QuestDetailScreen = ({route, navigation}) => {
     const insets = useSafeAreaInsets();
     const {quest, journey = null, viewOnly = false} = route.params;
     const [favourite, setFavourite] = useState(quest.is_playlist === true || quest.is_playlist === "True");
-    const [shareOpen, setShareOpen] = useState(false);
     const [toast, setToast] = useState(null);
     const [reminder, setReminder] = useState(null);
     const [remindOpen, setRemindOpen] = useState(false);
@@ -99,22 +97,8 @@ const QuestDetailScreen = ({route, navigation}) => {
         }
     };
 
-    const shareToChat = async (chat) => {
-        setShareOpen(false);
-        const ok = isUserQuest
-            ? await context.sendSharedSubmittedQuestMessage(chat.chat_id, quest.id)
-            : await context.sendSharedQuestMessage(chat.chat_id, quest.id);
-        if (ok) setToast("Shared with your buddy");
-    };
-
     return (
         <View style={{flex: 1, backgroundColor: colors.canvas}}>
-            <ChatSelectModal
-                onPressChatRoom={shareToChat}
-                title="Who would you like to share this quest with?"
-                visible={shareOpen}
-                setVisible={setShareOpen}
-            />
             <ScrollView contentContainerStyle={{paddingBottom: 24}} showsVerticalScrollIndicator={false}>
                 <Illustration name={category} height={300}/>
                 <View style={{position: "absolute", top: insets.top + 8, left: 20, right: 20, flexDirection: "row",
@@ -126,7 +110,8 @@ const QuestDetailScreen = ({route, navigation}) => {
                                     accessibilityLabel={`Play video for ${quest.name}`}
                                     accessibilityHint="Opens the quest video link"/>
                     ) : null}
-                    {purchased ? null : <IconButton icon="share-network" filled onPress={() => setShareOpen(true)}
+                    {purchased ? null : <IconButton icon="share-network" filled onPress={() => navigation.navigate("Share Quest",
+                        {quest, journey, purpose: "invite"})}
                                 accessibilityLabel={`Share ${quest.name}`}
                                 accessibilityHint="Choose a chat to share this quest with"/>}
                     {purchased ? null : <IconButton icon="heart" filled onPress={toggleFavourite}

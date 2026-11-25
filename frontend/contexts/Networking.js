@@ -1514,7 +1514,6 @@ export class NetworkContextProvider extends React.Component {
         try {
             let fetchResponse = await fetch(url + "/api/questdata/getHistory/", data);
             const respJson = await fetchResponse.json();
-            console.log("hehehe ", respJson);
             return respJson;
         } catch (e) {
             console.log("fetchQuestHistory fails");
@@ -2983,17 +2982,15 @@ export class NetworkContextProvider extends React.Component {
             },
         };
         try {
-            return fetch(url + "/api/messages/chats", data)
-                .then((response) => response.json())
-                .then((data) => {
-                    this.setState({
-                        chats: data,
-                    });
-                    return data;
-                });
+            const response = await fetch(url + "/api/messages/chats", data);
+            const chats = await response.json();
+            if (!response.ok) {
+                throw new Error(chats?.error || chats?.detail || `Request failed (${response.status})`);
+            }
+            if (!Array.isArray(chats)) throw new Error("The server returned an invalid chat list.");
+            this.setState({chats});
+            return chats;
         } catch (e) {
-            console.log("getChats fails");
-            console.log(e);
             return e;
         }
     };
@@ -3655,7 +3652,7 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
-    sendSharedQuestMessage = async (chat_id, quest_id) => {
+    sendQuestShareMessage = async (chat_id, quest_id, quest_source, content, share_purpose, reflection = "") => {
         const data = {
             method: "POST",
             headers: {
@@ -3665,81 +3662,36 @@ export class NetworkContextProvider extends React.Component {
             },
             body: JSON.stringify({
                 chat_id: chat_id,
-                content: "Check out this quest!",
+                content,
                 quest_id: quest_id,
-                message_type: "share quest",
+                quest_source,
+                share_purpose,
+                reflection,
+                message_type: quest_source === "submitted" ? "share submitted quest"
+                    : quest_source === "ai_generated" ? "share ai generated quest" : "share quest",
             }),
         };
 
+        // A consistent result lets the share screen retry failed recipients without resending successful shares.
         try {
-            return fetch(url + "/api/messages/send", data)
-                .then((response) => response.json())
-                .then((data) => {
-                    return data;
-                });
-        } catch (e) {
-            console.log("sendSharedQuestMessage fails");
-            console.log(e);
-            return e;
+            const response = await fetch(url + "/api/messages/send", data);
+            const result = await response.json();
+            if (response.ok && !result.error && !result.error_message) return {ok: true};
+            return {ok: false, error: result.error || result.details || result.error_message
+                || `Request failed (${response.status})`};
+        } catch {
+            return {ok: false, error: "Could not reach the server. Check your connection and try again."};
         }
     };
 
-    sendSharedSubmittedQuestMessage = async (chat_id, quest_id) => {
-        const data = {
-            method: "POST",
-            headers: {
-                Accept: "application/json",
-                "Content-Type": "application/json",
-                Authorization: "Token " + this.state.token,
-            },
-            body: JSON.stringify({
-                chat_id: chat_id,
-                content: "Check out this quest!",
-                quest_id: quest_id,
-                message_type: "share submitted quest",
-            }),
-        };
+    sendSharedQuestMessage = async (chat_id, quest_id, content = "Check out this quest!") =>
+        this.sendQuestShareMessage(chat_id, quest_id, "built_in", content, "invite");
 
-        try {
-            return fetch(url + "/api/messages/send", data)
-                .then((response) => response.json())
-                .then((data) => {
-                    return data;
-                });
-        } catch (e) {
-            console.log("sendSharedSubmittedQuestMessage fails");
-            console.log(e);
-            return e;
-        }
-    };
+    sendSharedSubmittedQuestMessage = async (chat_id, quest_id, content = "Check out this quest!") =>
+        this.sendQuestShareMessage(chat_id, quest_id, "submitted", content, "invite");
 
-    sendSharedAIGeneratedUserQuestMessage = async (chat_id, quest_id) => {
-        const data = {
-            method: "POST",
-            headers: {
-                Accept: "application/json",
-                "Content-Type": "application/json",
-                Authorization: "Token " + this.state.token,
-            },
-            body: JSON.stringify({
-                chat_id: chat_id,
-                content: "Check out this quest!",
-                quest_id: quest_id,
-                message_type: "Share AI Generated Quest",
-            }),
-        };
-
-        try {
-            return fetch(url + "/api/messages/send", data)
-                .then((response) => response.json())
-                .then((data) => {
-                    return data;
-                });
-        } catch (e) {
-            console.log("sendSharedAIGeneratedUserQuestMessage fails");
-            console.log(e);
-            return e;
-        }
+    sendSharedAIGeneratedUserQuestMessage = async (chat_id, quest_id, content = "Check out this quest!") => {
+        return this.sendQuestShareMessage(chat_id, quest_id, "ai_generated", content, "invite");
     };
 
     sendQuestSuccessMessage = async (chatId, questId) => {
@@ -4362,6 +4314,7 @@ export class NetworkContextProvider extends React.Component {
                     getMostRecentMessageTime: this.getMostRecentMessageTime,
                     sendMessage: this.sendMessage,
                     sendSystemMessage: this.sendSystemMessage,
+                    sendQuestShareMessage: this.sendQuestShareMessage,
                     sendSharedQuestMessage: this.sendSharedQuestMessage,
                     sendQuestSuccessMessage: this.sendQuestSuccessMessage,
                     sendQuestResponseMessage: this.sendQuestResponseMessage,
