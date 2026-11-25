@@ -27,17 +27,18 @@ it("finishes without sharing", async () => {
     expect(n.sendQuestSuccessMessage).not.toHaveBeenCalled();
 });
 
-it("shares the reflection with a chosen chat and adds the quest to favourites", async () => {
+it("shares the reflection with a chosen chat without changing favourites", async () => {
     const n = network();
-    const {findByText, getByText, getByLabelText, navigation} = renderScreen(ShareQuestScreen,
+    const {findByText, getByText, queryByText, navigation} = renderScreen(ShareQuestScreen,
         {network: n, params: {quest, answer: "Felt calm"}});
     fireEvent.press(await findByText("sam"));
     fireEvent.press(getByText("My reflection"));
-    fireEvent.press(getByLabelText("Add to favourites"));
+    expect(queryByText("Add to favourites")).toBeNull();
     fireEvent.press(getByText("Share with 1 chat"));
     await waitFor(() => expect(navigation.popToTop).toHaveBeenCalled());
     expect(n.sendQuestResponseMessage).toHaveBeenCalledWith("c1", 5, "Felt calm");
-    expect(n.addToPlaylist).toHaveBeenCalledWith(5);
+    expect(n.addToPlaylist).not.toHaveBeenCalled();
+    expect(n.getPlaylistQuests).not.toHaveBeenCalled();
 });
 
 it("celebrates a finished journey", async () => {

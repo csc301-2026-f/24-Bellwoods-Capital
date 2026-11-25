@@ -2,13 +2,12 @@ import React, {useContext, useEffect, useState} from "react";
 import {Pressable, Share, View} from "react-native";
 import {NetworkContext} from "../../contexts/Networking";
 import {
-    Avatar, Button, Card, Checkbox, Divider, Icon, Loading, NavBar, QuestRow, Screen, Segmented, Sheet, Toggle, Txt,
+    Avatar, Button, Card, Checkbox, Divider, Icon, Loading, NavBar, QuestRow, Screen, Segmented, Sheet, Txt,
     colors, initialsFor, tintFor,
 } from "../../ui";
 import {categoryForQuest, journeyByQuestId, questMeta} from "../../utils/questHelpers";
 
-// Share quest (Figma: 12 More screens → Share quest). After finishing a quest: save it to favourites and/or
-// tell buddies you finished it, or share your reflection. Finishing a whole journey shows a celebration first.
+// Share quest (Figma: 12 More screens → Share quest). Tell buddies you finished it or share your reflection.
 
 const ShareQuestScreen = ({navigation, route}) => {
     const context = useContext(NetworkContext);
@@ -16,8 +15,6 @@ const ShareQuestScreen = ({navigation, route}) => {
     const [chats, setChats] = useState(null);
     const [selected, setSelected] = useState([]);
     const [what, setWhat] = useState(0); // 0 = that you finished it, 1 = your reflection
-    const [wasFavourite, setWasFavourite] = useState(false);
-    const [favourite, setFavourite] = useState(false);
     // Whether this quest finished its journey. completeQuest already checked (and that check clears the
     // journey on the server), so it comes in from Quest complete rather than being asked again.
     const [journeyDone, setJourneyDone] = useState(route.params?.journeyCompleted === true);
@@ -28,7 +25,7 @@ const ShareQuestScreen = ({navigation, route}) => {
         navigation.setOptions({gestureEnabled: false});
         context.getUserMeta();
         (async () => {
-            const [all, playlist] = await Promise.all([context.getChats(), context.getPlaylistQuests()]);
+            const all = await context.getChats();
             const list = (await Promise.all((Array.isArray(all) ? all : [])
                 .filter((c) => c.members?.length > 1 && c.name !== context.username)
                 .map(async (c) => {
@@ -46,9 +43,6 @@ const ShareQuestScreen = ({navigation, route}) => {
                 })))
                 .sort((a, b) => a.label.localeCompare(b.label));
             setChats(list);
-            const inPlaylist = !!playlist?.some?.((q) => q.id === quest.id);
-            setWasFavourite(inPlaylist);
-            setFavourite(inPlaylist);
         })();
     }, []);
 
@@ -70,14 +64,6 @@ const ShareQuestScreen = ({navigation, route}) => {
         setBusy(true);
         try {
             await Promise.all(selected.map((c) => send(c.chat_id)));
-            if (favourite !== wasFavourite) {
-                if (favourite) {
-                    if (quest.is_user_quest) await context.addUserSubmittedQuest(quest.id);
-                    else await context.addToPlaylist(quest.id);
-                } else {
-                    await context.removeFromPlaylist(quest.id, !!quest.is_user_quest);
-                }
-            }
         } finally {
             setBusy(false);
         }
@@ -99,17 +85,6 @@ const ShareQuestScreen = ({navigation, route}) => {
             <Card style={{paddingHorizontal: 16}}>
                 <QuestRow title={quest.name} meta={questMeta(quest, journeyMap)} category={categoryForQuest(quest, journeyMap, journey)}
                           right={null}/>
-            </Card>
-
-            <Card style={{paddingHorizontal: 16}}>
-                <View style={{flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12}}>
-                    <View style={{width: 36, height: 36, borderRadius: 12, backgroundColor: colors.sunken,
-                        alignItems: "center", justifyContent: "center"}}>
-                        <Icon name="heart" size={18} color={favourite ? colors.danger : colors.ink2} weight={favourite ? "fill" : "regular"}/>
-                    </View>
-                    <Txt style={{flex: 1}}>Add to favourites</Txt>
-                    <Toggle value={favourite} onValueChange={setFavourite} accessibilityLabel="Add to favourites"/>
-                </View>
             </Card>
 
             {hasAnswer ? (
