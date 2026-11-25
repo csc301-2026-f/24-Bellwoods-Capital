@@ -48,7 +48,7 @@ it("adds a quest to your library", async () => {
     await openQuestsTab();
     fireEvent.press(await screen.findByText("Add to my library"));
     await waitFor(() => expect(addSharedQuest).toHaveBeenCalledWith(7));
-    expect(await screen.findByText("Added to your library under Shared")).toBeTruthy();
+    expect(await screen.findByText("Added to your library. You can find it in You → Shared quests.")).toBeTruthy();
 });
 
 it("says so when they have no quests you can see", async () => {
