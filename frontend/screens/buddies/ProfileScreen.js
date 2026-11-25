@@ -151,7 +151,7 @@ const BuddyProfile = ({navigation, username}) => {
 
     const addQuest = async (quest) => {
         const resp = await context.addSharedQuest(quest.id);
-        setToast(resp?.error ? resp.error : "Added to your library under Shared");
+        setToast(resp?.error ? resp.error : "Added to your library. You can find it in You → Shared quests.");
     };
 
     if (!person) {
@@ -176,7 +176,7 @@ const BuddyProfile = ({navigation, username}) => {
             header={<NavBar title="" onBack={() => navigation.goBack()}
                             right={isBuddy ? <IconButton icon="dots-three" accessibilityLabel="More options"
                                                          onPress={() => setMenuOpen(true)}/> : null}/>}
-            overlay={<Toast visible={!!toast} text={toast || ""} onHide={() => setToast(null)}/>}
+            overlay={<Toast visible={!!toast} text={toast || ""} duration={4000} onHide={() => setToast(null)}/>}
             contentStyle={{gap: 18}}
         >
             <View style={{alignItems: "center", gap: 6}}>

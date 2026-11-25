@@ -58,6 +58,7 @@ it("opens your own profile from your name on the You tab", async () => {
             getAllAchievements: jest.fn().mockResolvedValue([]), getPlaylistQuests: jest.fn().mockResolvedValue([]),
             getUserQuests: jest.fn().mockResolvedValue([]), getHiddenQuests: jest.fn().mockResolvedValue([]),
             getUserMeta: jest.fn(), getStreak: jest.fn(), getCoins: jest.fn(),
+            getSharedQuests: jest.fn().mockResolvedValue([]),
         },
     });
     fireEvent.press(await screen.findByText("@me · View profile"));
