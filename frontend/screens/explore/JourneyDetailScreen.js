@@ -91,7 +91,8 @@ const JourneyDetailScreen = ({route, navigation}) => {
                             return (
                                 <View key={q.id}>
                                     {i > 0 ? <Divider/> : null}
-                                    <Pressable onPress={() => openQuest(q, i)}
+                                    <Pressable onPress={() => openQuest(q, i)} accessibilityRole="button"
+                                               accessibilityLabel={`Day ${i + 1}: ${q.name}${state === "done" ? ", done" : state === "now" ? ", today" : ""}`}
                                                style={({pressed}) => ({flexDirection: "row", alignItems: "center",
                                                    gap: 14, paddingVertical: 11, opacity: pressed ? 0.6 : 1})}>
                                         <DayDot n={i + 1} state={state}/>

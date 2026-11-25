@@ -84,6 +84,7 @@ const JourneyFormScreen = ({navigation, route}) => {
                     ))}
                     {quests.length ? <Divider/> : null}
                     <Pressable onPress={pick} accessibilityRole="button"
+                               accessibilityLabel={quests.length ? "Change quests" : "Add quests"}
                                style={({pressed}) => ({flexDirection: "row", alignItems: "center", gap: 10,
                                    paddingVertical: 12, opacity: pressed ? 0.7 : 1})}>
                         <Icon name={quests.length ? "pencil-simple" : "plus"} size={18} color={colors.accent}/>

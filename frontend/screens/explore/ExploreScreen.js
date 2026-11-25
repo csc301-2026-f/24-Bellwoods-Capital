@@ -331,6 +331,7 @@ const ExploreScreen = ({navigation, route}) => {
             )}
             ListFooterComponent={hiddenCount ? (
                 <Pressable onPress={() => navigation.navigate("Hidden Quests")} accessibilityRole="button"
+                           accessibilityLabel={`View ${hiddenCount} hidden ${hiddenCount === 1 ? "quest" : "quests"}`}
                            style={{flexDirection: "row", alignItems: "center", gap: 8, padding: 14, marginTop: 12,
                                borderRadius: 14, backgroundColor: colors.sunken}}>
                     <Icon name="eye-slash" size={16} color={colors.ink2}/>
@@ -379,7 +380,9 @@ const ExploreScreen = ({navigation, route}) => {
                         </Txt>
                     ) : null}
                     {activeShown.map((j) => (
-                        <Pressable key={j.id} onPress={() => navigation.navigate("Journey Details", {journey: j})}>
+                        <Pressable key={j.id} onPress={() => navigation.navigate("Journey Details", {journey: j})}
+                                   accessibilityRole="button"
+                                   accessibilityLabel={`View journey: ${j.name}, ${j.done} of ${j.total} quests done`}>
                             <Card>
                                 <Illustration name={categoryForJourney(j.name)} uri={journeyPhoto(j)} height={110}/>
                                 <View style={{padding: 18, paddingTop: 14, gap: 8}}>
@@ -400,6 +403,8 @@ const ExploreScreen = ({navigation, route}) => {
             )}
             renderItem={({item}) => (
                 <Pressable onPress={() => navigation.navigate("Journey Details", {journey: item})}
+                           accessibilityRole="button"
+                           accessibilityLabel={`View journey: ${item.name}, ${(item.quests || []).length} quests`}
                            style={({pressed}) => ({flexDirection: "row", alignItems: "center", gap: 14,
                                paddingVertical: 10, opacity: pressed ? 0.7 : 1})}>
                     <Illustration name={categoryForJourney(item.name)} uri={journeyPhoto(item)} width={64} height={64} radius={16}/>
