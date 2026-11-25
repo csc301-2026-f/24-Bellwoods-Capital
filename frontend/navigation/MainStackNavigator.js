@@ -52,10 +52,12 @@ import ManageQuestScreen from "../screens/JourneyManagement/ManageQuestScreen";
 const NO_HEADER = {headerShown: false};
 
 // Screens closed with an "x" (forms, new chat, share) slide up from the bottom; everything else slides in from the right.
+// No swipe-down to close them (#122): that swipe grabbed drags in every direction over most of the screen, so lists on
+// these screens couldn't scroll. The x and Android Back still close them.
 const SHEET = {
     ...NO_HEADER,
     ...TransitionPresets.ModalSlideFromBottomIOS,
-    gestureDirection: "vertical",
+    gestureEnabled: false,
 };
 
 // Header for the admin-only screens that still draw their content under a stack header.
