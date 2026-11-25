@@ -16,7 +16,7 @@ const MAX_PRONOUNS = 4;
 const MAX_PRONOUN_LENGTH = 10;
 
 // Profile (Figma: 12 More screens → Buddy profile, Edit profile).
-// With a `username` param that isn't you, shows that person's profile; otherwise edits your own.
+// With a `username` param (yours too), shows that person's profile as buddies see it; otherwise edits your own.
 
 const BADGES = ["check", "star", "flame", "sun", "users", "heart", "path", "trophy"];
 
@@ -79,8 +79,8 @@ const ProfileTabs = ({achievements, quests, addQuest, favourites, who, navigatio
                                 q.access === BUDDIES_ONLY.value ? BUDDIES_ONLY.label : null].filter(Boolean).join(" · ")}
                         </Txt>
                         {q.instructions ? <Txt variant="small" color={colors.ink2} numberOfLines={4}>{q.instructions}</Txt> : null}
-                        <Button small inline variant="secondary" icon="plus" title="Add to my library"
-                                style={{marginTop: 4}} onPress={() => addQuest(q)}/>
+                        {addQuest ? <Button small inline variant="secondary" icon="plus" title="Add to my library"
+                                style={{marginTop: 4}} onPress={() => addQuest(q)}/> : null}
                     </Card>
                 )) : <Txt variant="small" color={colors.ink2}>No public quests yet.</Txt>}
             </> : null}
@@ -165,6 +165,7 @@ const BuddyProfile = ({navigation, username}) => {
     // or when it's only-me and you aren't them.
     const locked = !!person.profile_visibility && person.profile_visibility !== "public" && person.level === undefined;
     const who = person.firstname || `@${username}`;
+    const isMe = username === context.username;
     const lockedMessage = person.profile_visibility === "only_me"
         ? `${who} keeps their level, stats and achievements to themselves.`
         : `Add ${who} as a buddy to see their level, stats and achievements.`;
@@ -189,7 +190,17 @@ const BuddyProfile = ({navigation, username}) => {
                 </Txt>
             </View>
 
-            {isBuddy ? (
+            {isMe ? (
+                <View style={{gap: 6}}>
+                    <Button title="Edit profile" icon="pencil-simple" variant="secondary"
+                            onPress={() => navigation.replace("Profile")}/>
+                    <Txt variant="small" color={colors.ink2} align="center">
+                        {person.profile_visibility === "only_me"
+                            ? "Your profile is set to Only me, so others only see your name and bio."
+                            : "This is how your buddies see your profile."}
+                    </Txt>
+                </View>
+            ) : isBuddy ? (
                 <Button title="Message" icon="chat-circle" loading={busy} onPress={message}/>
             ) : (
                 <Button title="Add buddy" icon="user-plus" onPress={() => context.sendBuddyRequest(username)}/>
@@ -220,7 +231,7 @@ const BuddyProfile = ({navigation, username}) => {
                     <Txt variant="small" color={colors.ink2} align="center">{lockedMessage}</Txt>
                 </Card>
             ) : (
-                <ProfileTabs achievements={achievements} quests={quests} addQuest={addQuest}
+                <ProfileTabs achievements={achievements} quests={quests} addQuest={isMe ? null : addQuest}
                              favourites={person.favourite_quests} who={who} navigation={navigation}/>
             )}
 
@@ -424,9 +435,8 @@ const EditProfile = ({navigation}) => {
 };
 
 const ProfileScreen = ({navigation, route}) => {
-    const context = useContext(NetworkContext);
     const username = route.params?.username;
-    return username && username !== context.username
+    return username
         ? <BuddyProfile navigation={navigation} username={username}/>
         : <EditProfile navigation={navigation}/>;
 };
