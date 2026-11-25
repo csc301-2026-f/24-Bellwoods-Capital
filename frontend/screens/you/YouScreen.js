@@ -43,9 +43,10 @@ const YouScreen = ({navigation}) => {
             <View style={{flexDirection: "row", alignItems: "center", gap: 16}}>
                 <Avatar uri={info.profile_picture} size={64} initials={initialsFor(info.firstname, info.lastname,
                     context.username)}/>
-                <Pressable style={{flex: 1, gap: 2}} onPress={() => navigation.navigate("Profile")}>
+                <Pressable style={{flex: 1, gap: 2}}
+                           onPress={() => navigation.navigate("Profile", {username: context.username})}>
                     <Txt variant="heading" numberOfLines={1}>{name}</Txt>
-                    <Txt variant="caption" color={colors.ink2}>@{context.username} · Edit profile</Txt>
+                    <Txt variant="caption" color={colors.ink2}>@{context.username} · View profile</Txt>
                 </Pressable>
                 <IconButton icon="gear-six" accessibilityLabel="Settings" onPress={() => navigation.navigate("Settings")}/>
             </View>
