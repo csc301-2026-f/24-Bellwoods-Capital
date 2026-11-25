@@ -898,3 +898,19 @@ class ProfilePrivacyTest(ProfileViewTestCase):
         for value in ["public", "buddies", "only_me"]:
             self.set_visibility(value)
             self.assert_full(self.view_owner(self.owner_client), value)
+            
+class FetchAllUsersTest(ProfileViewTestCase):
+    """The user list for buddy search needs a login and leaves out everyone's phone numbers"""
+
+    def test_signed_out_requests_are_rejected(self) -> None:
+        response = APIClient().post(reverse("api-fetch-users"), format="json")
+        self.assertEqual(response.status_code, 401)
+
+    def test_the_list_leaves_out_phone_numbers(self) -> None:
+        _, stranger_client = self.make_user("stranger", "5550013")
+        response = stranger_client.post(reverse("api-fetch-users"), format="json")
+        self.assertEqual(response.status_code, 200)
+        users = response.data["users"]
+        self.assertIn("privateowner", [user["username"] for user in users])
+        for user in users:
+            self.assertNotIn("phone_number", user)
