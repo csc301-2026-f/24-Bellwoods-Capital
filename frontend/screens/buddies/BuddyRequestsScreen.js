@@ -3,7 +3,7 @@ import {Alert, Animated, FlatList, Pressable, RefreshControl, StyleSheet, View} 
 import {useFocusEffect} from "@react-navigation/native";
 import {NetworkContext} from "../../contexts/Networking";
 import * as Achievements from "../Achievements";
-import {Avatar, Button, Card, Divider, EmptyState, Icon, IconButton, Loading, NavBar, Screen, Txt, colors, initialsFor,
+import {Avatar, Button, Card, Divider, EmptyState, Icon, Loading, NavBar, Screen, Txt, colors, initialsFor,
     tintFor} from "../../ui";
 import {isReduceMotion} from "../../ui/motion";
 
@@ -25,16 +25,27 @@ export const chatWithBuddy = async (context, buddy) => {
 const BuddyRequestsScreen = ({navigation}) => {
     const context = useContext(NetworkContext);
     const [requests, setRequests] = useState(null);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [refreshing, setRefreshing] = useState(false);
     const [busy, setBusy] = useState(null);
     const [added, setAdded] = useState(null); // {id, name} of the buddy just added, while the card shows
     const inFlight = useRef(false);
 
     const load = useCallback(async () => {
-        const names = await context.fetchBuddyRequest();
-        const people = await Promise.all((Array.isArray(names) ? names : []).map((n) => context.fetchUserByUsername(n)));
-        setRequests(people.filter(Boolean));
-        setRefreshing(false);
+        try {
+            const names = await context.fetchBuddyRequest();
+            if (!Array.isArray(names)) throw new Error("Could not load buddy requests");
+            const people = await Promise.all(names.map((n) => context.fetchUserByUsername(n)));
+            setRequests(people.filter(Boolean));
+            setLoadFailed(false);
+        } catch {
+            // Keep a failed load separate from a successful empty inbox. Otherwise a connection
+            // problem could tell the user that nobody sent them a request.
+            setLoadFailed(true);
+            setRequests([]);
+        } finally {
+            setRefreshing(false);
+        }
     }, [context.token]);
 
     useFocusEffect(useCallback(() => {
@@ -68,8 +79,24 @@ const BuddyRequestsScreen = ({navigation}) => {
     };
 
     const decline = (person) => {
-        context.rejectBuddyRequest(person.username);
-        setRequests((list) => list.filter((p) => p.username !== person.username));
+        if (inFlight.current) return;
+        inFlight.current = true;
+        setBusy(person.username);
+        (async () => {
+            try {
+                // Wait for the server before removing the row. If the decline fails, the user can
+                // still see the request and try again instead of losing it until the next refresh.
+                const rejected = await context.rejectBuddyRequest(person.username);
+                if (!rejected) {
+                    Alert.alert("Couldn’t decline request", "Please try again.");
+                    return;
+                }
+                setRequests((list) => list.filter((p) => p.username !== person.username));
+            } finally {
+                inFlight.current = false;
+                setBusy(null);
+            }
+        })().catch(() => Alert.alert("Couldn’t decline request", "Please try again."));
     };
 
     return (
@@ -107,19 +134,30 @@ const BuddyRequestsScreen = ({navigation}) => {
                                         <Txt variant="caption" color={colors.ink2} numberOfLines={1}>@{item.username}</Txt>
                                     </View>
                                 </Pressable>
-                                <Button small inline title="Accept" loading={busy === item.username}
+                                <Button compact inline title="Accept" loading={busy === item.username}
                                         disabled={!!busy && busy !== item.username}
-                                        accessibilityLabel={`Accept ${name}`} onPress={() => accept(item)}/>
-                                <IconButton icon="x" size={40} accessibilityLabel={`Decline ${name}`}
-                                            onPress={() => decline(item)}/>
+                                        accessibilityLabel={`Accept ${name}`} onPress={() => accept(item)}
+                                        style={{minWidth: 58, alignSelf: "center"}}/>
+                                <Button compact inline title="Decline" variant="secondary" disabled={!!busy}
+                                        accessibilityLabel={`Decline ${name}`} onPress={() => decline(item)}
+                                        style={{minWidth: 58, alignSelf: "center"}}/>
                             </View>
                         );
                     }}
                     ListEmptyComponent={(
-                        <EmptyState icon="user-plus" title="No buddy requests"
-                                    body="When someone asks to be your buddy, it shows up here."
-                                    action={<Button small inline title="Find buddies"
-                                                    onPress={() => navigation.navigate("AddBuddy")}/>}/>
+                        <EmptyState icon={loadFailed ? "arrows-clockwise" : "user-plus"}
+                                    title={loadFailed ? "Couldn’t load buddy requests" : "No buddy requests"}
+                                    body={loadFailed ? "Check your connection and try again." :
+                                        "When someone asks to be your buddy, it shows up here."}
+                                    action={loadFailed ? (
+                                        <Button small inline title="Try again" onPress={() => {
+                                            setRefreshing(true);
+                                            load();
+                                        }}/>
+                                    ) : (
+                                        <Button small inline title="Find buddies"
+                                                onPress={() => navigation.navigate("AddBuddy")}/>
+                                    )}/>
                     )}
                 />
             )}
