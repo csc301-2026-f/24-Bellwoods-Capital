@@ -458,6 +458,14 @@ class EditOwnSubmissionsTest(TestCase):
         self.assertEqual(self.edit(self.owner, {"name": "Changed"}), (202, 202))
         self.assertEqual((self.quest.name, self.journey.name), ("Changed", "Changed"))
 
+    def test_older_ones_without_created_by_match_on_username(self) -> None:
+        # created_by was added later (migration 0011) without being filled in, so older rows only have user_name
+        SubmittedQuest.objects.filter(pk=self.quest.pk).update(created_by=None)
+        SubmittedJourney.objects.filter(pk=self.journey.pk).update(created_by=None)
+        self.assertEqual(self.edit(self.other, {"name": "Changed"}), (403, 403))
+        self.assertEqual(self.edit(self.owner, {"name": "Changed"}), (202, 202))
+        self.assertEqual((self.quest.name, self.journey.name), ("Changed", "Changed"))
+
     def test_an_edit_cannot_approve_it(self) -> None:
         # Approving a journey on two edits in a row used to copy it into the app's own catalog
         self.edit(self.owner, {"approved": True})
