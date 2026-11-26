@@ -112,6 +112,12 @@ const LibraryScreen = ({navigation, route}) => {
 
     const renderItem = ({item}) => isJourneys ? (
         <Pressable onPress={() => openJourney(item)} onLongPress={() => setOptions({item, type: key})}
+                   accessibilityRole="button" accessibilityLabel={`View journey: ${item.name}`}
+                   accessibilityHint="Long press for more options"
+                   accessibilityActions={[{name: "longpress", label: "More options"}]}
+                   onAccessibilityAction={(e) => {
+                       if (e.nativeEvent.actionName === "longpress") setOptions({item, type: key});
+                   }}
                    delayLongPress={350}
                    style={({pressed}) => ({flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12,
                        opacity: pressed ? 0.7 : 1})}>
