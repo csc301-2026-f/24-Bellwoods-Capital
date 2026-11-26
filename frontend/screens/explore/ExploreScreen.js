@@ -19,7 +19,7 @@ import {
 
 const COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const OTHER = "other";
-const CREATED_TABS = ["Quests", "Journeys", "Our picks"];
+const CREATED_TABS = ["Quests", "Journeys", "AI picks"];
 const OUR_PICKS = 2;
 const createdHint = (kind) => `You can also find your created ${kind.toLowerCase()} in You → Created by you → ${kind}.`;
 
@@ -120,7 +120,7 @@ const ExploreScreen = ({navigation, route}) => {
         })();
     }, [context.token]));
 
-    // The AI picks load the first time Created → Our picks is opened.
+    // The AI picks load the first time Created → AI picks is opened.
     useEffect(() => {
         if (tab !== 2 || createdTab !== OUR_PICKS || aiQuests !== null) return;
         (async () => {
@@ -380,17 +380,18 @@ const ExploreScreen = ({navigation, route}) => {
         </ScrollView>
     );
 
-    // ---------- Created → Our picks ----------
+    // ---------- Created → AI picks ----------
     const coolingDown = Date.now() < cooldownUntil;
     const ourPicks = aiQuests === null ? <Loading/> : (
         <ScrollView contentContainerStyle={{padding: 24, paddingTop: 6, gap: 14}}>
             <View style={{flexDirection: "row", gap: 12, padding: 16, borderRadius: 20,
-                backgroundColor: colors.accentTint}}>
-                <Icon name="sparkle" size={20} color={colors.accent} weight="fill"/>
+                backgroundColor: colors.sunken}}>
+                <Icon name="sparkle" size={20} color={colors.ink2}/>
                 <View style={{flex: 1, gap: 2}}>
-                    <Txt variant="bodyStrong">Picked for you</Txt>
+                    <Txt variant="bodyStrong">AI-generated quests</Txt>
                     <Txt variant="small" color={colors.ink2}>
-                        Made from the quests you’ve finished and how they felt. New picks every 24 hours.
+                        Written by AI from the quests you’ve finished and how they felt. They aren’t reviewed by
+                        our team. New picks every 24 hours.
                     </Txt>
                 </View>
             </View>
@@ -403,6 +404,7 @@ const ExploreScreen = ({navigation, route}) => {
                         <Illustration name="optimism" width={72} height={72} radius={16}/>
                         <View style={{flex: 1, gap: 4}}>
                             <View style={{flexDirection: "row", gap: 6, flexWrap: "wrap"}}>
+                                <Tag label="AI-generated" icon="sparkle"/>
                                 {minutesLabel(q.estimated_time) ? <Tag label={minutesLabel(q.estimated_time)} icon="clock"/> : null}
                                 {difficultyLabel(q.difficulty) ? <Tag label={difficultyLabel(q.difficulty)}/> : null}
                             </View>

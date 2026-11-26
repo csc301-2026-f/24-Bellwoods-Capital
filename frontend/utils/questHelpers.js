@@ -27,7 +27,7 @@ export const shortJourneyName = (name = "") =>
 /** Short journey label for meta lines: "Kindness", "Sleep", or "Other". */
 export const journeyLabel = (quest, journeyMap, journey) => {
     const j = journey || (journeyMap && quest ? journeyMap.get(quest.id) : null);
-    if (!j) return quest && quest.is_ai_generated ? "For you" : "Other";
+    if (!j) return quest && quest.is_ai_generated ? "AI picks" : "Other";
     return shortJourneyName(j.name);
 };
 

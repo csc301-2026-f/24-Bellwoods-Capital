@@ -56,6 +56,12 @@ it.each([["an AI pick", {is_ai_generated: true}], ["a bought quest", {is_unlocke
         expect(queryByLabelText("Add Call a friend to favourites")).toBeNull();
     });
 
+it("tags an AI pick with no journey as AI picks", () => {
+    const {getByText, queryByText} = renderScreen(QuestDetailScreen, {params: {quest: {...quest, is_ai_generated: true}}});
+    expect(getByText("AI picks")).toBeTruthy();
+    expect(queryByText("For you")).toBeNull();
+});
+
 it("begins the quest", () => {
     const {getByTestId, navigation} = renderScreen(QuestDetailScreen, {params: {quest}});
     fireEvent.press(getByTestId("begin-quest"));

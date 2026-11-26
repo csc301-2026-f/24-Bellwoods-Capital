@@ -34,9 +34,9 @@ const renderExplore = (extra = {}, options = {}) => {
 // The chips under Created. The top tabs also say Quests and Journeys, so look only inside this row.
 const createdTabs = () => within(screen.getByTestId("created-tabs"));
 const openCreated = async () => fireEvent.press(await screen.findByRole("tab", {name: "Created"}));
-const openOurPicks = async () => {
+const openAIPicks = async () => {
     await openCreated();
-    fireEvent.press(createdTabs().getByText("Our picks"));
+    fireEvent.press(createdTabs().getByText("AI picks"));
     await screen.findByText("Write a kind note");
 };
 
@@ -55,11 +55,11 @@ describe("Explore → Created", () => {
         const {network} = renderExplore();
         await openCreated();
         expect(await screen.findByText("Evening walk")).toBeTruthy();
-        expect(createdTabs().getByText("Our picks")).toBeTruthy();
+        expect(createdTabs().getByText("AI picks")).toBeTruthy();
 
         fireEvent.press(createdTabs().getByText("Journeys"));
         expect(await screen.findByText("Calm week")).toBeTruthy();
-        // The AI picks only load once Our picks is opened.
+        // The AI picks only load once their tab is opened.
         expect(network.getAIGeneratedQuests).not.toHaveBeenCalled();
     });
 
@@ -71,18 +71,26 @@ describe("Explore → Created", () => {
         expect(navigation.navigate).toHaveBeenCalledWith("Create Quest");
     });
 
-    it("Our picks shows the AI quests, as For you did", async () => {
+    it("AI picks shows the AI quests, as For you did", async () => {
         const {network, navigation} = renderExplore();
-        await openOurPicks();
+        await openAIPicks();
         expect(network.getAIGeneratedQuests).toHaveBeenCalledTimes(1);
-        expect(screen.getByText("Picked for you")).toBeTruthy();
+        expect(screen.getByText("AI-generated quests")).toBeTruthy();
+        expect(screen.queryByText("Picked for you")).toBeNull();
         fireEvent.press(screen.getByText("Start"));
         expect(navigation.navigate).toHaveBeenCalledWith("Quest Details", {quest: pick, journey: null});
     });
 
+    it("tags every AI pick as AI-generated", async () => {
+        renderExplore({getAIGeneratedQuests: jest.fn().mockResolvedValue([pick, newPick])});
+        await openAIPicks();
+        await screen.findByText("Stretch for five minutes");
+        expect(screen.getAllByText("AI-generated")).toHaveLength(2);
+    });
+
     it("Get new picks replaces the picks, then waits a day", async () => {
         const {network} = renderExplore();
-        await openOurPicks();
+        await openAIPicks();
         await act(async () => { fireEvent.press(screen.getByText("Get new picks")); });
         expect(network.generateNewAIQuests).toHaveBeenCalledTimes(1);
         expect(await screen.findByText("Stretch for five minutes")).toBeTruthy();
@@ -93,7 +101,7 @@ describe("Explore → Created", () => {
     it("keeps the one-day wait from an earlier visit", async () => {
         await AsyncStorage.setItem("lastQuestGenerationTimestamp", String(Date.now()));
         const {network} = renderExplore();
-        await openOurPicks();
+        await openAIPicks();
         expect(screen.getByText("New picks tomorrow")).toBeTruthy();
         fireEvent.press(screen.getByText("New picks tomorrow"));
         expect(network.generateNewAIQuests).not.toHaveBeenCalled();
