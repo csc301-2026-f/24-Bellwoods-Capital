@@ -17,29 +17,66 @@ export const chatWithBuddy = async (context, buddy) => {
     if (existing) return existing;
     const chat = await context.createChat(`${buddy}, ${context.username}`, [{username: buddy}]);
     if (chat) {
-        await context.sendSystemMessage(chat.chat_id, `You're now friends, ${context.username} and ${buddy}! Say hi!`);
+        // The newly created chat already sends an invitation push.
+        await context.sendSystemMessage(chat.chat_id, `You're now friends, ${context.username} and ${buddy}! Say hi!`, {notifyMembers: false});
     }
     return chat;
 };
 
-const BuddyRequestsScreen = ({navigation}) => {
+const BuddyRequestsScreen = ({navigation, route}) => {
     const context = useContext(NetworkContext);
     const [requests, setRequests] = useState(null);
     const [refreshing, setRefreshing] = useState(false);
     const [busy, setBusy] = useState(null);
     const [added, setAdded] = useState(null); // {id, name} of the buddy just added, while the card shows
     const inFlight = useRef(false);
+    // Persist the latest load number across renders without triggering another render.
+    const loadSequence = useRef(0);
 
     const load = useCallback(async () => {
-        const names = await context.fetchBuddyRequest();
-        const people = await Promise.all((Array.isArray(names) ? names : []).map((n) => context.fetchUserByUsername(n)));
-        setRequests(people.filter(Boolean));
-        setRefreshing(false);
+        // Starting a load makes every earlier load's saved number out of date.
+        const sequence = ++loadSequence.current;
+        try {
+            const names = await context.fetchBuddyRequest();
+            // Skip superseded lists before spending time fetching their profiles.
+            if (sequence !== loadSequence.current) return;
+            // The networking layer can return an Error instead of rejecting.
+            if (!Array.isArray(names)) throw new Error("Invalid buddy request list");
+            const people = await Promise.all(names.map((n) => context.fetchUserByUsername(n)));
+            // Profile lookups can finish after a later refresh or accept/decline action.
+            if (sequence !== loadSequence.current) return;
+            setRequests(people.filter(Boolean));
+        } catch {
+            // An old failure must not show an alert over a newer refresh or completed action.
+            if (sequence !== loadSequence.current) return;
+            // Keep previously loaded requests; allow pull-to-refresh after an initial failure.
+            setRequests((list) => list ?? []);
+            Alert.alert("Couldn't load buddy requests", "Please pull down to try again.");
+        } finally {
+            // A superseded load must not stop the spinner belonging to the latest load.
+            if (sequence === loadSequence.current) setRefreshing(false);
+        }
     }, [context.token]);
 
+    const notificationIdentifier = route?.params?.notificationIdentifier;
+    // Refresh on focus and on distinct notification taps while already focused.
     useFocusEffect(useCallback(() => {
         load();
-    }, [load]));
+    }, [load, notificationIdentifier]));
+
+    // A request that arrives, or is withdrawn, while this screen is open shows up without leaving it.
+    const live = Array.isArray(context.buddy_requests) ? context.buddy_requests.join("\n") : "";
+    const shown = useRef(null);
+    useEffect(() => {
+        if (shown.current !== null && shown.current !== live && requests !== null) {
+            const current = (requests || []).map((p) => p.username);
+            const names = live.split("\n").filter(Boolean);
+            const added = names.some((name) => !current.includes(name));
+            const removed = current.some((name) => !names.includes(name));
+            if (added || removed) load();
+        }
+        shown.current = live;
+    }, [live]);
 
     const accept = async (person) => {
         // A ref blocks a second tap before the button shows it's busy.
@@ -54,6 +91,11 @@ const BuddyRequestsScreen = ({navigation}) => {
                 Alert.alert("Couldn’t add buddy", "Please try accepting the request again.");
                 return;
             }
+            // Invalidate after success so refreshes started during acceptance are covered too.
+            // Their stale results must not put this person back into the displayed list.
+            loadSequence.current += 1;
+            // Those invalidated loads can no longer clear their spinner in finally.
+            setRefreshing(false);
             setRequests((list) => list.filter((p) => p.username !== person.username));
             setAdded({id: Date.now(), name: person.firstname || person.username});
             // A chat or achievement problem must not undo a buddy that was added.
@@ -68,6 +110,10 @@ const BuddyRequestsScreen = ({navigation}) => {
     };
 
     const decline = (person) => {
+        // Decline removes the row immediately; pending refreshes must not restore it.
+        loadSequence.current += 1;
+        // Clear the spinner here because invalidated loads no longer own it.
+        setRefreshing(false);
         context.rejectBuddyRequest(person.username);
         setRequests((list) => list.filter((p) => p.username !== person.username));
     };
@@ -128,7 +174,8 @@ const BuddyRequestsScreen = ({navigation}) => {
 };
 
 /** "New buddy" card: fades in, the heart pops, then it fades away. Never blocks touches. */
-const BuddyAdded = ({name, onDone}) => {
+/** The "New buddy" card that pops up after you accept someone (also used on Add buddies). */
+export const BuddyAdded = ({name, onDone}) => {
     const t = useRef(new Animated.Value(0)).current;
     const calm = useRef(isReduceMotion()).current;
     useEffect(() => {

@@ -5,7 +5,8 @@ import {useFocusEffect} from "@react-navigation/native";
 import {NetworkContext} from "../../contexts/Networking";
 import {Button, Divider, Icon, IconButton, Illustration, Tag, Txt, colors} from "../../ui";
 import {categoryForJourney} from "../../theme/tokens";
-import {difficultyLabel, journeyLabel, minutesLabel, paragraph} from "../../utils/questHelpers";
+import {difficultyLabel, journeyLabel, journeyPhoto, minutesLabel, paragraph} from "../../utils/questHelpers";
+import ExpandableText from "../../components/ExpandableText";
 
 /** Journey detail (Figma: 04 Journey detail): the path through the journey, done / today / upcoming. */
 const JourneyDetailScreen = ({route, navigation}) => {
@@ -66,7 +67,7 @@ const JourneyDetailScreen = ({route, navigation}) => {
     return (
         <View style={{flex: 1, backgroundColor: colors.canvas}}>
             <ScrollView contentContainerStyle={{paddingBottom: 24}} showsVerticalScrollIndicator={false}>
-                <Illustration name={category} height={260}/>
+                <Illustration name={category} uri={journeyPhoto(journey)} height={260}/>
                 <View style={{position: "absolute", top: insets.top + 8, left: 20, right: 20, flexDirection: "row"}}>
                     <IconButton icon="arrow-left" filled onPress={() => navigation.goBack()} accessibilityLabel="Back"/>
                     <View style={{flex: 1}}/>
@@ -82,7 +83,7 @@ const JourneyDetailScreen = ({route, navigation}) => {
                         {isActive ? <Tag label="In progress" tone="accent"/> : null}
                     </View>
                     {paragraph(journey.description) ? (
-                        <Txt color={colors.ink2} numberOfLines={5}>{paragraph(journey.description)}</Txt>
+                        <ExpandableText maxLines={5} testID="journey-description">{paragraph(journey.description)}</ExpandableText>
                     ) : null}
                     <View style={{marginTop: 6}}>
                         {quests.map((q, i) => {

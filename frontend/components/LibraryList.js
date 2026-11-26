@@ -6,7 +6,7 @@ import {ChatSelectModal} from "./ChatSelectModal";
 import {
     Button, Divider, EmptyState, IconWell, Illustration, Loading, QuestRow, Sheet, Txt, categoryForJourney, colors,
 } from "../ui";
-import {categoryForQuest, journeyByQuestId, questMeta} from "../utils/questHelpers";
+import {categoryForQuest, journeyByQuestId, journeyPhoto, questMeta, questPhoto} from "../utils/questHelpers";
 
 // One section of your library: tap an item to open it, press and hold for more options.
 // Moved here from LibraryScreen so You → Library and Explore → Created run the same code instead of two copies.
@@ -105,7 +105,8 @@ export const LibraryList = ({section, navigation, onToast}) => {
                    delayLongPress={350} accessibilityRole="button" accessibilityLabel={`View journey: ${item.name}`}
                    style={({pressed}) => ({flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12,
                        opacity: pressed ? 0.7 : 1})}>
-            <Illustration name={categoryForJourney(item.name)} width={56} height={56} radius={15}/>
+            <Illustration name={categoryForJourney(item.name)} uri={journeyPhoto(item)} width={56} height={56}
+                          radius={15}/>
             <View style={{flex: 1, gap: 2}}>
                 <Txt variant="bodyStrong" numberOfLines={1}>{item.name}</Txt>
                 <Txt variant="caption" color={colors.ink2} numberOfLines={1}>
@@ -116,7 +117,8 @@ export const LibraryList = ({section, navigation, onToast}) => {
         </Pressable>
     ) : (
         <QuestRow title={item.name} meta={questMeta(item, journeyMap)} category={categoryForQuest(item, journeyMap)}
-                  onPress={() => openQuest(item)} onLongPress={() => setOptions({item, type: section})}/>
+                  image={questPhoto(item)} onPress={() => openQuest(item)}
+                  onLongPress={() => setOptions({item, type: section})}/>
     );
 
     const empty = EMPTY[section];

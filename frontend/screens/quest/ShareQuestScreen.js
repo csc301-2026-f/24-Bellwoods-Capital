@@ -5,7 +5,7 @@ import {
     Avatar, Button, Card, Checkbox, Divider, Icon, Loading, NavBar, QuestRow, Screen, Segmented, Sheet, Toggle, Txt,
     colors, initialsFor, tintFor,
 } from "../../ui";
-import {canFavourite, categoryForQuest, journeyByQuestId, questMeta} from "../../utils/questHelpers";
+import {canFavourite, categoryForQuest, journeyByQuestId, questMeta, questPhoto} from "../../utils/questHelpers";
 
 // Share quest (Figma: 12 More screens → Share quest). After finishing a quest: save it to favourites and/or
 // tell buddies you finished it, or share your reflection. Finishing a whole journey shows a celebration first.
@@ -98,7 +98,7 @@ const ShareQuestScreen = ({navigation, route}) => {
         >
             <Card style={{paddingHorizontal: 16}}>
                 <QuestRow title={quest.name} meta={questMeta(quest, journeyMap)} category={categoryForQuest(quest, journeyMap, journey)}
-                          right={null}/>
+                          image={questPhoto(quest)} right={null}/>
             </Card>
 
             {canFavourite(quest) ? <Card style={{paddingHorizontal: 16}}>

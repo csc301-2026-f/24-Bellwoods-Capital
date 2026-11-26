@@ -1,6 +1,6 @@
 import React, {useEffect, useRef, useState} from "react";
 import {
-    Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View,
+    Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View,
 } from "react-native";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {colors, space} from "../theme/tokens";
@@ -78,30 +78,64 @@ export const TitleRow = ({title, right}) => (
 );
 
 /** Bottom sheet over a scrim. Tapping the scrim closes it. */
-export const Sheet = ({visible, onClose, children, gap = 14}) => {
+/**
+ * A bottom sheet over a dimmed screen. It slides up from just below the screen edge (its measured height),
+ * easing out so it settles without a bounce, and slides back down before it unmounts. `onClosed` runs once
+ * it's fully down, e.g. to bring it back up with new content.
+ */
+export const Sheet = ({visible, onClose, onClosed, children, gap = 14}) => {
     const insets = useSafeAreaInsets();
     const reduce = useReduceMotion();
     const [mounted, setMounted] = useState(visible);
+    const [height, setHeight] = useState(0);
+    // Android shows a Modal in its own window, a moment after it mounts. Sliding before that window is on screen
+    // would play most of the slide where nobody can see it, so it waits for both the window and the first layout.
+    const [windowShown, setWindowShown] = useState(false);
     const t = useRef(new Animated.Value(0)).current;
+    const closedRef = useRef(onClosed);
+    closedRef.current = onClosed;
     useEffect(() => {
         if (visible) {
             setMounted(true);
-            Animated.spring(t, {toValue: 1, useNativeDriver: true, speed: 16, bounciness: reduce ? 0 : 3}).start();
+            if (height && windowShown) open();
         } else if (mounted) {
-            Animated.timing(t, {toValue: 0, duration: reduce ? 0 : 180, useNativeDriver: true})
-                .start(() => setMounted(false));
+            Animated.timing(t, {toValue: 0, duration: reduce ? 0 : 220, easing: SHEET_EASE_IN, useNativeDriver: true})
+                .start(({finished}) => {
+                    if (!finished) return;
+                    setMounted(false);
+                    setHeight(0);
+                    setWindowShown(false);
+                    closedRef.current?.();
+                });
         }
     }, [visible]);
+    useEffect(() => {
+        if (visible && height && windowShown) open();
+    }, [height, windowShown]);
+    // In case a platform never reports the window as shown, slide anyway shortly after the first layout.
+    useEffect(() => {
+        if (!height || windowShown) return undefined;
+        const fallback = setTimeout(() => setWindowShown(true), 250);
+        return () => clearTimeout(fallback);
+    }, [height, windowShown]);
+    const open = () => Animated.timing(t, {toValue: 1, duration: reduce ? 0 : 320, easing: SHEET_EASE_OUT,
+        useNativeDriver: true}).start();
     if (!mounted) return null;
     return (
-        <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+        <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent
+               onShow={() => setWindowShown(true)}>
             <View style={{flex: 1, justifyContent: "flex-end"}}>
                 <Animated.View style={[StyleSheet.absoluteFill, {backgroundColor: colors.scrim, opacity: t}]}>
                     <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close"/>
                 </Animated.View>
-                <Animated.View accessibilityViewIsModal style={[styles.sheet, {paddingBottom: Math.max(insets.bottom, 16) + 8,
-                    opacity: reduce ? t : 1,
-                    transform: [{translateY: t.interpolate({inputRange: [0, 1], outputRange: [reduce ? 0 : 420, 0]})}]}]}>
+                <Animated.View accessibilityViewIsModal
+                               onLayout={(e) => {
+                                   if (!height) setHeight(e.nativeEvent.layout.height);
+                               }}
+                               style={[styles.sheet, {paddingBottom: Math.max(insets.bottom, 16) + 8,
+                                   opacity: reduce ? t : (height ? 1 : 0),
+                                   transform: [{translateY: t.interpolate({inputRange: [0, 1],
+                                       outputRange: [reduce ? 0 : (height || 600) + 24, 0]})}]}]}>
                     <View style={styles.grab}/>
                     <View style={{gap}}>{children}</View>
                 </Animated.View>
@@ -110,7 +144,10 @@ export const Sheet = ({visible, onClose, children, gap = 14}) => {
     );
 };
 
-/** Dark toast pinned above the bottom edge. Hides itself after `duration`. Optional action, e.g. Undo. */
+// Decelerates into place, and accelerates away, like the system sheets.
+const SHEET_EASE_OUT = Easing.bezier(0.2, 0.8, 0.2, 1);
+const SHEET_EASE_IN = Easing.bezier(0.4, 0, 1, 1);
+
 export const Toast = ({visible, text, onHide, duration, bottom = 24, action}) => {
     const opacity = useRef(new Animated.Value(0)).current;
     const wait = duration ?? (action ? 4000 : 2600);

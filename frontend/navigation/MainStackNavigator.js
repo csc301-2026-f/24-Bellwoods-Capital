@@ -60,6 +60,9 @@ const SHEET = {
     gestureEnabled: false,
 };
 
+/** A sheet that only closes with its own close button (for forms, where a stray drag would lose typing). */
+const FORM_SHEET = {...SHEET, gestureEnabled: false};
+
 // Header for the admin-only screens that still draw their content under a stack header.
 const stackOptions = {
     headerStyle: {backgroundColor: colors.canvas, shadowColor: "transparent", elevation: 0},
@@ -114,12 +117,17 @@ const sharedScreens = (Stack) => (
         <Stack.Screen name="Hidden Quests" component={HiddenQuestsScreen} options={NO_HEADER}/>
         <Stack.Screen name="Settings" component={SettingsScreen} options={NO_HEADER}/>
         <Stack.Screen name="Profile" component={ProfileScreen} options={NO_HEADER}/>
-        <Stack.Screen name="Chat" component={ChatScreen} options={NO_HEADER}/>
-        <Stack.Screen name="chat" component={ChatScreen} options={NO_HEADER}/>
+        {/* Reuse the matching chat for Buddies/Profile entry points as well as notification taps. */}
+        <Stack.Screen name="Chat" component={ChatScreen} options={NO_HEADER}
+                      getId={({params}) => params?.chat_id}/>
+        {/* Legacy route name keeps the same identity rule as the canonical Chat route. */}
+        <Stack.Screen name="chat" component={ChatScreen} options={NO_HEADER}
+                      getId={({params}) => params?.chat_id}/>
         <Stack.Screen name="Group Settings" component={GroupSettingsScreen} options={NO_HEADER}/>
-        <Stack.Screen name="Create Quest" component={QuestFormScreen} options={SHEET}/>
-        <Stack.Screen name="NewQuest" component={QuestFormScreen} options={SHEET}/>
-        <Stack.Screen name="Edit Quest" component={QuestFormScreen} options={SHEET}/>
+        {/* No drag-to-close on the quest form: dragging to scroll was closing it and losing the input (#3). */}
+        <Stack.Screen name="Create Quest" component={QuestFormScreen} options={FORM_SHEET}/>
+        <Stack.Screen name="NewQuest" component={QuestFormScreen} options={FORM_SHEET}/>
+        <Stack.Screen name="Edit Quest" component={QuestFormScreen} options={FORM_SHEET}/>
         <Stack.Screen name="Create Journey" component={JourneyFormScreen} options={SHEET}/>
         <Stack.Screen name="Edit Journey" component={JourneyFormScreen} options={SHEET}/>
         <Stack.Screen name="Quest Selection" component={QuestPickerScreen} options={NO_HEADER}/>

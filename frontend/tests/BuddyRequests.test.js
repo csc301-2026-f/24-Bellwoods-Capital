@@ -24,6 +24,8 @@ beforeEach(() => {
 it("displays buddy requests", async () => {
     const {findByText} = renderScreen(BuddyRequestsScreen, {network});
     expect(await findByText("Sam Lee")).toBeTruthy();
+    expect(network.fetchBuddyRequest).toHaveBeenCalled();
+    expect(network.fetchUserByUsername).toHaveBeenCalledWith("sam");
 });
 
 it("accepts a request and opens a chat with the new buddy", async () => {

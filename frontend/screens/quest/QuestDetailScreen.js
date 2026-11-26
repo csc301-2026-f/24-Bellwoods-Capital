@@ -9,12 +9,13 @@ import {
     cancelReminder, clockLabel, loadReminder, nextAt, reminderOptions, scheduleReminder, timeLabel,
 } from "../../utils/questReminder";
 import {
-    canFavourite, categoryForQuest, difficultyLabel, journeyByQuestId, journeyLabel, minutesLabel, paragraph, realText,
-    splitSteps,
+    canFavourite, categoryForQuest, difficultyLabel, journeyByQuestId, journeyLabel, minutesLabel, questPhoto,
+    questSteps, questWhy,
 } from "../../utils/questHelpers";
+import QuestSteps from "../../components/QuestSteps";
 
 /**
- * Quest detail (Figma: 03 Quest detail). Shows why the quest works and how to do it.
+ * Quest detail (Figma: 03 Quest detail). Shows how to do the quest, then why it works.
  * Route params: quest, journey (optional), viewOnly (optional, hides Begin).
  */
 const QuestDetailScreen = ({route, navigation}) => {
@@ -71,10 +72,8 @@ const QuestDetailScreen = ({route, navigation}) => {
 
     const journeyMap = journeyByQuestId(context.journeys);
     const category = categoryForQuest(quest, journeyMap, journey);
-    const why = paragraph(quest.explanation) || paragraph(quest.description);
-    const steps = splitSteps(quest.instructions);
-    const stepsFallback = !steps.length && paragraph(quest.description) !== why ? splitSteps(quest.description) : [];
-    const allSteps = steps.length ? steps : stepsFallback;
+    const why = questWhy(quest);
+    const steps = questSteps(quest);
     const isUserQuest = quest.is_user_quest === true || quest.is_user_quest === "True";
     // Bought (unlocked) quests can't be shared or favourited, as in the quest list.
     const purchased = quest.is_unlocked === true || quest.is_unlocked === "True";
@@ -113,7 +112,7 @@ const QuestDetailScreen = ({route, navigation}) => {
                 setVisible={setShareOpen}
             />
             <ScrollView contentContainerStyle={{paddingBottom: 24}} showsVerticalScrollIndicator={false}>
-                <Illustration name={category} height={300}/>
+                <Illustration name={category} uri={questPhoto(quest)} height={300}/>
                 <View style={{position: "absolute", top: insets.top + 8, left: 20, right: 20, flexDirection: "row",
                     gap: 10}}>
                     <IconButton icon="arrow-left" filled onPress={() => navigation.goBack()} accessibilityLabel="Back"/>
@@ -138,24 +137,12 @@ const QuestDetailScreen = ({route, navigation}) => {
                         {difficultyLabel(quest.difficulty) ? <Tag label={difficultyLabel(quest.difficulty)}/> : null}
                     </View>
                     <Txt variant="title">{quest.name}</Txt>
+                    {/* How to do it comes first; why it helps follows (partner feedback). */}
+                    <QuestSteps steps={steps} style={{marginTop: 8}}/>
                     {why ? (
-                        <View style={{marginTop: 8, gap: 4}}>
+                        <View style={{marginTop: steps.length ? 12 : 8, gap: 4}}>
                             <Txt variant="bodyStrong" accessibilityRole="header">Why do this quest?</Txt>
                             <Txt color={colors.ink2}>{why}</Txt>
-                        </View>
-                    ) : null}
-                    {allSteps.length ? (
-                        <View style={{marginTop: 8}}>
-                            <Txt variant="bodyStrong" style={{marginBottom: 4}} accessibilityRole="header">How to do it</Txt>
-                            {allSteps.map((step, i) => (
-                                <View key={i}>
-                                    {i > 0 ? <Divider/> : null}
-                                    <View style={{flexDirection: "row", gap: 14, paddingVertical: 12}}>
-                                        <Txt variant="cardTitle" color={colors.accent} style={{width: 18}}>{i + 1}</Txt>
-                                        <Txt style={{flex: 1}}>{step}</Txt>
-                                    </View>
-                                </View>
-                            ))}
                         </View>
                     ) : null}
                 </View>

@@ -8,7 +8,7 @@ jest.mock("expo-image-picker", () => ({launchImageLibraryAsync: jest.fn(), Media
 jest.useRealTimers();
 
 const fill = (getByPlaceholderText) => {
-    fireEvent.changeText(getByPlaceholderText("Evening gratitude walk"), "Morning stretch");
+    fireEvent.changeText(getByPlaceholderText("What will you call this quest?"), "Morning stretch");
     fireEvent.changeText(getByPlaceholderText("How does this quest help?"), "Wakes you up");
     fireEvent.changeText(getByPlaceholderText("How to complete this quest"), "Stretch for 5 minutes");
     fireEvent.changeText(getByPlaceholderText("Minutes"), "5");

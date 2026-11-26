@@ -9,7 +9,7 @@ import {realText} from "../../utils/questHelpers";
 /** Post-quest check-in (Figma: 03 How did it feel). Completes the quest, then shows Quest complete. */
 const CheckInScreen = ({route, navigation}) => {
     const context = useContext(NetworkContext);
-    const {quest, journey, answer, numericField} = route.params;
+    const {quest, journey, answer, numericField, numericTotal} = route.params;
     const [feelingRating, setFeelingRating] = useState(5);
     const [questRating, setQuestRating] = useState(5);
     const [surveyAnswer, setSurveyAnswer] = useState("");
@@ -43,7 +43,7 @@ const CheckInScreen = ({route, navigation}) => {
             navigation.navigate("XP", {
                 quest, journey, answer,
                 oldXp: oldMeta?.xp_carryover, oldLevel: oldMeta?.level, oldXpRequirement: oldMeta?.level_xp_requirement,
-                oldCoins, journeyCompleted,
+                oldCoins, journeyCompleted, numericTotal,
             });
             context.getStreak();
             const newAchievements = await context.getAllAchievements();
@@ -93,7 +93,7 @@ const CheckInScreen = ({route, navigation}) => {
                 label={survey ? survey : "Anything to add? Optional"}
                 value={surveyAnswer}
                 onChangeText={setSurveyAnswer}
-                placeholder="Felt good to slow down."
+                placeholder={survey ? "Write your response" : "Add a note"}
                 style={{marginTop: 16}}
             />
         </Screen>
