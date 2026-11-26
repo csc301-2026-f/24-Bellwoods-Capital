@@ -465,9 +465,8 @@ def fetch_buddy_by_username(request):
     is_buddy = main_user.buddy.filter(username=buddy_username).exists()
     return Response({"is_buddy": is_buddy})
 
-
 @api_view(['POST'])
-@permission_classes([])
+@permission_classes([IsAuthenticated])
 def fetch_all_users(request):
     try:
         users = User.objects.select_related("usermeta").all()
@@ -488,7 +487,6 @@ def fetch_all_users(request):
                 monthly_xp = getattr(meta, "monthly_xp", None)
                 last_month_xp = getattr(meta, "last_month_xp", None)
                 level_xp_requirement = meta.get_level_xp_requirement() if hasattr(meta, "get_level_xp_requirement") else None
-                phone_number = getattr(meta, "phone_number", None)
             else:
                 profile_picture = None
                 firstname = user.first_name or ""
@@ -501,7 +499,6 @@ def fetch_all_users(request):
                 last_month_xp = None
                 xp_carryover = None
                 level_xp_requirement = None
-                phone_number = None
 
             all_users.append({
                 "username": user.username,
@@ -516,7 +513,6 @@ def fetch_all_users(request):
                 "xp_carryover": xp_carryover,
                 "last_month_xp": last_month_xp,
                 "level_xp_requirement": level_xp_requirement,
-                "phone_number": phone_number,
             })
         
         return Response({"users": all_users})
