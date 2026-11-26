@@ -13,15 +13,25 @@ const SPARKLES = [
     {top: 24, right: -16, color: colors.gold},
 ];
 
-/** "Quest created" card shown for about two seconds after a new quest is saved, then onFinish. */
-export default function QuestCreationSuccess({questName, onFinish}) {
+// Who else can see a quest, by its access level (see ACCESS in FormBits). Only-you quests add nothing.
+const AUDIENCE = {
+    1: "Anyone on Thrive can see it on your profile.",
+    2: "Your buddies can see it on your profile.",
+};
+
+/**
+ * "Quest created" card shown for a few seconds after a quest is saved, then onFinish.
+ * It says where the quest went (You → Created by you) and, for public or buddies-only quests, who can see it.
+ */
+export default function QuestCreationSuccess({questName, onFinish, title = "Quest created", access}) {
+    const audience = AUDIENCE[Number(access)];
     const progress = useRef(new Animated.Value(0)).current;
     const calm = useRef(isReduceMotion()).current;
 
     useEffect(() => {
         const animation = Animated.sequence([
             Animated.timing(progress, {toValue: 1, duration: 250, useNativeDriver: true}),
-            Animated.delay(1400),
+            Animated.delay(2600),
             Animated.timing(progress, {toValue: 0, duration: 400, useNativeDriver: true}),
         ]);
         animation.start(({finished}) => {
@@ -37,7 +47,7 @@ export default function QuestCreationSuccess({questName, onFinish}) {
                 <Animated.View
                     testID="quest-creation-success"
                     accessibilityRole="alert"
-                    accessibilityLabel={`Quest created: ${questName}`}
+                    accessibilityLabel={`${title}: ${questName}. Saved to You, Created by you.${audience ? ` ${audience}` : ""}`}
                     style={[styles.celebration, {
                         opacity: progress,
                         transform: calm ? [] : [{scale: progress.interpolate({inputRange: [0, 1], outputRange: [0.92, 1]})}],
@@ -49,11 +59,20 @@ export default function QuestCreationSuccess({questName, onFinish}) {
                             <Icon name="sparkle" size={20} color={color} weight="fill"/>
                         </View>
                     ))}
-                    <Card padded style={styles.card}>
-                        <IconWell icon="check" color={colors.accent} bg={colors.accentTint} size={48}/>
-                        <View style={{flex: 1, gap: 2}}>
-                            <Txt variant="caption" color={colors.ink2}>Quest created</Txt>
-                            <Txt variant="cardTitle" style={{flexShrink: 1}}>{questName}</Txt>
+                    <Card padded style={{gap: 12}}>
+                        <View style={styles.card}>
+                            <IconWell icon="check" color={colors.accent} bg={colors.accentTint} size={48}/>
+                            <View style={{flex: 1, gap: 2}}>
+                                <Txt variant="caption" color={colors.ink2}>{title}</Txt>
+                                <Txt variant="cardTitle" style={{flexShrink: 1}}>{questName}</Txt>
+                            </View>
+                        </View>
+                        <View style={styles.where} testID="quest-saved-where">
+                            <Icon name="pencil-simple" size={16} color={colors.ink2} style={{marginTop: 2}}/>
+                            <Txt variant="small" color={colors.ink2} style={{flex: 1}}>
+                                Saved to <Txt variant="smallStrong">You → Created by you</Txt>
+                                {audience ? `. ${audience}` : ""}
+                            </Txt>
                         </View>
                     </Card>
                 </Animated.View>
@@ -66,5 +85,7 @@ const styles = StyleSheet.create({
     overlay: {flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: colors.scrim},
     celebration: {width: "82%", maxWidth: 420},
     card: {flexDirection: "row", alignItems: "center", gap: 14},
+    where: {flexDirection: "row", alignItems: "flex-start", gap: 8, paddingTop: 12, borderTopWidth: 1,
+        borderTopColor: colors.line},
     sparkle: {position: "absolute"},
 });

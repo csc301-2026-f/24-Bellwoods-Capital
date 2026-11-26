@@ -41,7 +41,7 @@ describe("quest creation celebration", () => {
         network: {newQuest, getUserEmail: jest.fn().mockResolvedValue("user@example.com"), username: "user"},
     });
     const fillForm = (screen, title = "Take a walk") => {
-        fireEvent.changeText(screen.getByPlaceholderText("Evening gratitude walk"), title);
+        fireEvent.changeText(screen.getByPlaceholderText("What will you call this quest?"), title);
         fireEvent.changeText(screen.getByPlaceholderText("How to complete this quest"), "Walk outside");
         fireEvent.changeText(screen.getByPlaceholderText("How does this quest help?"), "Fresh air");
     };
@@ -150,7 +150,7 @@ describe("quest creation celebration", () => {
         const onFinish = jest.fn();
         const screen = render(<QuestCreationSuccess questName="Take a walk" onFinish={onFinish}/>);
         expect(timing).toHaveBeenNthCalledWith(1, expect.anything(), {toValue: 1, duration: 250, useNativeDriver: true});
-        expect(delay).toHaveBeenCalledWith(1400);
+        expect(delay).toHaveBeenCalledWith(2600);
         expect(timing).toHaveBeenNthCalledWith(2, expect.anything(), {toValue: 0, duration: 400, useNativeDriver: true});
         act(() => completeAnimation({finished: false}));
         expect(onFinish).not.toHaveBeenCalled();
