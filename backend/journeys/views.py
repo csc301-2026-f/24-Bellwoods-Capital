@@ -826,22 +826,30 @@ def notify_new_submission(instance, notif_type, id):
     send_mail(subject, message, 'bellwoodspw@gmail.com',
               [receiver_email])
 
+def made_by(item, user):
+    """True if user made this quest or journey. Ones made before created_by was added (migration 0011 left it
+    empty) only have the maker's username, so those match on user_name instead."""
+    if item.created_by_id is None:
+        return item.user_name == user.username
+    return item.created_by_id == user.id
 
 # Endpoint for users that want to edit their OWN quest
 @api_view(["PATCH", "POST"])
-@permission_classes(())
+@permission_classes([IsAuthenticated])
 def update_user_quest(request, qid):
     try:
         quest = SubmittedQuest.objects.get(pk=qid)
     except SubmittedQuest.DoesNotExist:
         return Response("Quest not found", status=status.HTTP_404_NOT_FOUND)
+    if not made_by(quest, request.user):
+        return Response("You can only edit your own quests", status=status.HTTP_403_FORBIDDEN)
 
     # Originally there was some logic to approve here the quest before making changes. 
     # I think that messed with the whole process so I got rid of it
     
     serializer = SubmittedQuestSerializer(quest, data=request.data, partial=True)
     if serializer.is_valid():
-        serializer.save()
+        serializer.save(approved=quest.approved)  # approving is for admins, so an edit can't change it
         return Response(serializer.data, status=status.HTTP_202_ACCEPTED)
     
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -849,12 +857,14 @@ def update_user_quest(request, qid):
 
 # Endpoint for users that want to edit their OWN journey
 @api_view(["PATCH", "POST"])
-@permission_classes(())
+@permission_classes([IsAuthenticated])
 def update_user_journey(request, jid):
     try:
         j = SubmittedJourney.objects.get(pk=jid)
     except SubmittedJourney.DoesNotExist:
         return Response("Journey not found", status=status.HTTP_404_NOT_FOUND)
+    if not made_by(j, request.user):
+        return Response("You can only edit your own journeys", status=status.HTTP_403_FORBIDDEN)
     
     og_approved = j.approved
     
@@ -876,7 +886,7 @@ def update_user_journey(request, jid):
     
     serializer = SubmittedJourneySerializer(j, data=request.data, partial=True)
     if serializer.is_valid():
-        instance = serializer.save()
+        instance = serializer.save(approved=og_approved)  # approving is for admins, so an edit can't change it
         
         # Update quests depending on the user's request (i.e. delete old ones and save new ones)
         if quests:
