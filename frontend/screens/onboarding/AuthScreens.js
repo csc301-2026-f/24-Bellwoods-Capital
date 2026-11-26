@@ -140,23 +140,50 @@ const strength = (pw) => {
 const STRENGTH_TEXT = ["Use at least 8 characters.", "Okay. Add a number or symbol.",
     "Good. Add a number to make it strong.", "Strong password"];
 
-export const CreateAccount = ({navigation}) => {
+export const CreateAccount = ({navigation, route}) => {
+    const context = useContext(NetworkContext);
     const [first, setFirst] = useState("");
     const [last, setLast] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [errors, setErrors] = useState({});
+    const [checkingEmail, setCheckingEmail] = useState(false);
     const score = strength(password);
 
-    const next = () => {
+    useEffect(() => {
+        if (!route?.params?.emailError) return;
+        setErrors((current) => ({...current, email: route.params.emailError}));
+        navigation.setParams?.({emailError: undefined});
+    }, [navigation, route?.params?.emailError]);
+
+    const validateEmail = (value) => (/^\S+@\S+\.\S+$/.test(value.trim())
+        ? null
+        : "Enter a valid email address");
+
+    const clearEmailError = () => setErrors((current) => {
+        if (!current.email) return current;
+        const nextErrors = {...current};
+        delete nextErrors.email;
+        return nextErrors;
+    });
+
+    const next = async () => {
         const e = {};
         if (!first.trim()) e.first = "Enter your first name";
-        if (!/^\S+@\S+\.\S+$/.test(email.trim())) e.email = "Enter a valid email address";
+        const emailError = validateEmail(email);
+        if (emailError) e.email = emailError;
         if (password.length < 8) e.password = "Use at least 8 characters";
         setErrors(e);
-        if (Object.keys(e).length === 0) {
-            navigation.navigate("Username", {first: first.trim(), last: last.trim(), email: email.trim(), password});
+        if (Object.keys(e).length > 0) return;
+
+        setCheckingEmail(true);
+        const result = await context.checkEmailAvailability(email.trim());
+        setCheckingEmail(false);
+        if (result?.available === false) {
+            setErrors((current) => ({...current, email: result.message || "An account is already registered with this email address."}));
+            return;
         }
+        navigation.navigate("Username", {first: first.trim(), last: last.trim(), email: email.trim(), password});
     };
 
     return (
@@ -166,7 +193,7 @@ export const CreateAccount = ({navigation}) => {
             header={<StepBar onBack={() => navigation.goBack()} step={1} of={2}/>}
             footer={(
                 <>
-                    <Button title="Continue" onPress={next} testID="create-continue"/>
+                    <Button title="Continue" onPress={next} loading={checkingEmail} testID="create-continue"/>
                     <Txt variant="caption" color={colors.muted} align="center">
                         By continuing, you agree to the Terms and Privacy Policy.
                     </Txt>
@@ -182,7 +209,13 @@ export const CreateAccount = ({navigation}) => {
                 <Field label="Last name" value={last} onChangeText={setLast} autoComplete="family-name"
                        textContentType="familyName" style={{flex: 1}}/>
             </View>
-            <Field label="Email" value={email} onChangeText={setEmail} error={errors.email} placeholder="you@example.com"
+            <Field label="Email" value={email} onChangeText={(value) => {
+                setEmail(value);
+                clearEmailError();
+            }} editable={!checkingEmail} onBlur={() => {
+                const emailError = validateEmail(email);
+                if (emailError) setErrors((current) => ({...current, email: emailError}));
+            }} error={errors.email} placeholder="you@example.com"
                    keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress"/>
             <View style={{gap: 10}}>
                 <Field label="Password" value={password} onChangeText={setPassword} error={errors.password} secure
@@ -219,7 +252,7 @@ export const Username = ({navigation, route}) => {
 
     const create = async () => {
         if (!/^[A-Za-z0-9._@+-]{3,30}$/.test(username)) {
-            setError("Use 3 to 30 letters, numbers, dots or underscores.");
+            setError("Use 3 to 30 letters, numbers, dots, underscores, @ signs, plus signs or hyphens.");
             return;
         }
         setBusy(true);
@@ -228,6 +261,8 @@ export const Username = ({navigation, route}) => {
         setBusy(false);
         if (result?.ok) {
             navigation.navigate("ConfirmEmail", {email, username});
+        } else if (result?.field === "email") {
+            navigation.navigate("CreateAccount", {emailError: result.message});
         } else {
             setError(result?.message || "Something went wrong. Try again.");
         }

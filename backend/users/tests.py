@@ -95,6 +95,55 @@ class UserTestCase(TestCase):
             print(e)
             assert False
 
+    def test_registration_reports_duplicate_email_field(self) -> None:
+        response = self.client.post(reverse('api-user-register'), {
+            'firstname': 'Sam',
+            'lastname': 'Lee',
+            'username': 'anotheruser',
+            'email': 'TEST.EMAIL@gmail.com',
+            'password': 'p@$$w0rd',
+            'age': 23,
+            'sex': 'M',
+        }, format='json')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['field'], 'email')
+        self.assertIn('already registered', response.data['response'])
+
+    def test_email_availability_finds_duplicate_without_case_sensitivity(self) -> None:
+        response = self.client.get(reverse('api-user-check-email'), {'email': 'TEST.EMAIL@gmail.com'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.data['available'])
+        self.assertEqual(response.data['field'], 'email')
+
+    def test_email_availability_accepts_new_email(self) -> None:
+        response = self.client.get(reverse('api-user-check-email'), {'email': 'new.person@example.com'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data['available'])
+
+    def test_email_availability_rejects_invalid_format(self) -> None:
+        response = self.client.get(reverse('api-user-check-email'), {'email': 'not-an-email'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.data['available'])
+        self.assertEqual(response.data['response'], 'Enter a valid email address.')
+
+    def test_registration_reports_duplicate_username_field_ignoring_case(self) -> None:
+        response = self.client.post(reverse('api-user-register'), {
+            'firstname': 'Sam',
+            'lastname': 'Lee',
+            'username': 'USERNAME',
+            'email': 'new.person@example.com',
+            'password': 'p@$$w0rd',
+            'age': 23,
+            'sex': 'M',
+        }, format='json')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['field'], 'username')
+
 
     # Test the login feature.
     def test_login(self) -> None:
