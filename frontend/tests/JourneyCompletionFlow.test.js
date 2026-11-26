@@ -47,7 +47,12 @@ describe('journey celebration completion flow', () => {
             <CheckInScreen route={{params}} navigation={navigation}/>
         </NetworkContext.Provider>
     );
-    const submit = async view => act(async () => { fireEvent.press(view.getByTestId('save-feedback')); });
+    const submit = async view => {
+        if (view.queryByTestId('save-feedback') === null) {
+            await act(async () => { fireEvent.press(view.getByLabelText('Great')); });
+        }
+        await act(async () => { fireEvent.press(view.getByTestId('save-feedback')); });
+    };
 
     it('passes a celebration event only after final quest completion is confirmed', async () => {
         let confirm;
@@ -93,6 +98,16 @@ describe('journey celebration completion flow', () => {
     it('does not celebrate standalone quests', async () => {
         await submit(feedback({quest, journey: null}));
         expect(navigation.navigate).toHaveBeenCalledWith('XP', expect.objectContaining({journeyCompleted: false}));
+    });
+
+    it('lets Skip complete an untouched check-in with neutral ratings', async () => {
+        const view = feedback({quest, journey: null, answer: 'Done'});
+
+        expect(view.queryByTestId('save-feedback')).toBeNull();
+        await act(async () => { fireEvent.press(view.getByTestId('skip-feedback')); });
+
+        expect(network.completeQuest).toHaveBeenCalledWith('FeaturedQuests', quest.id, 'Done', 5, 5, '', undefined);
+        expect(navigation.navigate).toHaveBeenCalledWith('XP', expect.objectContaining({quest}));
     });
 
     function xp(initialParams) {

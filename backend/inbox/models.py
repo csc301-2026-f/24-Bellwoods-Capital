@@ -88,6 +88,8 @@ class Message(models.Model):
     m_id = models.UUIDField(primary_key=True, default=uuid4)
     time_sent = models.DateTimeField(auto_now_add=True, null=False)
     content = models.TextField(null=False)
+    share_purpose = models.CharField(max_length=8, blank=True, default="")
+    reflection = models.TextField(blank=True, default="")
     message_type = models.CharField(max_length=3, choices=MessageType.choices, default=MessageType.REGULAR)
 
     # Foreign key relationships with user

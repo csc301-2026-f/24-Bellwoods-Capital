@@ -2,7 +2,6 @@ import React, {useCallback, useContext, useState} from "react";
 import {Alert, FlatList, Pressable, View} from "react-native";
 import {useFocusEffect} from "@react-navigation/native";
 import {NetworkContext} from "../../contexts/Networking";
-import {ChatSelectModal} from "../../components/ChatSelectModal";
 import {
     Button, Chip, Divider, EmptyState, IconWell, Illustration, Loading, NavBar, QuestRow, Screen, Segmented, Sheet,
     Toast, Txt, categoryForJourney, colors,
@@ -31,7 +30,6 @@ const LibraryScreen = ({navigation, route}) => {
     const [kind, setKind] = useState(0);
     const [data, setData] = useState(null);
     const [options, setOptions] = useState(null); // {item, type}
-    const [shareQuest, setShareQuest] = useState(null);
     const [toast, setToast] = useState(null);
 
     const load = useCallback(async () => {
@@ -89,7 +87,8 @@ const LibraryScreen = ({navigation, route}) => {
                 }},
                 {icon: "paper-plane-tilt", title: "Share with a buddy", run: () => {
                     setOptions(null);
-                    setShareQuest(item);
+                    navigation.navigate("Share Quest", {quest: item,
+                        journey: journeyMap.get(item.id) || item.journey || null, purpose: "invite"});
                 }},
                 {icon: "trash", title: "Delete quest", danger: true, run: () => {
                     setOptions(null);
@@ -194,18 +193,6 @@ const LibraryScreen = ({navigation, route}) => {
                 ) : null}
             </Sheet>
 
-            <ChatSelectModal
-                visible={!!shareQuest}
-                setVisible={(v) => !v && setShareQuest(null)}
-                title="Who would you like to share this quest with?"
-                onPressChatRoom={async (chat) => {
-                    const q = shareQuest;
-                    setShareQuest(null);
-                    if (q && await context.sendSharedSubmittedQuestMessage(chat.chat_id, q.id)) {
-                        setToast("Shared with your buddy");
-                    }
-                }}
-            />
         </Screen>
     );
 };

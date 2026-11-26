@@ -30,6 +30,27 @@ const renderExplore = () => renderScreen(ExploreScreen, {
 const filterSheet = () => within(screen.getAllByTestId("filter-scroll")[0]);
 
 describe("Explore journey filtering", () => {
+    it("passes the journey mapped to the quest when sharing from its options", async () => {
+        const quest = {id: 10, name: "Walk outside"};
+        const navigation = {navigate: jest.fn()};
+        renderScreen(ExploreScreen, {
+            navigation,
+            network: {
+                journeys,
+                getFeaturedQuests: jest.fn().mockResolvedValue([quest]),
+                fetchQuestHistory: jest.fn().mockResolvedValue([]),
+                getActiveJourneys: jest.fn().mockResolvedValue([]),
+                getCoins: jest.fn().mockResolvedValue(0),
+                getHiddenQuests: jest.fn().mockResolvedValue([]),
+            },
+        });
+        fireEvent(await screen.findByText("Walk outside"), "longPress");
+        fireEvent.press(await screen.findByText("Share with a buddy"));
+        expect(navigation.navigate).toHaveBeenCalledWith("Share Quest", {
+            quest, journey: journeys[0], purpose: "invite",
+        });
+    });
+
     it("searches the journey checklist and keeps a selection that is hidden by the search", async () => {
         renderExplore();
         fireEvent.press(await screen.findByTestId("filter-button"));
