@@ -40,6 +40,9 @@ class JourneyAndQuestTest(TestCase):
 
         # Add quest 2 to journey
         journeyQuests = JourneyQuests.objects.create(journey_id=self.journey.pk, quest_id=self.quest_2.pk, order=2)
+        # Only staff can change the app's own quests and journeys, so these tests act as a staff member
+        self.client.force_authenticate(user=User.objects.create_user(username="staff", email="staff@example.com",
+                                                                     password="password", is_staff=True))
         journeyQuests.save()
 
     # Test instructions field of quest model
@@ -248,7 +251,8 @@ class SubmittedJourneyTest(TestCase):
     def test_create_journey(self) -> None:
         """Tests whether we can create a new journey."""
         url = reverse(viewname="api-journeys")
-
+        self.client.force_authenticate(user=User.objects.create_user(username="staff", email="staff@example.com",
+                                                                     password="password", is_staff=True))  # only staff can add journeys
         response = self.client.post(path=url, data={"name": "Test Journey 2", "description": "Test Journey 2 Description"})
 
         # Test the request went through properly
@@ -473,3 +477,44 @@ class EditOwnSubmissionsTest(TestCase):
         self.assertFalse(self.quest.approved)
         self.assertFalse(self.journey.approved)
         self.assertFalse(Journey.objects.filter(name="My week").exists())
+
+class CatalogWritesTest(TestCase):
+    """Anyone can read the app's own quests and journeys, but only staff can add, change or delete them"""
+
+    def setUp(self) -> None:
+        self.quest = Quest.objects.create(name="Drink water", description="d")
+        self.journey = Journey.objects.create(name="Calm week", description="d")
+        self.user = User.objects.create_user(username="user", email="user@example.com", password="pass12345")
+
+    def writes(self, client):
+        """Tries every way to add, change or delete a catalog quest or journey, and returns the status codes"""
+        journey = reverse("api-journey", kwargs={"jid": self.journey.pk})
+        quest = reverse("api-quest", kwargs={"qid": self.quest.pk})
+        return [
+            client.post(reverse("api-journeys"), {"name": "New journey", "description": "d"}).status_code,
+            client.put(journey, {"name": "Changed", "description": "d"}).status_code,
+            client.post(reverse("api-quests", kwargs={"jid": self.journey.pk}), {"name": "New quest", "description": "d"}).status_code,
+            client.put(quest, {"name": "Changed", "description": "d"}).status_code,
+            client.delete(quest).status_code,
+            client.delete(journey).status_code,
+        ]
+
+    def assert_catalog_unchanged(self):
+        self.assertEqual(list(Quest.objects.values_list("name", flat=True)), ["Drink water"])
+        self.assertEqual(list(Journey.objects.values_list("name", flat=True)), ["Calm week"])
+
+    def test_signed_out_requests_cannot_change_the_catalog(self) -> None:
+        self.assertEqual(self.writes(APIClient()), [401] * 6)
+        self.assert_catalog_unchanged()
+
+    def test_regular_users_cannot_change_the_catalog(self) -> None:
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+        self.assertEqual(self.writes(client), [403] * 6)
+        self.assert_catalog_unchanged()
+
+    def test_anyone_can_still_read_the_catalog(self) -> None:
+        client = APIClient()
+        self.assertEqual(client.get(reverse("api-journeys")).status_code, 200)
+        self.assertEqual(client.get(reverse("api-journey", kwargs={"jid": self.journey.pk})).status_code, 200)
+        self.assertEqual(client.get(reverse("api-quest", kwargs={"qid": self.quest.pk})).status_code, 200)

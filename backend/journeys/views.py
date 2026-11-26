@@ -20,7 +20,7 @@ from django.db.models import Q
 from rest_framework import status, generics
 
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import SAFE_METHODS, AllowAny, BasePermission, IsAuthenticated
 from rest_framework.response import Response
 
 from questdata.models import QuestCompletion, SubmittedQuestCompletion
@@ -286,10 +286,15 @@ def all_selectable_types(request):
 
     return Response(all_types, 200)
 
+class ReadOnlyUnlessStaff(BasePermission):
+    """Anyone can read the app's own quests and journeys, but only staff can add, change or delete them."""
+
+    def has_permission(self, request, view):
+        return request.method in SAFE_METHODS or bool(request.user and request.user.is_staff)
 
 # Endpoint for all journeys
 @api_view(['GET', 'POST'])
-@permission_classes(())
+@permission_classes([ReadOnlyUnlessStaff])
 def journeys(request):
     if request.method == "GET":
         try:
@@ -322,7 +327,7 @@ def journeys(request):
 
 # Endpoints for a specific journey
 @api_view(['GET', 'PUT', 'DELETE'])
-@permission_classes(())
+@permission_classes([ReadOnlyUnlessStaff])
 def journey(request, jid):
     if request.method == "GET":  # Return a journey
         j = Journey.objects.get(id=jid)
@@ -351,7 +356,7 @@ def journey(request, jid):
 
 # Endpoints for quests within a journey
 @api_view(['GET', 'POST'])
-@permission_classes(())
+@permission_classes([ReadOnlyUnlessStaff])
 def quests(request, jid):
     if request.method == "GET":  # Return all the quests in a journey
         j = Journey.objects.get(id=jid)
@@ -369,7 +374,7 @@ def quests(request, jid):
 
 # Endpoints for a specific quest
 @api_view(['GET', 'PUT', 'DELETE'])
-@permission_classes(())
+@permission_classes([ReadOnlyUnlessStaff])
 def quest(request, *args, **kwargs):
     # Note: usually qid would be listed as a parameter of this view, however there
     # is a slight bug that does not allow this function to work without providing the jid of the
