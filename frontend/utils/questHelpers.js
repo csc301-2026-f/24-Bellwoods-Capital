@@ -169,13 +169,14 @@ export const questSteps = (quest) => {
 
 /**
  * The how-to as one block of text: the steps joined as paragraphs, without their numbers. A "1) " or "1. " at the
- * start of a step is dropped even when there's only one step; numbers in the middle of a line are left alone.
+ * start of a step is dropped even when there's only one step, unless the same line goes on to "2. " or "3) " (an
+ * inline list), which keeps all its numbers rather than losing just the first.
  * Every line break becomes a paragraph gap on purpose: the partner preferred the spacing between steps, and showing
  * the text exactly as typed (or with no gaps) looked cramped on built-in quests that put each step on its own line.
  * The trade-off is that a hard-wrapped sentence splits into two paragraphs.
  */
 export const questHowTo = (quest) =>
-    questSteps(quest).map((step) => step.replace(/^\d+[.)]\s+/, "")).join("\n\n");
+    questSteps(quest).map((step) => (/\s\d+[.)]\s/.test(step) ? step : step.replace(/^\d+[.)]\s+/, ""))).join("\n\n");
 
 /** What a quest asks people to count, e.g. {label: "Push ups", unit: "times"}, or null when it counts nothing. */
 export const questCount = (quest) => {
