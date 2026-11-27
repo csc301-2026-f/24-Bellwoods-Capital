@@ -5,7 +5,7 @@ from rest_framework.test import APITestCase
 from unittest.mock import patch
 
 from .models import Chat, Message
-from journeys.models import Quest
+from journeys.models import AIGeneratedUserQuest, Quest
 
 
 class ChatAdminPermissionsTests(APITestCase):
@@ -89,6 +89,8 @@ class ShareQuestMessageTests(APITestCase):
         self.chat = Chat.objects.create(name="Share chat")
         self.chat.members.add(self.sender, self.recipient)
         self.quest = Quest.objects.create(name="Take a walk", description="Walk outside.")
+        self.ai_quest = AIGeneratedUserQuest.objects.create(user_name=self.sender.username,
+            name="Personal AI quest", description="Try something new.")
         self.client.force_authenticate(user=self.sender)
         self.url = reverse("api-send-messages")
 
@@ -137,3 +139,60 @@ class ShareQuestMessageTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertFalse(Message.objects.filter(chat_id=self.chat).exists())
+
+    def test_standard_endpoint_rejects_ai_quest_shares_with_and_without_share_metadata(self):
+        requests = [
+            {"quest_source": "ai_generated", "share_purpose": purpose}
+            for purpose in ("invite", "share")
+        ] + [
+            {"message_type": "Share AI Generated Quest"},
+            {},  # Legacy generic-message clients may only send the quest ID.
+        ]
+        for extra in requests:
+            with self.subTest(request=extra):
+                response = self.client.post(self.url, {
+                    "chat_id": str(self.chat.chat_id), "content": "Try this quest!", "quest_id": self.ai_quest.id,
+                    **extra,
+                }, format="json")
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(response.data["error"], "AI quests are personal and cannot be shared.")
+        self.assertFalse(Message.objects.filter(chat_id=self.chat).exists())
+
+    def test_legacy_endpoint_rejects_active_ai_quest_shares_without_metadata(self):
+        response = self.client.post(reverse("api-send-ai-generated-user-quest-messages"), {
+            "chat_id": str(self.chat.chat_id), "quest_id": self.ai_quest.id,
+        }, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data["error"], "AI quests are personal and cannot be shared.")
+        self.assertFalse(Message.objects.filter(chat_id=self.chat).exists())
+
+    @patch("inbox.views.send_push_to_user")
+    def test_legacy_endpoint_still_sends_ai_completion_notice(self, send_push):
+        response = self.client.post(reverse("api-send-ai-generated-user-quest-messages"), {
+            "chat_id": str(self.chat.chat_id), "quest_id": self.ai_quest.id,
+        }, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        message = Message.objects.get(chat_id=self.chat)
+        self.assertEqual(message.ai_generated_user_quest, self.ai_quest)
+        send_push.assert_called_once()
+
+    def test_legacy_endpoint_rejects_ai_quest_invite_content(self):
+        response = self.client.post(reverse("api-send-ai-generated-user-quest-messages"), {
+            "chat_id": str(self.chat.chat_id), "quest_id": self.ai_quest.id,
+            "content": "Try this quest!",
+        }, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data["error"], "AI quests are personal and cannot be shared.")
+        self.assertFalse(Message.objects.filter(chat_id=self.chat).exists())
+
+    def test_existing_ai_share_messages_remain_readable(self):
+        message = Message.objects.create(chat_id=self.chat, sender=self.sender, content="Old share",
+            message_type=Message.MessageType.SHARE_AI_GENERATED_QUEST,
+            ai_generated_user_quest=self.ai_quest, share_purpose="invite")
+        response = self.client.get(reverse("api-get-messages", args=[self.chat.chat_id]))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data["messages"]), 1)
+        serialized = response.data["messages"][0]
+        self.assertEqual(serialized["m_id"], str(message.m_id))
+        self.assertEqual(serialized["ai_generated_user_quest"]["id"], self.ai_quest.id)
+        self.assertEqual(serialized["share_purpose"], "invite")

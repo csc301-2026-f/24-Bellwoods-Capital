@@ -498,9 +498,17 @@ def send_message(request):
             return Response({"error": "share_purpose must be invite or share."}, status=400)
         if share_purpose and (quest_id is None or not quest_source):
             return Response({"error": "Quest sharing requires a quest and quest source."}, status=400)
+        # Older clients may omit share metadata and identify a share by its message type
+        # and quest ID. Reject an AI quest ID on this route even when source metadata is absent.
+        if quest_id is not None and message_type == Message.MessageType.SHARE_AI_GENERATED_QUEST:
+            return Response({"error": "AI quests are personal and cannot be shared."}, status=400)
+        if quest_id is not None and AIGeneratedUserQuest.objects.filter(id=quest_id).exists():
+            return Response({"error": "AI quests are personal and cannot be shared."}, status=400)
         if share_purpose:
             if not isinstance(quest_source, str) or quest_source not in ("built_in", "submitted", "ai_generated"):
                 return Response({"error": "Unknown quest source."}, status=400)
+            if quest_source == "ai_generated":
+                return Response({"error": "AI quests are personal and cannot be shared."}, status=400)
             if not isinstance(message_content, str) or not message_content.strip() or len(message_content) > 500:
                 return Response({"error": "Quest share messages must contain 1 to 500 characters."}, status=400)
             if not isinstance(reflection, str) or len(reflection) > 5000:
@@ -788,9 +796,16 @@ def send_ai_generated_user_quest_message(request):
         # Case if the user is a member of the chat or a superuser
         quest_id = request.data["quest_id"]
 
+        # This legacy route is specifically for completion notices. Shares use the
+        # generic send route, so reject share-shaped requests while preserving the
+        # historical completion payload (chat_id and quest_id, plus optional response).
+        ai_generated_user_quest = AIGeneratedUserQuest.objects.get(id=quest_id)
+        if request.data.get("share_purpose") or request.data.get("quest_source") \
+                or "content" in request.data:
+            return Response({"error": "AI quests are personal and cannot be shared."}, status=400)
+
         name = User.get_username(request.user)
         
-        ai_generated_user_quest = AIGeneratedUserQuest.objects.get(id=quest_id)
         share_response = request.data.get("response")
 
         message_template = f"{name} has successfully completed {ai_generated_user_quest}!"
