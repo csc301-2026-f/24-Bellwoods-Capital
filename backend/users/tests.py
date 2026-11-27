@@ -53,7 +53,8 @@ class UserTestCase(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {'Success': 'successfully removed'})
+        # A one-item list: the App Store build (1.4) checks the response's length.
+        self.assertEqual(response.json(), ['Success: successfully removed'])
         self.assertFalse(Playlist_Object.objects.filter(user=self.user, quest=quest).exists())
 
     # Test user registration
@@ -1228,36 +1229,65 @@ class BuddyRequestAuthTest(TestCase):
 
     # Signed out
 
-    def test_signed_out_is_401_on_every_endpoint(self, _push) -> None:
+    def test_signed_out_is_401_unless_the_body_names_a_user(self, _push) -> None:
+        # Only the App Store build's own signed-out calls (which name their user) get through;
+        # these leave that name out, name nobody, or go to endpoints it signs in for.
         bodies = {
-            "send": {"from": "alice", "to": "bob"},
-            "accept": {"from": "alice", "to": "bob"},
-            "reject": {"from": "alice", "to": "bob"},
-            "requests": {"user": "bob"},
-            "buddies": {"user": "bob"},
-            "is_buddy": {"username": "bob", "buddy_username": "alice"},
+            "send": [{"to": "bob"}, {"from": "nobody", "to": "bob"}],
+            "accept": [{"from": "alice"}, {"from": "alice", "to": "nobody"}],
+            "reject": [{"from": "alice"}, {"from": "alice", "to": ""}],
+            "requests": [{}, {"user": "nobody"}],
+            "buddies": [{"user": "bob"}],
+            "is_buddy": [{"username": "bob", "buddy_username": "alice"}],
         }
         Buddy_Request.objects.create(from_user=self.alice, to_user=self.bob)
         self.alice.buddy.add(self.carol)
         self.carol.buddy.add(self.alice)
-        for endpoint, body in bodies.items():
-            for client in (APIClient(), self.null_auth_client()):
-                with self.subTest(endpoint=endpoint, header=client._credentials):
-                    response = self.post(client, endpoint, body)
-                    self.assertEqual(response.status_code, 401)
+        for endpoint, endpoint_bodies in bodies.items():
+            for body in endpoint_bodies:
+                for client in (APIClient(), self.null_auth_client()):
+                    with self.subTest(endpoint=endpoint, body=body, header=client._credentials):
+                        response = self.post(client, endpoint, body)
+                        self.assertEqual(response.status_code, 401)
         # Nothing changed hands.
         self.assertTrue(Buddy_Request.objects.filter(from_user=self.alice, to_user=self.bob).exists())
         self.assertFalse(self.is_buddy(self.alice, self.bob))
         _push.assert_not_called()
 
+    def test_app_store_build_signed_out_calls_still_work(self, push) -> None:
+        # What the App Store build (1.4) does: no token, its own username in the body.
+        app = self.null_auth_client()
+        response = self.post(app, "send", {"from": "alice", "to": "bob"})
+        self.assertEqual(response.data, {"response": "Buddy request sent!"})
+        push.assert_called_once()
+        self.assertEqual(self.post(app, "requests", {"user": "bob"}).data, {"requests": ["alice"]})
+        response = self.post(app, "accept", {"from": "alice", "to": "bob"})
+        self.assertEqual(response.data, {"response": "Buddy Request Accepted!"})
+        self.assertTrue(self.is_buddy(self.alice, self.bob) and self.is_buddy(self.bob, self.alice))
+        self.assertFalse(Buddy_Request.objects.exists())
+
+        self.post(app, "send", {"from": "carol", "to": "bob"})
+        response = self.post(app, "reject", {"from": "carol", "to": "bob"})
+        self.assertEqual(response.data, {"response": "Buddy Request Rejected!"})
+        self.assertFalse(Buddy_Request.objects.exists())
+        self.assertFalse(self.is_buddy(self.carol, self.bob))
+
+    def test_signed_in_calls_never_act_as_the_body_user(self, _push) -> None:
+        # A token always wins over the body: naming someone else is refused, not acted on.
+        Buddy_Request.objects.create(from_user=self.alice, to_user=self.bob)
+        self.assertEqual(self.post(self.carol_client, "requests", {"user": "bob"}).status_code, 403)
+        self.assertEqual(self.post(self.carol_client, "accept", {"from": "alice", "to": "bob"}).status_code, 403)
+        self.assertEqual(self.post(self.carol_client, "send", {"from": "bob", "to": "alice"}).status_code, 403)
+        self.assertFalse(self.is_buddy(self.alice, self.bob))
+
     def null_auth_client(self):
-        """What the App Store build (3.0.1) sends: an `Authorization: null` header"""
+        """What the App Store build (1.4) sends on its buddy calls: an `Authorization: null` header"""
         client = APIClient()
         client.credentials(HTTP_AUTHORIZATION="null")
         return client
 
     def test_signed_out_reads_still_return_empty_values(self, _push) -> None:
-        # The 3.0.1 app reads these fields without checking the status code.
+        # Older builds read these fields without checking the status code.
         self.assertEqual(self.post(APIClient(), "requests", {"user": "bob"}).json()["requests"], [])
         self.assertEqual(self.post(APIClient(), "buddies", {"user": "bob"}).json()["requests"], [])
         self.assertIs(self.post(APIClient(), "is_buddy", {"username": "bob", "buddy_username": "a"}).json()["is_buddy"], False)
