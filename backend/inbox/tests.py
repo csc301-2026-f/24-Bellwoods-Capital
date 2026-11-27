@@ -113,7 +113,14 @@ class ShareQuestMessageTests(APITestCase):
             "quest_source": "built_in", "share_purpose": "share", "reflection": "Felt calm.",
         }, format="json")
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(Message.objects.get(chat_id=self.chat).reflection, "Felt calm.")
+        message = Message.objects.get(chat_id=self.chat)
+        self.assertEqual(message.reflection, "Felt calm.")
+        serialized = self.client.get(reverse("api-get-messages", args=[self.chat.chat_id]))
+        self.assertEqual(serialized.status_code, status.HTTP_200_OK)
+        shared_message = serialized.data["messages"][0]
+        self.assertEqual(shared_message["reflection"], "Felt calm.")
+        self.assertEqual(shared_message["share_purpose"], "share")
+        self.assertEqual(shared_message["quest"]["id"], self.quest.id)
 
         invalid = self.client.post(self.url, {
             "chat_id": str(self.chat.chat_id), "content": "  ", "quest_id": self.quest.id,
