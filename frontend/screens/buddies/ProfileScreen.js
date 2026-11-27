@@ -81,7 +81,7 @@ const ProfileTabs = ({achievements, quests, addQuest, favourites, who, navigatio
                         <Txt variant="cardTitle">{q.name}</Txt>
                         <Txt variant="caption" color={colors.ink2}>
                             {[minutesLabel(q.estimated_time), difficultyLabel(q.difficulty),
-                                q.access === BUDDIES_ONLY.value ? BUDDIES_ONLY.label : null].filter(Boolean).join(" · ")}
+                                BUDDIES_ONLY && q.access === BUDDIES_ONLY.value ? BUDDIES_ONLY.label : null].filter(Boolean).join(" · ")}
                         </Txt>
                         {q.instructions ? <Txt variant="small" color={colors.ink2} numberOfLines={4}>{q.instructions}</Txt> : null}
                         {addQuest ? <Button small inline variant="secondary" icon="plus" title="Add to my library"
@@ -98,7 +98,7 @@ const ProfileTabs = ({achievements, quests, addQuest, favourites, who, navigatio
                             <View key={`${q.is_user_quest ? "made" : "built-in"}-${q.id}`}>
                                 {i ? <Divider/> : null}
                                 <QuestRow title={q.name} meta={questMeta(q, journeyMap)}
-                                          category={categoryForQuest(q, journeyMap)}
+                                          category={categoryForQuest(q, journeyMap)} image={questPhoto(q)}
                                           onPress={() => navigation.navigate("Quest Details", {quest: q, journey: null})}/>
                             </View>
                         ))}

@@ -34,6 +34,7 @@ import pytz
 # App-specific imports
 from achievements.views import achievements_for
 from journeys.serializers import *
+from journeys.views import made_by
 from notifications.expo import send_push_to_user
 from questdata.models import *
 # from journeys.serializers import JourneySerializer
@@ -580,7 +581,7 @@ def is_owner_or_buddy(viewer, owner):
 def quests_on_profile(viewer, owner):
     """Helper for fetch_user_by_username to fetch the quests made by a user that they
     wish to share on their profile such as quests shown to everyone, or buddies and return who should it be visible to
-    only you quests nevber show
+    only you quests never show
     """
     access = [AccessibleBy.EVERYONE]
     if is_owner_or_buddy(viewer, owner):
@@ -608,10 +609,11 @@ def favourites_on_profile(viewer, owner, request):
     """
     if not is_owner_or_buddy(viewer, owner):
         return None
-    makers = set(viewer.buddies.values_list("pk", flat=True)) | {viewer.pk}
+    makers = [viewer, *viewer.buddies.all()]
+    # made_by also matches quests made before created_by existed, by the maker's username
     visible = {saved.quest_id for saved in User_Playlist_Object.objects.filter(user=owner).select_related("quest")
                if saved.quest.access == AccessibleBy.EVERYONE
-               or (saved.quest.access == AccessibleBy.FRIENDS and saved.quest.created_by_id in makers)}
+               or (saved.quest.access == AccessibleBy.FRIENDS and any(made_by(saved.quest, m) for m in makers))}
     # Built-in quests and quests people made are in separate tables, so their ids can be the same
     viewer_favourites = {
         False: set(Playlist_Object.objects.filter(user=viewer).values_list("quest_id", flat=True)),

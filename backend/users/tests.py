@@ -755,6 +755,15 @@ class ProfileFavouritesTest(ProfileViewTestCase):
         self.maker.save()
         self.assertIn("Maker's stretch", self.favourite_names(friend_client))        
 
+    def test_buddies_only_quests_made_before_created_by_still_show(self) -> None:
+        # Quests made before migration 0011 have no created_by, only the maker's username
+        self.favourite(self.owner_client, SubmittedQuest.objects.create(
+            name="Old stretch", user_name=self.owner.username, email=self.owner.email,
+            access=AccessibleBy.FRIENDS))
+        _, friend_client = self.make_buddy()
+        self.assertIn("Old stretch", self.favourite_names(friend_client))
+        self.assertIn("Old stretch", self.favourite_names(self.owner_client))
+
     def test_owner_sees_their_favourites_except_hidden_ones(self) -> None:
         self.assertCountEqual(self.favourite_names(self.owner_client),
                               ["Drink water", "Morning walk", "Buddy stretch", "Maker's stretch", "Shared stretch"])
