@@ -91,6 +91,7 @@ class ShareQuestMessageTests(APITestCase):
         self.quest = Quest.objects.create(name="Take a walk", description="Walk outside.")
         self.ai_quest = AIGeneratedUserQuest.objects.create(user_name=self.sender.username,
             name="Personal AI quest", description="Try something new.")
+        self.assertEqual(self.quest.id, self.ai_quest.id, "Quest IDs are table-local and may collide.")
         self.client.force_authenticate(user=self.sender)
         self.url = reverse("api-send-messages")
 
@@ -146,7 +147,6 @@ class ShareQuestMessageTests(APITestCase):
             for purpose in ("invite", "share")
         ] + [
             {"message_type": "Share AI Generated Quest"},
-            {},  # Legacy generic-message clients may only send the quest ID.
         ]
         for extra in requests:
             with self.subTest(request=extra):
@@ -158,17 +158,16 @@ class ShareQuestMessageTests(APITestCase):
                 self.assertEqual(response.data["error"], "AI quests are personal and cannot be shared.")
         self.assertFalse(Message.objects.filter(chat_id=self.chat).exists())
 
-    def test_legacy_endpoint_rejects_active_ai_quest_shares_without_metadata(self):
+    def test_retired_legacy_endpoint_rejects_even_ambiguous_minimal_payload(self):
         response = self.client.post(reverse("api-send-ai-generated-user-quest-messages"), {
             "chat_id": str(self.chat.chat_id), "quest_id": self.ai_quest.id,
         }, format="json")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data["error"], "AI quests are personal and cannot be shared.")
-        self.assertFalse(Message.objects.filter(chat_id=self.chat).exists())
+        self.assertEqual(Message.objects.count(), 0)
 
     @patch("inbox.views.send_push_to_user")
-    def test_legacy_endpoint_still_sends_ai_completion_notice(self, send_push):
-        response = self.client.post(reverse("api-send-ai-generated-user-quest-messages"), {
+    def test_dedicated_completion_endpoint_sends_notice_without_response(self, send_push):
+        response = self.client.post(reverse("api-send-ai-generated-user-quest-completion-messages"), {
             "chat_id": str(self.chat.chat_id), "quest_id": self.ai_quest.id,
         }, format="json")
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
@@ -176,13 +175,13 @@ class ShareQuestMessageTests(APITestCase):
         self.assertEqual(message.ai_generated_user_quest, self.ai_quest)
         send_push.assert_called_once()
 
-    def test_legacy_endpoint_rejects_ai_quest_invite_content(self):
-        response = self.client.post(reverse("api-send-ai-generated-user-quest-messages"), {
+    def test_dedicated_completion_endpoint_rejects_shared_response(self):
+        response = self.client.post(reverse("api-send-ai-generated-user-quest-completion-messages"), {
             "chat_id": str(self.chat.chat_id), "quest_id": self.ai_quest.id,
-            "content": "Try this quest!",
+            "response": "Try this personal quest.",
         }, format="json")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data["error"], "AI quests are personal and cannot be shared.")
+        self.assertEqual(response.data["error"], "AI quest responses are personal and cannot be shared.")
         self.assertFalse(Message.objects.filter(chat_id=self.chat).exists())
 
     def test_existing_ai_share_messages_remain_readable(self):

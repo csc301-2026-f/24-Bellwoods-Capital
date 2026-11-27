@@ -498,11 +498,11 @@ def send_message(request):
             return Response({"error": "share_purpose must be invite or share."}, status=400)
         if share_purpose and (quest_id is None or not quest_source):
             return Response({"error": "Quest sharing requires a quest and quest source."}, status=400)
-        # Older clients may omit share metadata and identify a share by its message type
-        # and quest ID. Reject an AI quest ID on this route even when source metadata is absent.
+        # Reject explicit AI share identifiers even when the newer share metadata is absent.
+        # Quest IDs are table-local, so don't infer quest type from the numeric ID alone.
         if quest_id is not None and message_type == Message.MessageType.SHARE_AI_GENERATED_QUEST:
             return Response({"error": "AI quests are personal and cannot be shared."}, status=400)
-        if quest_id is not None and AIGeneratedUserQuest.objects.filter(id=quest_id).exists():
+        if quest_source == "ai_generated":
             return Response({"error": "AI quests are personal and cannot be shared."}, status=400)
         if share_purpose:
             if not isinstance(quest_source, str) or quest_source not in ("built_in", "submitted", "ai_generated"):
@@ -757,10 +757,22 @@ def send_submitted_quest_message(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def send_ai_generated_user_quest_message(request):
+    """Reject the retired AI quest share/completion route.
+
+    This endpoint's old payload could mean either "share this personal quest" or
+    "announce that I completed it", so the server cannot safely infer intent.
+    Completion notices now use the dedicated completion route below.
+    """
+    return Response({"error": "AI quest messages are no longer accepted on this endpoint."}, status=400)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def send_ai_generated_user_quest_completion_message(request):
     """Sends a message about an AI generated user quest to the specified group chat,
     responds whether the message has been successfully sent or not.
 
-    * The request should contain the following:
+    * This dedicated completion-only request should contain:
         - A <quest_id> (int) parameter that contains the id of the AI generated user quest
         - A <chat_id> (int) parameter containing the id of the chat we are posting the
           message toward
@@ -776,7 +788,7 @@ def send_ai_generated_user_quest_message(request):
     response = {"details": "Message sent successfully."}
     status = 201
 
-    try: 
+    try:
 
         chat_id = request.data["chat_id"]
     
@@ -796,22 +808,17 @@ def send_ai_generated_user_quest_message(request):
         # Case if the user is a member of the chat or a superuser
         quest_id = request.data["quest_id"]
 
-        # This legacy route is specifically for completion notices. Shares use the
-        # generic send route, so reject share-shaped requests while preserving the
-        # historical completion payload (chat_id and quest_id, plus optional response).
+        # Do not allow completion notifications to carry response text to a chat.
+        if request.data.get("response") is not None:
+            return Response({"error": "AI quest responses are personal and cannot be shared."}, status=400)
+
         ai_generated_user_quest = AIGeneratedUserQuest.objects.get(id=quest_id)
-        if request.data.get("share_purpose") or request.data.get("quest_source") \
-                or "content" in request.data:
+        if request.data.get("share_purpose") or request.data.get("quest_source") or "content" in request.data:
             return Response({"error": "AI quests are personal and cannot be shared."}, status=400)
 
         name = User.get_username(request.user)
         
-        share_response = request.data.get("response")
-
         message_template = f"{name} has successfully completed {ai_generated_user_quest}!"
-
-        if share_response != None:
-            message_template += f"\n\n{name}'s response was: \n{share_response}"
 
         Message.objects.create(
                 chat_id=chat,
