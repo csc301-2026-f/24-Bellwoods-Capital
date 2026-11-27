@@ -11,7 +11,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import EmailValidator
 from django.contrib.sites.shortcuts import get_current_site
 from django.core.mail import send_mail
-from django.db.models import Q, Value
+from django.db.models import Value
 from django.db.models.functions import Concat
 from django.db.models.signals import post_save
 from django.dispatch import receiver
@@ -41,7 +41,6 @@ from users.serializers import UserMetaSerializer
 from .tokens import account_activation_token
 
 User = get_user_model()
-logger = logging.getLogger(__name__)
 
 
 
@@ -244,80 +243,6 @@ def get_users_with_search(request):
 
     return Response({"response": users_list})
 
-
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
-def search_buddy_candidates(request):
-    """Return stable, paginated user matches with their relationship to the caller."""
-    query = request.query_params.get("q", "").strip()
-    try:
-        page = max(1, int(request.query_params.get("page", 1)))
-        page_size = min(25, max(1, int(request.query_params.get("page_size", 5))))
-    except (TypeError, ValueError):
-        return Response({"error": "Invalid page."}, status=400)
-    if not query:
-        return Response({"results": [], "next_page": None})
-
-    viewer = request.user
-    buddies = set(viewer.buddy.values_list("pk", flat=True))
-    incoming = set(Buddy_Request.objects.filter(to_user=viewer).values_list("from_user_id", flat=True))
-    outgoing = set(Buddy_Request.objects.filter(from_user=viewer).values_list("to_user_id", flat=True))
-    users = User.objects.select_related("usermeta").filter(
-        Q(username__icontains=query) |
-        Q(usermeta__firstname__icontains=query) |
-        Q(usermeta__lastname__icontains=query) |
-        (Q(usermeta__firstname__icontains=query.split()[0], usermeta__lastname__icontains=" ".join(query.split()[1:]))
-         if len(query.split()) > 1 else Q()) |
-        (Q(usermeta__firstname__icontains=" ".join(query.split()[:-1]), usermeta__lastname__icontains=query.split()[-1])
-         if len(query.split()) > 1 else Q())
-    ).exclude(pk=viewer.pk).exclude(pk__in=buddies).order_by("username", "pk").distinct()
-
-    offset = (page - 1) * page_size
-    candidates = list(users[offset:offset + page_size + 1])
-    has_more = len(candidates) > page_size
-    results = []
-    for user in candidates[:page_size]:
-        meta = getattr(user, "usermeta", None)
-        picture = meta.profile_picture.url if meta and meta.profile_picture else None
-        if user.pk in incoming:
-            relationship = "incoming"
-        elif user.pk in outgoing:
-            relationship = "outgoing"
-        else:
-            relationship = "none"
-        results.append({
-            "username": user.username,
-            "name": " ".join(filter(None, [meta.firstname, meta.lastname])) if meta else user.get_full_name(),
-            "profile_picture": picture,
-            "relationship": relationship,
-        })
-    return Response({"results": results, "next_page": page + 1 if has_more else None})
-
-
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
-def match_buddy_contacts(request):
-    """Match normalized device numbers in one query and return only registered accounts."""
-    numbers = request.data.get("phone_numbers", [])
-    if not isinstance(numbers, list) or len(numbers) > 1000:
-        return Response({"error": "Invalid phone numbers."}, status=400)
-    normalized = {"".join(char for char in str(number) if char.isdigit()) for number in numbers}
-    normalized.discard("")
-    accounts = UserMeta.objects.select_related("user").filter(phone_number__in=normalized).exclude(user=request.user)
-    user_ids = [meta.user_id for meta in accounts]
-    buddies = set(request.user.buddy.filter(pk__in=user_ids).values_list("pk", flat=True))
-    incoming = set(Buddy_Request.objects.filter(to_user=request.user, from_user_id__in=user_ids).values_list("from_user_id", flat=True))
-    outgoing = set(Buddy_Request.objects.filter(from_user=request.user, to_user_id__in=user_ids).values_list("to_user_id", flat=True))
-    results = []
-    for meta in accounts.order_by("user__username"):
-        user = meta.user
-        picture = meta.profile_picture.url if meta.profile_picture else None
-        relationship = "buddies" if user.pk in buddies else "incoming" if user.pk in incoming else "outgoing" if user.pk in outgoing else "none"
-        if relationship != "buddies":
-            results.append({"username": user.username, "name": " ".join(filter(None, [meta.firstname, meta.lastname])),
-                            "profile_picture": picture, "relationship": relationship})
-    return Response({"results": results})
-
 # Call this function with a phone number input
 # This function will return the username of the individual that has that phone number.
 @api_view(['POST'])
@@ -424,84 +349,81 @@ def upload_profile_picture(request):
 
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([])
 def send_buddy_request(request):
-    target_username = request.data.get("to")
-    if not target_username:
-        return Response({"response": "Invalid request", "code": "invalid_request"}, status=400)
+    f = request.data["from"]
+    t = request.data["to"]
+    fu = User.objects.get(username=f)
+    for friend in fu.buddy.all():
+        if friend.username == t:
+            return Response({"response" : 'Already buddy!'})
+    if User.objects.filter(username=t).count() > 0:
+        tu = User.objects.get(username=t)
+        if tu != fu:
+            if Buddy_Request.objects.filter(from_user=fu, to_user=tu):
+                return Response({"response" : 'Buddy request already sent!'})
 
-    # The authenticated account is the sender. Do not accept a sender name from the app,
-    # because a caller could change that value and create a request as another user.
-    sender = request.user
-    recipient = User.objects.filter(username=target_username).first()
-    if recipient is None:
-        return Response({"response": "No such user", "code": "no_such_user"}, status=404)
-    if recipient == sender:
-        return Response({"response": "Same User", "code": "same_user"}, status=400)
-    if sender.buddy.filter(pk=recipient.pk).exists():
-        return Response({"response": "Already buddy!", "code": "already_buddies"})
-    if Buddy_Request.objects.filter(from_user=sender, to_user=recipient).exists():
-        return Response({"response": "Buddy request already sent!", "code": "already_pending"})
+            elif Buddy_Request.objects.filter(from_user=tu, to_user=fu):
+                buddy_request = Buddy_Request.objects.get(from_user=tu, to_user=fu)
+                fu.buddy.add(tu)
+                tu.buddy.add(fu)
+                buddy_request.delete()
+                return Response({"response" : 'Buddies!'})
 
-    reverse_request = Buddy_Request.objects.filter(from_user=recipient, to_user=sender).first()
-    if reverse_request:
-        sender.buddy.add(recipient)
-        recipient.buddy.add(sender)
-        reverse_request.delete()
-        return Response({"response": "Buddies!", "code": "now_buddies"})
-
-    Buddy_Request.objects.create(from_user=sender, to_user=recipient)
-    # Save the buddy request before sending a push. Push delivery is only an alert, so a
-    # notification service error must not make a saved request look like it was not sent.
-    try:
-        send_push_to_user(recipient, None, "You got a buddy request from " + sender.username + "!")
-    except Exception:
-        logger.exception("Could not send buddy request notification")
-    return Response({"response": "Buddy request sent!", "code": "sent"})
-
+            else:
+                buddy_request = Buddy_Request(from_user=fu, to_user=tu)
+                buddy_request.save()
+                send_push_to_user(tu, None, "You got a buddy request from " + fu.username + "!")
+                return Response({"response" : 'Buddy request sent!'})
+        else:
+            return Response({"response" : 'Same User'})
+    else:
+        return Response({"response" : 'No such user'})
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([])
 def accept_buddy_request(request):
-    sender = User.objects.filter(username=request.data.get("from")).first()
-    # The signed-in user is the recipient, so another account cannot accept this request
-    # by changing the recipient name in the app's request body.
-    recipient = request.user
-    if sender is None:
-        return Response({"response": "No such user", "code": "no_such_user"}, status=404)
-    buddy_request = Buddy_Request.objects.filter(from_user=sender, to_user=recipient).first()
-    if buddy_request is None:
-        if recipient.buddy.filter(pk=sender.pk).exists():
-            return Response({"response": "Already buddy!", "code": "already_buddies"})
-        return Response({"response": "Request no longer available", "code": "request_not_found"}, status=404)
-    recipient.buddy.add(sender)
-    sender.buddy.add(recipient)
+    f = request.data["from"]
+    t = request.data["to"]
+    fu = User.objects.get(username=f)
+    tu = User.objects.get(username=t)
+    buddy_request = Buddy_Request.objects.get(from_user=fu, to_user=tu)
+    fu.buddy.add(tu)
+    tu.buddy.add(fu)
     buddy_request.delete()
-    Buddy_Request.objects.filter(from_user=recipient, to_user=sender).delete()
-    return Response({"response": "Buddy Request Accepted!", "code": "accepted"})
-
+    if Buddy_Request.objects.filter(from_user=tu, to_user=fu):
+        buddy_request = Buddy_Request.objects.get(from_user=tu, to_user=fu)
+        buddy_request.delete()
+    return Response({"response" : 'Buddy Request Accepted!'})
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([])
 def reject_buddy_request(request):
-    sender = User.objects.filter(username=request.data.get("from")).first()
-    # Limit deletion to requests addressed to the signed-in user. This both checks that the
-    # user is allowed to decline the request and handles a request that was already removed.
-    if sender is None:
-        return Response({"response": "No such user", "code": "no_such_user"}, status=404)
-    deleted, _ = Buddy_Request.objects.filter(from_user=sender, to_user=request.user).delete()
-    if not deleted:
-        return Response({"response": "Request no longer available", "code": "request_not_found"}, status=404)
-    return Response({"response": "Buddy Request Rejected!", "code": "rejected"})
+    f = request.data["from"]
+    t = request.data["to"]
+    fu = User.objects.get(username=f)
+    tu = User.objects.get(username=t)
+    buddy_request = Buddy_Request.objects.get(from_user=fu, to_user=tu)
+    buddy_request.delete()
+    return Response({"response" : 'Buddy Request Rejected!'})
 
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([])
 def fetch_buddy_request(request):
-    # Build the inbox from the signed-in account instead of trusting a requested username,
-    # so users cannot read another person's incoming buddy requests.
-    buddy_requests = Buddy_Request.objects.filter(to_user=request.user).select_related("from_user")
-    return Response({"requests": [buddy_request.from_user.username for buddy_request in buddy_requests]})
+    u = request.data["user"]
+    user = User.objects.filter(username=u).first()
+
+    if user is not None:
+        brs = Buddy_Request.objects.filter(to_user=user)
+    else:
+        brs = []
+    buddy_requests = []
+
+    for br in brs:
+        buddy_requests.append(br.from_user.username)
+
+    return Response({"requests": buddy_requests})
 
 from django.utils.timezone import now
 # The fetch time complexity of the functions below was improved with assistance from ChatGPT
@@ -579,23 +501,6 @@ def fetch_buddy_by_username(request):
         return Response({"is_buddy": False})
     is_buddy = main_user.buddy.filter(username=buddy_username).exists()
     return Response({"is_buddy": is_buddy})
-
-
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
-def fetch_buddy_relationship(request):
-    """Return the signed-in user's relationship state with a profile."""
-    buddy_username = request.data.get("buddy_username")
-    buddy = User.objects.filter(username=buddy_username).first()
-    if buddy is None or buddy == request.user:
-        return Response({"status": "none"})
-    if request.user.buddy.filter(pk=buddy.pk).exists():
-        return Response({"status": "buddies"})
-    if Buddy_Request.objects.filter(from_user=buddy, to_user=request.user).exists():
-        return Response({"status": "incoming"})
-    if Buddy_Request.objects.filter(from_user=request.user, to_user=buddy).exists():
-        return Response({"status": "outgoing"})
-    return Response({"status": "none"})
 
 
 @api_view(['POST'])

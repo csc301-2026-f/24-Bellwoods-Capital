@@ -1,42 +1,14 @@
 from datetime import timedelta
 from django.utils import timezone
-from django.db.models import Q
 from journeys.models import Quest, Journey, JourneyQuests
 from questdata.models import QuestFeedback
-from users.models import Buddy_Request, User, UserMeta
+from users.models import User, UserMeta
 
-# Seed generic directory users and named accounts 
-test_accounts = [
-    (f"testuser{index}", "Test", f"User {index:02}", "Generic account for testing.", False)
-    for index in range(1, 31)
-] + [
-    ("buddy_sender", "Buddy", "Sender", "Sends buddy requests for accept, decline, and reply tests.", True),
-    ("buddy_accept", "Buddy", "Accept", "Accepts a request from buddy_sender.", True),
-    ("buddy_decline", "Buddy", "Decline", "Declines a request from buddy_sender.", True),
-    ("buddy_reply", "Buddy", "Reply", "Sends a request back to buddy_sender to test reciprocal buddying.", True),
-]
-buddy_users = []
-for name, firstname, lastname, bio, reset_profile in test_accounts:
-    user, created = User.objects.get_or_create(
-        username=name,
-        defaults={"email": f"{name}@example.com"},
-    )
-    if created or reset_profile:
-        user.set_password("testpass123")
-        user.save(update_fields=["password"])
-
-    profile_defaults = {"firstname": firstname, "lastname": lastname, "age": 20, "sex": "M", "bio": bio or ""}
-    if reset_profile:
-        UserMeta.objects.update_or_create(user=user, defaults=profile_defaults)
-        buddy_users.append(user)
-    else:
-        UserMeta.objects.get_or_create(user=user, defaults=profile_defaults)
-
-# Reset only the buddy flow accounts so every seed run starts with empty buddy lists and inboxes.
-buddy_user_ids = [user.pk for user in buddy_users]
-Buddy_Request.objects.filter(Q(from_user_id__in=buddy_user_ids) | Q(to_user_id__in=buddy_user_ids)).delete()
-for user in buddy_users:
-    user.buddy.clear()
+# Test accounts
+for name in ["testuser1", "testuser2"]:
+    if not User.objects.filter(username=name).exists():
+        u = User.objects.create_user(username=name, email=f"{name}@example.com", password="testpass123")
+        UserMeta.objects.create(user=u, firstname="Test", lastname=name, age=20, sex="M")
 
 # Test quests: (name, minutes, difficulty)
 specs = [

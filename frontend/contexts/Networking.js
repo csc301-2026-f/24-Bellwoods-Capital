@@ -2610,63 +2610,51 @@ export class NetworkContextProvider extends React.Component {
         }
     }
 
-    searchBuddyCandidates = async (query, page = 1) => {
-        try {
-            const response = await fetch(`${url}/api/auth/buddy-candidates/?q=${encodeURIComponent(query)}&page=${page}`, {
-                method: "GET",
-                headers: {Accept: "application/json", Authorization: "Token " + this.state.token},
-            });
-            if (!response.ok) throw new Error("Could not search buddies");
-            return await response.json();
-        } catch (e) {
-            console.log("Buddy search failed", e);
-            throw e;
-        }
-    };
-
-    matchBuddyContacts = async (phoneNumbers) => {
-        const response = await fetch(url + "/api/auth/match-buddy-contacts/", {
-            method: "POST",
-            headers: {Accept: "application/json", "Content-Type": "application/json", Authorization: "Token " + this.state.token},
-            body: JSON.stringify({phone_numbers: phoneNumbers}),
-        });
-        if (!response.ok) throw new Error("Could not match contacts");
-        return await response.json();
-    };
-
     sendBuddyRequest = async (buddy) => {
-        if (!buddy || !this.state.username) return {ok: false, code: "invalid_request"};
-        if (buddy === this.state.username) return {ok: false, code: "same_user"};
-        // Include the signed-in user's token so the server can identify the sender itself.
-        // This avoids trusting a username supplied by the app as proof of someone's identity.
         const data = {
             method: "POST",
             headers: {
                 Accept: "application/json",
                 "Content-Type": "application/json",
-                Authorization: "Token " + this.state.token,
+                Authorization: null,
             },
             body: JSON.stringify({
+                from: this.state.username,
                 to: buddy,
             }),
         };
-        try {
-            const fetchResponse = await fetch(
-                url + "/api/auth/send_buddy_request/",
-                data
-            );
-            const respJson = await fetchResponse.json().catch(() => ({}));
-            // Return a stable result for the screen to explain; HTTP success alone does not mean
-            // the request was sent, since the server can also report an existing buddy or request.
-            const code = respJson.code || (fetchResponse.ok ? null : "request_failed");
-            if (code === "sent" || code === "already_pending" || code === "now_buddies" || code === "already_buddies") {
-                return {ok: true, code};
+        if (buddy === this.state.username) {
+            this.SameNameAlert();
+        } else {
+            try {
+                let fetchResponse = await fetch(
+                    url + "/api/auth/send_buddy_request/",
+                    data
+                );
+                if (!fetchResponse.ok) {
+                    console.log(
+                        "the response to /api/auth/send_buddy_request/ was not a 200 response"
+                    );
+                    return;
+                }
+                let respJson = await fetchResponse.json();
+                if (respJson.response === "Buddy request sent!") {
+                    this.buddyRequestSuccessAlert(buddy);
+                } else if (respJson.response === "Buddy request already sent!") {
+                    this.buddyRequestSuccessAlert(buddy);
+                } else if (respJson.response === "Same User") {
+                    this.SameNameAlert();
+                } else if (respJson.response === "Already buddy!") {
+                    this.alreadyBuddyRequestSuccessAlert();
+                } else if (respJson.response === "No such user") {
+                    this.noUserAlert();
+                } else if (respJson.response === "Buddies") {
+                    this.nowBuddiesAlert();
+                }
+            } catch (e) {
+                console.log("sendBuddyRequest fails");
+                console.log(e);
             }
-            return {ok: false, code: code || "request_failed"};
-        } catch (e) {
-            console.log("sendBuddyRequest fails");
-            console.log(e);
-            return {ok: false, code: "network_error"};
         }
     };
 
@@ -2814,18 +2802,17 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
-    // The token identifies who is accepting. Send only the requester's name so the server can
-    // check that this signed-in user is actually the intended recipient.
     acceptBuddyRequest = async (buddy) => {
         const data = {
             method: "POST",
             headers: {
                 Accept: "application/json",
                 "Content-Type": "application/json",
-                Authorization: "Token " + this.state.token,
+                Authorization: null,
             },
             body: JSON.stringify({
                 from: buddy,
+                to: this.state.username,
             }),
         };
         try {
@@ -2833,8 +2820,7 @@ export class NetworkContextProvider extends React.Component {
                 url + "/api/auth/accept_buddy_request/",
                 data
             );
-            const result = await response.json().catch(() => ({}));
-            return response.ok && (result.code === "accepted" || result.code === "already_buddies");
+            return response.ok;
         } catch (e) {
             console.log("acceptBuddyRequest fails");
             console.log(e);
@@ -2848,23 +2834,21 @@ export class NetworkContextProvider extends React.Component {
             headers: {
                 Accept: "application/json",
                 "Content-Type": "application/json",
-                Authorization: "Token " + this.state.token,
+                Authorization: null,
             },
             body: JSON.stringify({
                 from: buddy,
+                to: this.state.username,
             }),
         };
         try {
-            const response = await fetch(
+            await fetch(
                 url + "/api/auth/reject_buddy_request/",
                 data
             );
-            const result = await response.json().catch(() => ({}));
-            return response.ok && result.code === "rejected";
         } catch (e) {
             console.log("rejectBuddyRequest fails");
             console.log(e);
-            return false;
         }
     };
 
@@ -2881,21 +2865,23 @@ export class NetworkContextProvider extends React.Component {
     };
 
     fetchBuddyRequest = async () => {
+        console.log("fetchBuddyRequest called");
         const data = {
             method: "POST",
             headers: {
                 Accept: "application/json",
                 "Content-Type": "application/json",
-                Authorization: "Token " + this.state.token,
+                Authorization: null,
             },
-            body: JSON.stringify({}),
+            body: JSON.stringify({
+                user: this.state.username,
+            }),
         };
         try {
             const response = await fetch(
                 url + "/api/auth/fetch_buddy_request/",
                 data
             );
-            if (!response.ok) throw new Error("Could not load buddy requests");
             const responseData = await response.json();
             const newBuddyRequests = responseData.requests;
 
@@ -2906,6 +2892,8 @@ export class NetworkContextProvider extends React.Component {
                     (newRequest) => !prevState.buddy_requests.includes(newRequest)
                 );
 
+                console.log(prevState.buddy_requests);
+                console.log(newBuddyRequests);
                 // If there are new requests, send a notification
                 if (isNewRequest) {
                     this.sendNotification();
@@ -2921,9 +2909,7 @@ export class NetworkContextProvider extends React.Component {
         } catch (e) {
             console.log("fetchBuddyRequest fails");
             console.log(e);
-            // Use null for a failed load and [] for a successful empty inbox. The screen needs
-            // to tell these apart so it can offer a retry instead of saying there are no requests.
-            return null;
+            return e;
         }
     };
 
@@ -2969,27 +2955,6 @@ export class NetworkContextProvider extends React.Component {
         } catch (e) {
             console.log("fetchBuddyByUsername failed:", e);
             return false;
-        }
-    };
-
-    // Request state from the signed-in user's perspective.
-    fetchBuddyRelationship = async (buddyUsername) => {
-        try {
-            const response = await fetch(url + "/api/auth/fetch_buddy_relationship/", {
-                method: "POST",
-                headers: {
-                    Accept: "application/json",
-                    "Content-Type": "application/json",
-                    Authorization: "Token " + this.state.token,
-                },
-                body: JSON.stringify({buddy_username: buddyUsername}),
-            });
-            if (!response.ok) return null;
-            const data = await response.json();
-            return data.status;
-        } catch (e) {
-            console.log("fetchBuddyRelationship failed:", e);
-            return null;
         }
     };
 
@@ -4242,8 +4207,6 @@ export class NetworkContextProvider extends React.Component {
                     getUserEmail: this.getUserEmail,
                     getRealName: this.getRealName,
                     updateSuggestedUsers: this.updateSuggestedUsers,
-                    searchBuddyCandidates: this.searchBuddyCandidates,
-                    matchBuddyContacts: this.matchBuddyContacts,
                     sendBuddyRequest: this.sendBuddyRequest,
                     acceptBuddyRequest: this.acceptBuddyRequest,
                     rejectBuddyRequest: this.rejectBuddyRequest,
@@ -4366,7 +4329,6 @@ export class NetworkContextProvider extends React.Component {
                     fetchBuddyRequest: this.fetchBuddyRequest,
                     fetchBuddy: this.fetchBuddy,
                     fetchBuddyByUsername: this.fetchBuddyByUsername,
-                    fetchBuddyRelationship: this.fetchBuddyRelationship,
                     fetchAllUsers: this.fetchAllUsers,
                     fetchUserByUsername: this.fetchUserByUsername,
 

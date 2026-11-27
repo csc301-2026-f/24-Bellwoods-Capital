@@ -1,4 +1,4 @@
-import React, {useContext, useEffect, useRef, useState} from "react";
+import React, {useContext, useEffect, useState} from "react";
 import {Alert, Pressable, View} from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import {NetworkContext} from "../../contexts/Networking";
@@ -36,22 +36,16 @@ const BuddyProfile = ({navigation, username}) => {
     const context = useContext(NetworkContext);
     const [person, setPerson] = useState(null);
     const [isBuddy, setIsBuddy] = useState(false);
-    const [relationship, setRelationship] = useState("loading");
     const [menuOpen, setMenuOpen] = useState(false);
     const [busy, setBusy] = useState(false);
     const [toast, setToast] = useState(null);
-    const [sendingRequest, setSendingRequest] = useState(false);
-    const sendingRequestRef = useRef(false);
 
-    // Load profile details and relationship state together before showing an action.
     useEffect(() => {
         (async () => {
-            const [status, profile] = await Promise.all([
-                context.fetchBuddyRelationship(username), context.fetchUserByUsername(username),
+            const [buddy, profile] = await Promise.all([
+                context.fetchBuddyByUsername(context.username, username), context.fetchUserByUsername(username),
             ]);
-            const currentStatus = status || "error";
-            setRelationship(currentStatus);
-            setIsBuddy(currentStatus === "buddies");
+            setIsBuddy(!!buddy);
             setPerson(profile || {});
         })();
     }, [username]);
@@ -86,67 +80,6 @@ const BuddyProfile = ({navigation, username}) => {
         setToast(resp?.error ? resp.error : "Added to your library under Shared");
     };
 
-    const addBuddy = async () => {
-        // React may not redraw the loading button before a fast second tap. The ref changes
-        // immediately, so one profile press can only start one request at a time.
-        if (sendingRequestRef.current) return;
-        sendingRequestRef.current = true;
-        setSendingRequest(true);
-        try {
-            const result = await context.sendBuddyRequest(username);
-            // Show feedback for each server outcome. In particular, a network or server failure
-            // must not leave the Add buddy button appearing to do nothing.
-            if (result?.code === "sent" || result?.code === "already_pending") {
-                setRelationship("outgoing");
-                Alert.alert("Friend Request Successful", `A friend request to the user "${username}" has been sent!`);
-            } else if (result?.code === "now_buddies") {
-                setIsBuddy(true);
-                setRelationship("buddies");
-                Alert.alert("Friend Request Successful", "Your friend also sent you a friend request so you two are officially friends!");
-            } else if (result?.code === "already_buddies") {
-                setIsBuddy(true);
-                setRelationship("buddies");
-                Alert.alert("Already Friends", "You two are already friends!");
-            } else if (result?.code === "same_user") {
-                Alert.alert("Friend Request Unsuccessful", "You can't send a friend request to yourself");
-            } else if (result?.code === "no_such_user") {
-                Alert.alert("Friend Request Unsuccessful", "The user does not exist");
-            } else {
-                Alert.alert("Couldn’t send friend request", "Please check your connection and try again.");
-            }
-        } catch {
-            Alert.alert("Couldn’t send friend request", "Please check your connection and try again.");
-        } finally {
-            sendingRequestRef.current = false;
-            setSendingRequest(false);
-        }
-    };
-
-    // Keep the profile action in sync with the request result.
-    const respondToRequest = async (accept) => {
-        if (busy) return;
-        setBusy(true);
-        try {
-            const succeeded = accept
-                ? await context.acceptBuddyRequest(username)
-                : await context.rejectBuddyRequest(username);
-            if (!succeeded) {
-                Alert.alert(accept ? "Couldn’t add buddy" : "Couldn’t decline request", "Please try again.");
-                return;
-            }
-            if (accept) {
-                setIsBuddy(true);
-                setRelationship("buddies");
-            } else {
-                setRelationship("none");
-            }
-        } catch {
-            Alert.alert(accept ? "Couldn’t add buddy" : "Couldn’t decline request", "Please try again.");
-        } finally {
-            setBusy(false);
-        }
-    };
-
     if (!person) {
         return <Screen header={<NavBar title="" onBack={() => navigation.goBack()}/>}><Loading/></Screen>;
     }
@@ -178,21 +111,10 @@ const BuddyProfile = ({navigation, username}) => {
                 </Txt>
             </View>
 
-            {/* Show one action for the current relationship state. */}
-            {isBuddy || relationship === "buddies" ? (
+            {isBuddy ? (
                 <Button title="Message" icon="chat-circle" loading={busy} onPress={message}/>
-            ) : relationship === "incoming" ? (
-                <View style={{gap: 10}}>
-                    <Button title="Accept" loading={busy} onPress={() => respondToRequest(true)}/>
-                    <Button title="Decline" variant="secondary" disabled={busy}
-                            onPress={() => respondToRequest(false)}/>
-                </View>
-            ) : relationship === "outgoing" ? (
-                <Button title="Request sent" icon="check" disabled/>
-            ) : relationship === "loading" ? null : relationship === "error" ? (
-                <Txt variant="small" color={colors.ink2}>Couldn’t check buddy status. Please try again.</Txt>
             ) : (
-                <Button title="Add buddy" icon="user-plus" loading={sendingRequest} onPress={addBuddy}/>
+                <Button title="Add buddy" icon="user-plus" onPress={() => context.sendBuddyRequest(username)}/>
             )}
 
             {locked ? null : (
