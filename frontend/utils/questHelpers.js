@@ -167,6 +167,9 @@ export const questSteps = (quest) => {
     return paragraph(quest?.description) !== questWhy(quest) ? splitSteps(quest?.description) : [];
 };
 
+/** The how-to as one block of text: the steps joined as paragraphs, without their numbers. */
+export const questHowTo = (quest) => questSteps(quest).join("\n\n");
+
 /** What a quest asks people to count, e.g. {label: "Push ups", unit: "times"}, or null when it counts nothing. */
 export const questCount = (quest) => {
     const label = realText(quest?.numeric_description);
