@@ -82,14 +82,12 @@ describe("Library list: Created sections (shared by Library and Explore)", () =>
         alert.mockRestore();
     });
 
-    it("shares a quest with the chat you pick", async () => {
-        const {network, onToast} = renderList("Created-Quests");
+    it("opens Share Quest to invite a buddy to a quest you made", async () => {
+        const {navigation} = renderList("Created-Quests");
         fireEvent(await findQuestRow(), "longPress");
         fireEvent.press(await screen.findByText("Share with a buddy"));
-        fireEvent.press(await screen.findByText("Pick chat 7"));
-        await act(async () => {});
-        expect(network.sendSharedSubmittedQuestMessage).toHaveBeenCalledWith(7, 11);
-        expect(onToast).toHaveBeenCalledWith("Shared with your buddy");
+        expect(navigation.navigate).toHaveBeenCalledWith("Share Quest",
+            expect.objectContaining({quest: expect.objectContaining({id: 11}), purpose: "invite"}));
     });
 
     it("lists the journeys you made; tap opens one and press and hold only offers Edit journey", async () => {

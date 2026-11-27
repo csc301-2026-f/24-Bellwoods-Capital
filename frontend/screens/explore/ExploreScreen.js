@@ -3,7 +3,6 @@ import {FlatList, Pressable, ScrollView, View, useWindowDimensions} from "react-
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {useFocusEffect} from "@react-navigation/native";
 import {NetworkContext} from "../../contexts/Networking";
-import {ChatSelectModal} from "../../components/ChatSelectModal";
 import {LibraryList} from "../../components/LibraryList";
 import {TIME_BUCKETS, matchesTime} from "../filters/timeFilter";
 import {DIFFICULTY_BUCKETS, matchesDifficulty} from "../filters/difficultyFilter";
@@ -80,7 +79,6 @@ const ExploreScreen = ({navigation, route}) => {
     const [difficulties, setDifficulties] = useState(new Set());
     const [recent, setRecent] = useState(new Set());
     const [options, setOptions] = useState(null);
-    const [shareQuest, setShareQuest] = useState(null);
     const [toast, setToast] = useState(null);
     const [toastAction, setToastAction] = useState(null);
     const [confirmHide, setConfirmHide] = useState(null);
@@ -626,8 +624,10 @@ const ExploreScreen = ({navigation, route}) => {
                                 openQuest(q);
                             }},
                             {icon: "paper-plane-tilt", title: "Share with a buddy", run: () => {
-                                setShareQuest(options);
+                                const quest = options;
                                 setOptions(null);
+                                navigation.navigate("Share Quest", {quest, journey: journeyMap.get(quest.id) || null,
+                                    purpose: "invite"});
                             }},
                             {icon: "heart", title: options.is_playlist === true || options.is_playlist === "True"
                                     ? "Remove from favourites" : "Add to favourites",
@@ -655,16 +655,6 @@ const ExploreScreen = ({navigation, route}) => {
                 ) : null}
             </Sheet>
 
-            <ChatSelectModal
-                visible={!!shareQuest}
-                setVisible={(v) => !v && setShareQuest(null)}
-                title="Who would you like to share this quest with?"
-                onPressChatRoom={async (chat) => {
-                    const q = shareQuest;
-                    setShareQuest(null);
-                    if (q && await context.sendSharedQuestMessage(chat.chat_id, q.id)) showToast("Shared with your buddy");
-                }}
-            />
             <Sheet visible={!!confirmHide} onClose={() => setConfirmHide(null)} gap={10}>
                 <Txt variant="heading">Move to Hidden?</Txt>
                 <Txt variant="small" color={colors.ink2}>

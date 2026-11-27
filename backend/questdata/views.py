@@ -195,7 +195,6 @@ def get_quest_data(request, qid):
 
 @api_view(['GET'])
 def get_history(request):
-    print("get history")
     user = request.user
     data = QuestFeedback.objects.filter(user=user)
     serialized = []
@@ -211,7 +210,6 @@ def get_history(request):
         serialized.append(serialized_q)
         #return Response(serialized)
     data = SubmittedQuestFeedback.objects.filter(user=user)
-    print(len(data), " len data")
     for q in data:
         serialized_q = SubmittedFeedbackSerializer(instance=q).data
         serialized_q["journey"] = "Your Quests/FavouriteQuests"
@@ -219,9 +217,7 @@ def get_history(request):
         serialized_q["quest_numeric_description"] = q.quest.numeric_description
         serialized_q["quest_numeric_unit"] = q.quest.numeric_unit
         serialized.append(serialized_q)
-    print(len(serialized), " serialized")
     data = AIGeneratedUserQuestFeedback.objects.filter(user=user)
-    print(len(data), " len data")
     for q in data:
         serialized_q = AIGeneratedUserQuestFeedbackSerializer(instance=q).data
         serialized_q["journey"] = "AI Generated Quests"

@@ -1,10 +1,10 @@
-import React, {useContext, useState} from "react";
+import React, {useContext, useEffect, useRef, useState} from "react";
 import {Alert, Pressable, View} from "react-native";
 import Slider from "@react-native-community/slider";
 import {NetworkContext} from "../../contexts/Networking";
 import * as Achievements from "../Achievements";
-import {Button, Card, Field, Screen, Txt, colors} from "../../ui";
-import {realText} from "../../utils/questHelpers";
+import {Button, Card, Field, IconButton, Screen, Toast, Txt, colors} from "../../ui";
+import {canFavourite, realText} from "../../utils/questHelpers";
 
 /** Post-quest check-in (Figma: 03 How did it feel). Completes the quest, then shows Quest complete. */
 const CheckInScreen = ({route, navigation}) => {
@@ -14,10 +14,67 @@ const CheckInScreen = ({route, navigation}) => {
     const [questRating, setQuestRating] = useState(5);
     const [surveyAnswer, setSurveyAnswer] = useState("");
     const [busy, setBusy] = useState(false);
+    const [favourite, setFavourite] = useState(quest.is_playlist === true || quest.is_playlist === "True");
+    const [toast, setToast] = useState(null);
+    const submitBusy = useRef(false);
+    const favouriteChanged = useRef(false);
+    const favouriteBusy = useRef(false);
     const survey = realText(quest.survey_question);
+    const getPlaylistQuests = context.getPlaylistQuests;
+    // Sliders start at 5, so only a moved slider or a typed note counts as an answer worth saving.
+    const hasChanges = feelingRating !== 5 || questRating !== 5 || surveyAnswer.trim().length > 0;
+    const isUserQuest = quest.is_user_quest === true || quest.is_user_quest === "True";
+    const purchased = quest.is_unlocked === true || quest.is_unlocked === "True";
+
+    useEffect(() => {
+        let active = true;
+        if (typeof getPlaylistQuests !== "function") return undefined;
+        Promise.resolve().then(() => getPlaylistQuests()).then((playlist) => {
+            if (!active || favouriteChanged.current || !Array.isArray(playlist)) return;
+            setFavourite(playlist.some((item) => item.id === quest.id &&
+                (item.is_user_quest === true || item.is_user_quest === "True") === isUserQuest));
+        }).catch(() => {
+            // Keep the quest's route state when the playlist cannot be refreshed.
+        });
+        return () => { active = false; };
+    }, [getPlaylistQuests, isUserQuest, quest.id]);
+
+    const toggleFavourite = async () => {
+        if (favouriteBusy.current) return;
+        favouriteBusy.current = true;
+        favouriteChanged.current = true;
+        const previous = favourite;
+        const next = !previous;
+        setFavourite(next);
+        try {
+            let result;
+            if (next) {
+                result = isUserQuest
+                    ? await context.addUserSubmittedQuest(quest.id)
+                    : await context.addToPlaylist(quest.id);
+                if (!result || result.error || result.detail || result.Success === "Failure" || result.Sucess === "Failure") {
+                    throw new Error("Could not add quest to favourites");
+                }
+                setToast("Added to favourites");
+            } else {
+                result = await context.removeFromPlaylist(quest.id, isUserQuest);
+                if (!result || result.error || result.detail || result.Success === "Failure" || result.Sucess === "Failure") {
+                    throw new Error("Could not remove quest from favourites");
+                }
+                setToast("Removed from favourites");
+            }
+        } catch {
+            setFavourite(previous);
+            favouriteChanged.current = false;
+            setToast("Couldn't update favourites");
+        } finally {
+            favouriteBusy.current = false;
+        }
+    };
 
     const submit = async () => {
-        if (busy) return;
+        if (submitBusy.current) return;
+        submitBusy.current = true;
         setBusy(true);
         try {
             const [oldMeta, oldAchievements, oldCoins] = await Promise.all([
@@ -50,9 +107,10 @@ const CheckInScreen = ({route, navigation}) => {
             // Achievements.js doesn't export this yet (same on main), so only call it once it exists.
             // eslint-disable-next-line import/namespace
             Achievements.notifyOfNewlyCompletedAchievements?.(oldAchievements, newAchievements);
-        } catch (e) {
+        } catch {
             Alert.alert("Couldn’t save your check-in", "Please try again when you have a connection.");
         } finally {
+            submitBusy.current = false;
             setBusy(false);
         }
     };
@@ -63,15 +121,30 @@ const CheckInScreen = ({route, navigation}) => {
             scroll
             header={(
                 <View style={{height: 56, flexDirection: "row", alignItems: "center", justifyContent: "flex-end",
-                    paddingHorizontal: 20}}>
-                    <Pressable onPress={submit} hitSlop={10} accessibilityRole="button" disabled={busy}
-                               accessibilityLabel="Skip check-in" accessibilityState={{disabled: busy}}>
-                        <Txt variant="smallStrong" color={colors.ink2}>Skip</Txt>
-                    </Pressable>
+                    paddingHorizontal: 20, gap: 4}}>
+                    {purchased ? null : <IconButton icon="share-network" plain onPress={() => navigation.navigate("Share Quest",
+                        {quest, journey, purpose: "invite"})}
+                        accessibilityLabel={`Share ${quest.name}`}
+                        accessibilityHint="Choose a chat to share this quest with"/>}
+                    {!canFavourite(quest) ? null : <IconButton icon="heart" plain onPress={toggleFavourite}
+                        color={favourite ? colors.danger : colors.ink} weight={favourite ? "fill" : "regular"}
+                        accessibilityLabel={favourite ? `Remove ${quest.name} from favourites` : `Add ${quest.name} to favourites`}
+                        accessibilityState={{selected: favourite}}/>}
                 </View>
             )}
-            footer={<Button title="Save and finish" onPress={submit} loading={busy} testID="save-feedback"
-                            accessibilityLabel={busy ? "Submitting quest feedback" : "Save and finish"}/>}
+            footer={(
+                <>
+                    {hasChanges ? <Button title="Save and finish" onPress={submit} loading={busy} testID="save-feedback"
+                            accessibilityLabel={busy ? "Submitting quest feedback" : "Save and finish"}/> :
+                        <Button title="Skip" variant="secondary" onPress={submit} loading={busy} testID="skip-feedback"
+                                accessibilityLabel="Skip check-in"/>}
+                </>
+            )}
+            overlay={(
+                <>
+                    <Toast visible={!!toast} text={toast} onHide={() => setToast(null)} bottom={24}/>
+                </>
+            )}
             contentStyle={{gap: 12}}
         >
             <Txt variant="title" accessibilityRole="header">How did that feel?</Txt>

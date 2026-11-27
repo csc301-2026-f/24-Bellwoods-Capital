@@ -28,7 +28,7 @@ class MessageSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Message
-        fields = ['m_id', 'sender', 'chat_id', 'time_sent', 'content', 'quest', 'message_type', 'submitted_quest', 'ai_generated_user_quest']
+        fields = ['m_id', 'sender', 'chat_id', 'time_sent', 'content', 'quest', 'message_type', 'submitted_quest', 'ai_generated_user_quest', 'share_purpose', 'reflection']
 
 
 class ChatSerializer(serializers.ModelSerializer):

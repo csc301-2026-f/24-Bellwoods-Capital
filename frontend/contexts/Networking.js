@@ -21,6 +21,7 @@ import url from "./networkingHelpers/BackendURL";
 export const NetworkContext = React.createContext({});
 
 const PUSH_REGISTRATION_CLEANUP_WAIT_MS = 10000;
+const DUPLICATE_EMAIL_MESSAGE = "An account is already registered with this email address.";
 
 // How often the app checks for new buddy requests while it's open, so they show up within seconds
 // even when push notifications aren't set up on the phone.
@@ -246,9 +247,31 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
-    // Send a new user registration date to the server, get a new token
+    // Check whether an email can be used before starting account creation.
+    checkEmailAvailability = async (email) => {
+        try {
+            const response = await fetch(`${url}/api/auth/check-email/?email=${encodeURIComponent(email.trim())}`);
+            const body = await response.text();
+            let result;
+            try {
+                result = JSON.parse(body);
+            } catch {
+                return {ok: false, available: null, message: "Email availability checking is temporarily unavailable."};
+            }
+            if (!response.ok || typeof result?.available !== "boolean") {
+                return {ok: false, available: null, message: "Email availability checking is temporarily unavailable."};
+            }
+            return {ok: true, available: result.available, message: result.response};
+        } catch (e) {
+            console.log("checkEmailAvailability fails");
+            console.log(e);
+            return {ok: false, available: null, message: "Email availability checking is temporarily unavailable."};
+        }
+    };
+
+    // Send a new user registration to the server.
     signUp = async (username, password, email, firstName, lastName, age, sex, phone_number, {quiet = false} = {}) => {
-        // Returns {ok, message}. With quiet, the result is not shown as an alert.
+        // Returns {ok, message, field}. With quiet, the result is not shown as an alert.
         const data = {
             method: "POST",
             headers: {
@@ -283,7 +306,11 @@ export class NetworkContextProvider extends React.Component {
                 this.setState({
                     registerSuccess: "f",
                 });
-                return {ok: false, message: respJson?.response || "Something went wrong. Try again."};
+                return {
+                    ok: false,
+                    message: respJson?.response || "Something went wrong. Try again.",
+                    field: respJson?.field || (respJson?.response === DUPLICATE_EMAIL_MESSAGE ? "email" : undefined),
+                };
             } else {
                 if (!quiet) this.registerSuccessAlert();
                 console.log("The user was registered, not activated yet.");
@@ -1542,7 +1569,6 @@ export class NetworkContextProvider extends React.Component {
         try {
             let fetchResponse = await fetch(url + "/api/questdata/getHistory/", data);
             const respJson = await fetchResponse.json();
-            console.log("hehehe ", respJson);
             return respJson;
         } catch (e) {
             console.log("fetchQuestHistory fails");
@@ -3011,17 +3037,15 @@ export class NetworkContextProvider extends React.Component {
             },
         };
         try {
-            return fetch(url + "/api/messages/chats", data)
-                .then((response) => response.json())
-                .then((data) => {
-                    this.setState({
-                        chats: data,
-                    });
-                    return data;
-                });
+            const response = await fetch(url + "/api/messages/chats", data);
+            const chats = await response.json();
+            if (!response.ok) {
+                throw new Error(chats?.error || chats?.detail || `Request failed (${response.status})`);
+            }
+            if (!Array.isArray(chats)) throw new Error("The server returned an invalid chat list.");
+            this.setState({chats});
+            return chats;
         } catch (e) {
-            console.log("getChats fails");
-            console.log(e);
             return e;
         }
     };
@@ -3686,7 +3710,7 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
-    sendSharedQuestMessage = async (chat_id, quest_id) => {
+    sendQuestShareMessage = async (chat_id, quest_id, quest_source, content, share_purpose, reflection = "") => {
         const data = {
             method: "POST",
             headers: {
@@ -3696,81 +3720,37 @@ export class NetworkContextProvider extends React.Component {
             },
             body: JSON.stringify({
                 chat_id: chat_id,
-                content: "Check out this quest!",
+                content,
                 quest_id: quest_id,
-                message_type: "share quest",
+                quest_source,
+                share_purpose,
+                reflection,
+                message_type: quest_source === "submitted" ? "share submitted quest"
+                    : quest_source === "ai_generated" ? "share ai generated quest" : "share quest",
             }),
         };
 
+        // A consistent result lets the share screen retry failed recipients without resending successful shares.
         try {
-            return fetch(url + "/api/messages/send", data)
-                .then((response) => response.json())
-                .then((data) => {
-                    return data;
-                });
-        } catch (e) {
-            console.log("sendSharedQuestMessage fails");
-            console.log(e);
-            return e;
+            const response = await fetch(url + "/api/messages/send", data);
+            // An HTML error page (e.g. a 500) isn't JSON; report it as a server error, not a connection problem.
+            const result = await response.json().catch(() => ({}));
+            if (response.ok && !result.error && !result.error_message) return {ok: true};
+            return {ok: false, error: result.error || result.details || result.error_message
+                || `Request failed (${response.status})`};
+        } catch {
+            return {ok: false, error: "Could not reach the server. Check your connection and try again."};
         }
     };
 
-    sendSharedSubmittedQuestMessage = async (chat_id, quest_id) => {
-        const data = {
-            method: "POST",
-            headers: {
-                Accept: "application/json",
-                "Content-Type": "application/json",
-                Authorization: "Token " + this.state.token,
-            },
-            body: JSON.stringify({
-                chat_id: chat_id,
-                content: "Check out this quest!",
-                quest_id: quest_id,
-                message_type: "share submitted quest",
-            }),
-        };
+    sendSharedQuestMessage = async (chat_id, quest_id, content = "Check out this quest!") =>
+        this.sendQuestShareMessage(chat_id, quest_id, "built_in", content, "invite");
 
-        try {
-            return fetch(url + "/api/messages/send", data)
-                .then((response) => response.json())
-                .then((data) => {
-                    return data;
-                });
-        } catch (e) {
-            console.log("sendSharedSubmittedQuestMessage fails");
-            console.log(e);
-            return e;
-        }
-    };
+    sendSharedSubmittedQuestMessage = async (chat_id, quest_id, content = "Check out this quest!") =>
+        this.sendQuestShareMessage(chat_id, quest_id, "submitted", content, "invite");
 
-    sendSharedAIGeneratedUserQuestMessage = async (chat_id, quest_id) => {
-        const data = {
-            method: "POST",
-            headers: {
-                Accept: "application/json",
-                "Content-Type": "application/json",
-                Authorization: "Token " + this.state.token,
-            },
-            body: JSON.stringify({
-                chat_id: chat_id,
-                content: "Check out this quest!",
-                quest_id: quest_id,
-                message_type: "Share AI Generated Quest",
-            }),
-        };
-
-        try {
-            return fetch(url + "/api/messages/send", data)
-                .then((response) => response.json())
-                .then((data) => {
-                    return data;
-                });
-        } catch (e) {
-            console.log("sendSharedAIGeneratedUserQuestMessage fails");
-            console.log(e);
-            return e;
-        }
+    sendSharedAIGeneratedUserQuestMessage = async (chat_id, quest_id, content = "Check out this quest!") => {
+        return this.sendQuestShareMessage(chat_id, quest_id, "ai_generated", content, "invite");
     };
 
     sendQuestSuccessMessage = async (chatId, questId) => {
@@ -4266,6 +4246,7 @@ export class NetworkContextProvider extends React.Component {
                     isLoading: this.state.isLoading,
                     isAdmin: this.state.isAdmin,
                     username: this.state.username,
+                    checkEmailAvailability: this.checkEmailAvailability,
                     signUp: this.signUp,
                     signIn: this.signIn,
                     googleSignIn: this.googleSignIn,
@@ -4412,6 +4393,7 @@ export class NetworkContextProvider extends React.Component {
                     getMostRecentMessageTime: this.getMostRecentMessageTime,
                     sendMessage: this.sendMessage,
                     sendSystemMessage: this.sendSystemMessage,
+                    sendQuestShareMessage: this.sendQuestShareMessage,
                     sendSharedQuestMessage: this.sendSharedQuestMessage,
                     sendQuestSuccessMessage: this.sendQuestSuccessMessage,
                     sendQuestResponseMessage: this.sendQuestResponseMessage,

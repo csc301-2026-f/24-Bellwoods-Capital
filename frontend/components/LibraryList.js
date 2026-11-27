@@ -2,7 +2,6 @@ import React, {useCallback, useContext, useState} from "react";
 import {Alert, FlatList, Pressable, View} from "react-native";
 import {useFocusEffect} from "@react-navigation/native";
 import {NetworkContext} from "../contexts/Networking";
-import {ChatSelectModal} from "./ChatSelectModal";
 import {
     Button, Divider, EmptyState, IconWell, Illustration, Loading, QuestRow, Sheet, Txt, categoryForJourney, colors,
 } from "../ui";
@@ -25,7 +24,6 @@ export const LibraryList = ({section, navigation, onToast}) => {
     const context = useContext(NetworkContext);
     const [data, setData] = useState(null);
     const [options, setOptions] = useState(null); // {item, type}
-    const [shareQuest, setShareQuest] = useState(null);
 
     const load = useCallback(async () => {
         const [saved, savedJourneys, created, createdJourneys, shared] = await Promise.all([
@@ -79,7 +77,8 @@ export const LibraryList = ({section, navigation, onToast}) => {
                 }},
                 {icon: "paper-plane-tilt", title: "Share with a buddy", run: () => {
                     setOptions(null);
-                    setShareQuest(item);
+                    navigation.navigate("Share Quest", {quest: item,
+                        journey: journeyMap.get(item.id) || item.journey || null, purpose: "invite"});
                 }},
                 {icon: "trash", title: "Delete quest", danger: true, run: () => {
                     setOptions(null);
@@ -172,19 +171,6 @@ export const LibraryList = ({section, navigation, onToast}) => {
                     </>
                 ) : null}
             </Sheet>
-
-            <ChatSelectModal
-                visible={!!shareQuest}
-                setVisible={(v) => !v && setShareQuest(null)}
-                title="Who would you like to share this quest with?"
-                onPressChatRoom={async (chat) => {
-                    const q = shareQuest;
-                    setShareQuest(null);
-                    if (q && await context.sendSharedSubmittedQuestMessage(chat.chat_id, q.id)) {
-                        onToast?.("Shared with your buddy");
-                    }
-                }}
-            />
         </View>
     );
 };

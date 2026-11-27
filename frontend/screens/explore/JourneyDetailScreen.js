@@ -6,7 +6,6 @@ import {NetworkContext} from "../../contexts/Networking";
 import {Button, Divider, Icon, IconButton, Illustration, Tag, Txt, colors} from "../../ui";
 import {categoryForJourney} from "../../theme/tokens";
 import {difficultyLabel, journeyLabel, journeyPhoto, minutesLabel, paragraph} from "../../utils/questHelpers";
-import ExpandableText from "../../components/ExpandableText";
 
 /** Journey detail (Figma: 04 Journey detail): the path through the journey, done / today / upcoming. */
 const JourneyDetailScreen = ({route, navigation}) => {
@@ -83,7 +82,7 @@ const JourneyDetailScreen = ({route, navigation}) => {
                         {isActive ? <Tag label="In progress" tone="accent"/> : null}
                     </View>
                     {paragraph(journey.description) ? (
-                        <ExpandableText maxLines={5} testID="journey-description">{paragraph(journey.description)}</ExpandableText>
+                        <Txt color={colors.ink2} testID="journey-description">{paragraph(journey.description)}</Txt>
                     ) : null}
                     <View style={{marginTop: 6}}>
                         {quests.map((q, i) => {

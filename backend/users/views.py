@@ -1,4 +1,6 @@
 import json
+import logging
+import re
 import operator
 from datetime import datetime
 from functools import reduce
@@ -7,6 +9,10 @@ from random import sample
 # Django imports
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
+# Aliased: "from journeys.serializers import *" below re-exports rest_framework's ValidationError,
+# which would otherwise replace this one and stop the email checks from catching invalid addresses.
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import EmailValidator
 from django.contrib.sites.shortcuts import get_current_site
 from django.core.mail import send_mail
 from django.db.models import Q, Value
@@ -101,15 +107,32 @@ class UsernameOrEmailTokenView(ObtainAuthToken):
 @api_view(['POST'])
 @permission_classes([])
 def register(request):
-    em = request.data["email"]
+    em = request.data["email"].strip()
     um = request.data["username"]
     phone = request.data.get("phone_number")  # Use .get() to handle missing data gracefully
 
+    try:
+        EmailValidator()(em)
+    except DjangoValidationError:
+        return Response({"response": "Enter a valid email address.", "field": "email"}, status=400)
+
+    if not re.fullmatch(r"[A-Za-z0-9._@+-]{3,30}", um):
+        return Response({
+            "response": "Use 3 to 30 letters, numbers, dots, underscores, @ signs, plus signs or hyphens.",
+            "field": "username",
+        }, status=400)
+
     # Check if the username or email is already in use
-    if User.objects.filter(username=um).exists():
-        return Response({"response": "This username is already taken by another account."}, status=400)
+    if User.objects.filter(username__iexact=um).exists():
+        return Response({
+            "response": "This username is already taken by another account.",
+            "field": "username",
+        }, status=400)
     elif User.objects.filter(email__iexact=em).exists():
-        return Response({"response": "An account is already registered with this email address."}, status=400)
+        return Response({
+            "response": "An account is already registered with this email address.",
+            "field": "email",
+        }, status=400)
 
     # Check if the phone number is already in use, but only if it is provided
     if phone and UserMeta.objects.filter(phone_number=phone).exists():
@@ -147,6 +170,24 @@ def register(request):
     # Send confirmation email
     send_mail(mail_subject, message, 'bellwoodspw@gmail.com', [to_email], fail_silently=False)
     return Response({"response": 'Please confirm your email address to complete the registration'})
+
+
+@api_view(['GET'])
+@permission_classes([])
+def check_email_availability(request):
+    email = request.query_params.get("email", "").strip()
+    try:
+        EmailValidator()(email)
+    except DjangoValidationError:
+        return Response({"available": False, "response": "Enter a valid email address."})
+
+    if User.objects.filter(email__iexact=email).exists():
+        return Response({
+            "available": False,
+            "response": "An account is already registered with this email address.",
+            "field": "email",
+        })
+    return Response({"available": True})
 
 
 # Confirm user on data base, a user cannot login without this
@@ -1239,7 +1280,7 @@ def delete_playlist_quest(request, quest_id):
             # playlist_object.save()
             # if playlist_object.loop <= 0:
             playlist_object.delete()
-            return Response({"Sucess: sucessfully deleted"})
+            return Response({"Success": "successfully removed"})
     return Response({"error": "Trying to delete a quest not in playlist"})
 
 
