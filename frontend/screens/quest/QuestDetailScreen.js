@@ -12,12 +12,13 @@ import {
 } from "../../utils/questReminder";
 import {
     canFavourite, categoryForQuest, countTotal, difficultyLabel, historyLoaded, journeyByQuestId, journeyLabel,
-    minutesLabel, questCount, questPhoto, questSteps, questWhy,
+    minutesLabel, questCount, questHowTo, questPhoto, questWhy,
 } from "../../utils/questHelpers";
-import QuestSteps from "../../components/QuestSteps";
+import QuestHowTo from "../../components/QuestHowTo";
+import QuestWhy from "../../components/QuestWhy";
 
 /**
- * Quest detail (Figma: 03 Quest detail). Shows how to do the quest, why it works, and then the answer box
+ * Quest detail (Figma: 03 Quest detail). Shows how to do the quest, why it works (a dropdown), and then the answer box
  * (and, for number-based quests, the number to log), all on one page (partner feedback). Finish quest goes
  * to the check-in, or straight to XP for shop quests.
  * Route params: quest, journey (optional), viewOnly (optional, hides the answer box and Finish quest).
@@ -141,7 +142,7 @@ const QuestDetailScreen = ({route, navigation}) => {
     const journeyMap = journeyByQuestId(context.journeys);
     const category = categoryForQuest(quest, journeyMap, journey);
     const why = questWhy(quest);
-    const steps = questSteps(quest);
+    const howTo = questHowTo(quest);
     // Links the in-app player understands play under the description; others keep the header button.
     const video = parseQuestVideo(quest.video);
     const isUserQuest = quest.is_user_quest === true || quest.is_user_quest === "True";
@@ -198,13 +199,8 @@ const QuestDetailScreen = ({route, navigation}) => {
                     <Txt variant="title">{quest.name}</Txt>
                     {/* How to do it comes first; why it helps follows (partner feedback). */}
                     {video ? <QuestVideo video={video} title={quest.name}/> : null}
-                    <QuestSteps steps={steps} style={{marginTop: 8}}/>
-                    {why ? (
-                        <View style={{marginTop: steps.length ? 12 : 8, gap: 4}}>
-                            <Txt variant="bodyStrong" accessibilityRole="header">Why do this quest?</Txt>
-                            <Txt color={colors.ink2}>{why}</Txt>
-                        </View>
-                    ) : null}
+                    <QuestHowTo text={howTo} style={{marginTop: 12}}/>
+                    <QuestWhy key={quest.id ?? quest.name} text={why} style={{marginTop: howTo ? 20 : 8}}/>
                     {!viewOnly ? (
                         <>
                             <Divider style={{marginVertical: 14}}/>

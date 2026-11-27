@@ -1,3 +1,4 @@
+import React from "react";
 import {fireEvent, waitFor} from "@testing-library/react-native";
 import * as Notifications from "expo-notifications";
 import QuestDetailScreen from "../screens/quest/QuestDetailScreen";
@@ -17,28 +18,57 @@ jest.useRealTimers();
 
 const quest = {id: 3, name: "Call a friend", explanation: "Connection helps.", instructions: "Pick someone. Call them."};
 
-it("shows why to do the quest alongside its instructions", () => {
-    const {getByText} = renderScreen(QuestDetailScreen, {params: {quest}});
-    expect(getByText("Why do this quest?").props.accessibilityRole).toBe("header");
-    expect(getByText("Connection helps.")).toBeTruthy();
-    expect(getByText("How to do it")).toBeTruthy();
+it("shows the instructions as one block, with why to do the quest in a dropdown", () => {
+    const {getByText, getByLabelText, queryByText} = renderScreen(QuestDetailScreen, {params: {quest}});
+    expect(getByText("How to do it").props.accessibilityRole).toBe("header");
+    // One block of text, not a numbered list: no "1" / "2" rows (paragraph breaks are covered in QuestHowTo.test).
     expect(getByText("Pick someone. Call them.")).toBeTruthy();
+    // Why starts closed; tapping the title opens it, and again closes it.
+    expect(getByLabelText("Why do this quest?").props.accessibilityState.expanded).toBe(false);
+    expect(queryByText("Connection helps.")).toBeNull();
+    fireEvent.press(getByLabelText("Why do this quest?"));
+    expect(getByText("Connection helps.")).toBeTruthy();
+    expect(getByLabelText("Why do this quest?").props.accessibilityState.expanded).toBe(true);
+    fireEvent.press(getByLabelText("Why do this quest?"));
+    expect(queryByText("Connection helps.")).toBeNull();
+});
+
+it("strips the numbers from older numbered instructions", () => {
+    const numbered = {...quest, instructions: "1) Pick someone.\n2) Call them."};
+    const {getByText} = renderScreen(QuestDetailScreen, {params: {quest: numbered}});
+    expect(getByText("Pick someone.\n\nCall them.")).toBeTruthy();
 });
 
 it("uses the description for older quests without an explanation", () => {
     const legacyQuest = {...quest, explanation: "explanation", description: "Spending time together helps."};
-    const {getByText, queryByText} = renderScreen(QuestDetailScreen, {params: {quest: legacyQuest}});
-    expect(getByText("Why do this quest?")).toBeTruthy();
+    const {getByText, getByLabelText, queryByText} = renderScreen(QuestDetailScreen, {params: {quest: legacyQuest}});
+    fireEvent.press(getByLabelText("Why do this quest?"));
     expect(getByText(legacyQuest.description)).toBeTruthy();
     expect(queryByText("explanation")).toBeNull();
 });
 
 it("omits the why section when no meaningful explanation or description exists", () => {
-    const {queryByText, getByText} = renderScreen(QuestDetailScreen, {
+    const {queryByText, queryByLabelText, getByText} = renderScreen(QuestDetailScreen, {
         params: {quest: {...quest, explanation: "explanation"}},
     });
+    expect(queryByLabelText("Why do this quest?")).toBeNull();
     expect(queryByText("Why do this quest?")).toBeNull();
     expect(getByText("How to do it")).toBeTruthy();
+});
+
+it("closes the why dropdown again when a different quest opens on the same screen", () => {
+    const {NetworkContext} = require("../contexts/Networking");
+    const screen = renderScreen(QuestDetailScreen, {params: {quest}});
+    fireEvent.press(screen.getByLabelText("Why do this quest?"));
+    expect(screen.getByText("Connection helps.")).toBeTruthy();
+    const other = {id: 4, name: "Take a walk", explanation: "Walking clears your head.", instructions: "Go outside."};
+    screen.rerender(
+        <NetworkContext.Provider value={{username: "me", journeys: [], token: "t"}}>
+            <QuestDetailScreen navigation={screen.navigation} route={{params: {quest: other}}}/>
+        </NetworkContext.Provider>
+    );
+    expect(screen.getByLabelText("Why do this quest?").props.accessibilityState.expanded).toBe(false);
+    expect(screen.queryByText("Walking clears your head.")).toBeNull();
 });
 
 it("favourites a quest and can remove it again", async () => {

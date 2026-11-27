@@ -156,16 +156,19 @@ describe("instructions come first", () => {
         expect(screen.queryByTestId("finish-quest")).toBeNull();
         expect(order.indexOf("How to do it")).toBeGreaterThan(-1);
         expect(order.indexOf("How to do it")).toBeLessThan(order.indexOf("Why do this quest?"));
-        expect(order.indexOf("Do push-ups.")).toBeLessThan(order.indexOf("Strength helps mood."));
+        // The steps are one block of text with no numbers, and the why is a closed dropdown.
+        expect(order).toContain("Warm up.\n\nDo push-ups.");
+        expect(order.indexOf("Warm up.")).toBeLessThan(order.indexOf("Why do this quest?"));
+        expect(order).not.toContain("Strength helps mood.");
     });
 
-    it("the answer box is on the quest page, under Why do this quest?", () => {
+    it("the answer box is on the quest page, under the Why do this quest? dropdown", () => {
         const screen = renderScreen(QuestDetailScreen, {
             network: {fetchQuestHistory: jest.fn().mockResolvedValue([])}, params: {quest: pushUps},
         });
         const order = textOrder(screen.toJSON());
         expect(order.indexOf("Warm up.")).toBeLessThan(order.indexOf("How did it go?"));
-        expect(order.indexOf("Strength helps mood.")).toBeLessThan(order.indexOf("How did it go?"));
+        expect(order.indexOf("Why do this quest?")).toBeLessThan(order.indexOf("How did it go?"));
         expect(order.indexOf("Push ups")).toBeLessThan(order.indexOf("How did it go?"));
         expect(questSteps(pushUps)).toEqual(["Warm up.", "Do push-ups."]);
     });
