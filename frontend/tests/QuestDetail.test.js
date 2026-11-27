@@ -88,3 +88,15 @@ it("sends a bought quest straight to XP with no number box", async () => {
     fireEvent.press(getByTestId("finish-quest"));
     await waitFor(() => expect(navigation.navigate).toHaveBeenCalledWith("XP", expect.objectContaining({quest: bought})));
 });
+
+it("says so when a bought quest can't be finished", async () => {
+    const {Alert} = require("react-native");
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    const bought = {...quest, is_unlocked: true};
+    const getUserMeta = jest.fn().mockRejectedValue(new Error("offline"));
+    const {getByTestId, navigation} = renderScreen(QuestDetailScreen, {network: {getUserMeta}, params: {quest: bought}});
+    fireEvent.press(getByTestId("finish-quest"));
+    await waitFor(() => expect(alert).toHaveBeenCalledWith("Couldn’t finish the quest", expect.any(String)));
+    expect(navigation.navigate).not.toHaveBeenCalled();
+    alert.mockRestore();
+});

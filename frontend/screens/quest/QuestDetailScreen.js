@@ -109,6 +109,8 @@ const QuestDetailScreen = ({route, navigation}) => {
                 navigation.navigate("Feedback", {quest, journey, answer, numericField: numericField || undefined,
                     numericTotal});
             }
+        } catch {
+            Alert.alert("Couldn’t finish the quest", "Please check your connection and try again.");
         } finally {
             setBusy(false);
         }
