@@ -43,6 +43,18 @@ const QuestDetailScreen = ({route, navigation}) => {
     const [sofar, setSofar] = useState(null);
     const scrollRef = useRef(null);
     const answerFocused = useRef(false);
+    // A reminder or notification can open a different quest on this same screen. Start that quest with an empty
+    // form, its own favourite state and no running total, instead of carrying over the previous quest's.
+    const [formQuestId, setFormQuestId] = useState(quest.id);
+    if (formQuestId !== quest.id) {
+        setFormQuestId(quest.id);
+        setAnswer("");
+        setNumericField("");
+        setSofar(null);
+        setReminder(null);
+        setFavourite(quest.is_playlist === true || quest.is_playlist === "True");
+        answerFocused.current = false;
+    }
     const count = viewOnly || quest.is_unlocked ? null : questCount(quest);
 
     const openRemind = () => {
@@ -64,7 +76,8 @@ const QuestDetailScreen = ({route, navigation}) => {
     useEffect(() => {
         if (!count) return;
         let live = true;
-        Promise.resolve(context.fetchQuestHistory?.())
+        // Optional: if History can't load, the box just says "Optional", so don't show a connection alert.
+        Promise.resolve(context.fetchQuestHistory?.({quiet: true}))
             .then((history) => { if (live && historyLoaded(history)) setSofar(countTotal(history, quest)); })
             .catch(() => {});
         return () => { live = false; };

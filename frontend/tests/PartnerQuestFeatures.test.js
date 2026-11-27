@@ -211,3 +211,43 @@ describe("shared quest pop-up says where the quest went", () => {
         expect(screen.navigation.goBack).not.toHaveBeenCalled();
     });
 });
+
+// Review on the single-page PR: a reminder can open another quest on the same Quest details screen.
+describe("switching quests on the same screen", () => {
+    const plank = {id: 8, name: "Plank", instructions: "Hold a plank.", numeric_description: "Seconds", numeric_unit: "seconds"};
+
+    it("starts the new quest with an empty form and no carried-over total", async () => {
+        const {NetworkContext} = require("../contexts/Networking");
+        // History loads for the first quest, then fails for the second.
+        const fetchQuestHistory = jest.fn().mockResolvedValueOnce(history).mockResolvedValue(null);
+        const screen = renderScreen(QuestDetailScreen, {network: {fetchQuestHistory}, params: {quest: pushUps}});
+        expect(await screen.findByText("Optional · 45 times so far, over 2 times")).toBeTruthy();
+        fireEvent.changeText(screen.getByLabelText("Push ups in times"), "30");
+        fireEvent.changeText(screen.getByLabelText("Response to Push-up set"), "Felt strong");
+
+        // Same screen instance, new params: what navigate() does when the screen is already open.
+        screen.rerender(
+            <NetworkContext.Provider value={{username: "me", journeys: [], token: "t", fetchQuestHistory}}>
+                <QuestDetailScreen navigation={screen.navigation} route={{params: {quest: plank}}}/>
+            </NetworkContext.Provider>
+        );
+        await waitFor(() => expect(fetchQuestHistory).toHaveBeenCalledTimes(2));
+        expect(screen.getByLabelText("Seconds in seconds").props.value).toBe("");
+        expect(screen.getByLabelText("Response to Plank").props.value).toBe("");
+        expect(screen.getByTestId("count-so-far").props.children).toBe("Optional");
+
+        fireEvent.press(screen.getByTestId("finish-quest"));
+        await waitFor(() => expect(screen.navigation.navigate).toHaveBeenCalled());
+        const [route, params] = screen.navigation.navigate.mock.calls.at(-1);
+        expect(route).toBe("Feedback");
+        expect(params).toMatchObject({quest: plank, answer: ""});
+        expect(params.numericField).toBeUndefined();
+        expect(params.numericTotal).toBeUndefined();
+    });
+
+    it("looks up the running total quietly, with no connection alert", async () => {
+        const fetchQuestHistory = jest.fn().mockResolvedValue(history);
+        renderScreen(QuestDetailScreen, {network: {fetchQuestHistory}, params: {quest: pushUps}});
+        await waitFor(() => expect(fetchQuestHistory).toHaveBeenCalledWith({quiet: true}));
+    });
+});
