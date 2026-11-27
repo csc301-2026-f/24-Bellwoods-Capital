@@ -221,7 +221,7 @@ const ExploreScreen = ({navigation, route}) => {
             result = await context.hideQuest(quest.id);
         } finally {
             hidingInProgress.current = false;
-        }        
+        }
         if (!result) return;
         // Remember where it was, so Undo can put it back in exactly the same spot.
         let index = -1;

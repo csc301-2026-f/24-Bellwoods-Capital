@@ -67,7 +67,7 @@ export const questMeta = (quest, journeyMap, journey) =>
     [journeyLabel(quest, journeyMap, journey), minutesLabel(quest.estimated_time), difficultyLabel(quest.difficulty)]
         .filter(Boolean)
         .join(" · ");
-        
+
 /** Whether a quest can go in your favourites. Favourites only hold built-in quests and quests people made,
  * so bought shop quests and AI picks can't be favourited. */
 export const canFavourite = (quest) =>

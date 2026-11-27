@@ -509,3 +509,20 @@ describe('Everyone leaderboard rank-up', () => {
         expect(screen.queryByTestId('rank-up-celebration')).toBeNull();
     });
 });
+
+// The user list sends no XP for people whose profile is private to you (#123), so they stay off the board.
+describe('Everyone leaderboard privacy', () => {
+    it('leaves off people whose stats are private to you', async () => {
+        const netContext = {
+            ...chatsContext, username: 'me',
+            fetchAllUsers: jest.fn(async () => [
+                {id: 1, username: 'me', firstname: 'Me', lastname: 'User', monthly_xp: 10},
+                friend(2, 'alex', 50),
+                {...friend(3, 'hidden', 0), monthly_xp: null},
+            ]),
+        };
+        await renderBoard(netContext);
+        expect(row('alex')).toBeTruthy();
+        expect(queryRow('hidden')).toBeNull();
+    });
+});

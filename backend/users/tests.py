@@ -851,6 +851,27 @@ class ProfilePrivacyTest(ProfileViewTestCase):
         self.assertEqual(self.owner_meta.bio, "Secret bio")
         self.assertEqual(self.owner_meta.pronouns, ["they", "them"])
 
+    def test_older_app_builds_can_still_send_is_private(self) -> None:
+        # Builds from before the three levels send is_private, where true meant buddies only
+        for is_private, expected in [(True, "buddies"), (False, "public")]:
+            response = self.owner_client.post(reverse("set-profile-privacy"), data={"is_private": is_private},
+                                              format="json")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.data, {"profile_visibility": expected, "is_private": is_private})
+            self.owner_meta.refresh_from_db()
+            self.assertEqual(self.owner_meta.profile_visibility, expected)
+
+    def test_an_older_builds_private_switch_keeps_only_me(self) -> None:
+        self.set_visibility("only_me")
+        response = self.owner_client.post(reverse("set-profile-privacy"), data={"is_private": True}, format="json")
+        self.assertEqual(response.data, {"profile_visibility": "only_me", "is_private": True})
+
+    def test_user_meta_still_says_if_the_profile_is_private_for_older_builds(self) -> None:
+        for value, is_private in [("public", False), ("buddies", True), ("only_me", True)]:
+            self.set_visibility(value)
+            response = self.owner_client.get(reverse("api-user-set-notification-time"))
+            self.assertEqual(response.data["is_private"], is_private)
+
     def test_unauthenticated_request_is_rejected(self) -> None:
         response = APIClient().post(reverse("set-profile-privacy"), data={"profile_visibility": "only_me"}, format="json")
         self.assertEqual(response.status_code, 401)
@@ -923,6 +944,27 @@ class FetchAllUsersTest(ProfileViewTestCase):
         self.assertIn("privateowner", [user["username"] for user in users])
         for user in users:
             self.assertNotIn("phone_number", user)
+
+    def listed(self, client):
+        response = client.post(reverse("api-fetch-users"), format="json")
+        self.assertEqual(response.status_code, 200)
+        return {user["username"]: user for user in response.data["users"]}
+
+    def test_stats_follow_the_profile_privacy_rules(self) -> None:
+        # Same rules as the profile (#123): no Buddies only stats for strangers, no Only me stats for anyone else
+        _, stranger_client = self.make_user("stranger", "5550013")
+        _, friend_client = self.make_buddy()
+        self.assertEqual(self.listed(stranger_client)["privateowner"]["level"], 1)
+        self.set_visibility("buddies")
+        self.assertIsNone(self.listed(stranger_client)["privateowner"]["monthly_xp"])
+        self.assertEqual(self.listed(friend_client)["privateowner"]["monthly_xp"], 0)
+        self.set_visibility("only_me")
+        row = self.listed(friend_client)["privateowner"]
+        for hidden in ["level", "age", "sex", "monthly_xp", "xp_carryover", "last_month_xp", "level_xp_requirement"]:
+            self.assertIsNone(row[hidden])
+        self.assertEqual(row["interests"], [])
+        self.assertEqual(row["firstname"], "Priv")  # still findable by name
+        self.assertEqual(self.listed(self.owner_client)["privateowner"]["monthly_xp"], 0)
 
 
 class PublicQuestsOnProfileTest(TestCase):

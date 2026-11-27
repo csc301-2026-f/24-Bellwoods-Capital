@@ -98,7 +98,9 @@ const BuddiesScreen = ({navigation, route}) => {
         try {
             let users;
             if (scope === "everyone") {
-                users = await context.fetchAllUsers();
+                const everyone = await context.fetchAllUsers();
+                // People whose profile is private to you come back without XP, so they're left off the board (#123)
+                users = Array.isArray(everyone) ? everyone.filter((u) => u.monthly_xp !== null) : everyone;
             } else {
                 // Use what getUserMeta returns: context.userInfo can be one refresh behind.
                 const meta = await context.getUserMeta();

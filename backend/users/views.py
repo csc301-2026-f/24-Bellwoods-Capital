@@ -542,6 +542,11 @@ def fetch_all_users(request):
                 xp_carryover = None
                 level_xp_requirement = None
 
+            # Same rules as the profile itself (#123): stats stay private when the viewer can't see the profile
+            if meta and not allowed_to_access_full_profile(request.user, user, meta):
+                level = age = sex = monthly_xp = last_month_xp = xp_carryover = level_xp_requirement = None
+                interests = []
+
             all_users.append({
                 "username": user.username,
                 "firstname": firstname,
@@ -1622,6 +1627,11 @@ Endpoint to set who can see your level, stats and achievements: "public" (everyo
 @permission_classes([IsAuthenticated])
 def set_profile_privacy(request):
     visibility = request.data.get('profile_visibility')
+    # App builds from before the three privacy levels send is_private instead: true meant buddies only (as in 0027)
+    legacy = visibility is None and 'is_private' in request.data
+    if legacy:
+        private = request.data.get('is_private') in (True, 'true', 'True')
+        visibility = ProfileVisibility.BUDDIES if private else ProfileVisibility.PUBLIC
     if visibility not in ProfileVisibility.values:
         return Response({"error": "profile_visibility must be public, buddies or only_me."},
                         status=status.HTTP_400_BAD_REQUEST)
@@ -1630,6 +1640,12 @@ def set_profile_privacy(request):
     if meta is None:
         return Response({"error": "User profile not found."}, status=status.HTTP_404_NOT_FOUND)
 
+    # An older build's private switch shouldn't loosen Only me to Buddies only
+    if legacy and visibility == ProfileVisibility.BUDDIES and meta.profile_visibility == ProfileVisibility.ONLY_ME:
+        visibility = ProfileVisibility.ONLY_ME
     meta.profile_visibility = visibility
     meta.save(update_fields=["profile_visibility"])
-    return Response({"profile_visibility": meta.profile_visibility}, status=status.HTTP_200_OK)
+    data = {"profile_visibility": meta.profile_visibility}
+    if legacy:
+        data["is_private"] = meta.profile_visibility != ProfileVisibility.PUBLIC  # what older builds read back
+    return Response(data, status=status.HTTP_200_OK)
