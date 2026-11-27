@@ -10,6 +10,7 @@ import {canFavourite, realText} from "../../utils/questHelpers";
 const CheckInScreen = ({route, navigation}) => {
     const context = useContext(NetworkContext);
     const {quest, journey, answer, numericField, numericTotal} = route.params;
+    const isAIQuest = quest.is_ai_generated === true || quest.is_ai_generated === "True";
     const [feelingRating, setFeelingRating] = useState(5);
     const [questRating, setQuestRating] = useState(5);
     const [surveyAnswer, setSurveyAnswer] = useState("");
@@ -122,7 +123,7 @@ const CheckInScreen = ({route, navigation}) => {
             header={(
                 <View style={{height: 56, flexDirection: "row", alignItems: "center", justifyContent: "flex-end",
                     paddingHorizontal: 20, gap: 4}}>
-                    {purchased ? null : <IconButton icon="share-network" plain onPress={() => navigation.navigate("Share Quest",
+                    {purchased || isAIQuest ? null : <IconButton icon="share-network" plain onPress={() => navigation.navigate("Share Quest",
                         {quest, journey, purpose: "invite"})}
                         accessibilityLabel={`Share ${quest.name}`}
                         accessibilityHint="Choose a chat to share this quest with"/>}

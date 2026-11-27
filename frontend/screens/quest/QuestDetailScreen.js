@@ -145,6 +145,7 @@ const QuestDetailScreen = ({route, navigation}) => {
     // Links the in-app player understands play under the description; others keep the header button.
     const video = parseQuestVideo(quest.video);
     const isUserQuest = quest.is_user_quest === true || quest.is_user_quest === "True";
+    const isAIQuest = quest.is_ai_generated === true || quest.is_ai_generated === "True";
     // Bought (unlocked) quests can't be shared or favourited, as in the quest list.
     const purchased = quest.is_unlocked === true || quest.is_unlocked === "True";
 
@@ -180,7 +181,7 @@ const QuestDetailScreen = ({route, navigation}) => {
                                     accessibilityLabel={`Play video for ${quest.name}`}
                                     accessibilityHint="Opens the quest video link"/>
                     ) : null}
-                    {purchased ? null : <IconButton icon="share-network" filled onPress={() => navigation.navigate("Share Quest",
+                    {purchased || isAIQuest ? null : <IconButton icon="share-network" filled onPress={() => navigation.navigate("Share Quest",
                         {quest, journey, purpose: "invite"})}
                                 accessibilityLabel={`Share ${quest.name}`}
                                 accessibilityHint="Choose a chat to share this quest with"/>}
@@ -196,6 +197,9 @@ const QuestDetailScreen = ({route, navigation}) => {
                         {difficultyLabel(quest.difficulty) ? <Tag label={difficultyLabel(quest.difficulty)}/> : null}
                     </View>
                     <Txt variant="title">{quest.name}</Txt>
+                    {isAIQuest ? <Txt variant="caption" color={colors.ink2}>
+                        AI quests are personal and can’t be shared.
+                    </Txt> : null}
                     {/* How to do it comes first; why it helps follows (partner feedback). */}
                     {video ? <QuestVideo video={video} title={quest.name}/> : null}
                     <QuestSteps steps={steps} style={{marginTop: 8}}/>

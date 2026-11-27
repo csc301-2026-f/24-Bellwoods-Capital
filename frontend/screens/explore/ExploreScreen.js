@@ -35,6 +35,7 @@ const toggleIn = (set, id) => {
 // match a normal quest's id. So list keys include the kind, and they never count as part of a journey.
 export const questKey = (q) => `${q.is_unlocked ? "locked" : "quest"}-${q.id}`;
 const isPurchased = (q) => q?.is_unlocked === true || q?.is_unlocked === "True";
+const isAIQuest = (q) => q?.is_ai_generated === true || q?.is_ai_generated === "True";
 
 /** Same rules as the merged filter: OR within a section, AND across sections. */
 export const filterQuests = (quests, journeys, {search, selectedJourneys, times, difficulties, recent, lastCompleted}) => {
@@ -628,7 +629,8 @@ const ExploreScreen = ({navigation, route}) => {
                                 setOptions(null);
                                 navigation.navigate("Share Quest", {quest, journey: journeyMap.get(quest.id) || null,
                                     purpose: "invite"});
-                            }},
+                            }, subtitle: isAIQuest(options) ? "AI quests are personal and can’t be shared." : undefined,
+                                disabled: isAIQuest(options)},
                             {icon: "heart", title: options.is_playlist === true || options.is_playlist === "True"
                                     ? "Remove from favourites" : "Add to favourites",
                                 run: () => toggleFavourite(options)},
@@ -640,9 +642,10 @@ const ExploreScreen = ({navigation, route}) => {
                                     setTimeout(() => setConfirmHide(q), 350);
                                 }},
                         ].filter((a, i) => i === 0 || !isPurchased(options)).map((a) => (
-                            <Pressable key={a.title} onPress={a.run}
+                            <Pressable key={a.title} onPress={a.disabled ? undefined : a.run} disabled={a.disabled}
+                                       accessibilityState={{disabled: !!a.disabled}}
                                        style={({pressed}) => ({flexDirection: "row", alignItems: "center", gap: 14,
-                                           paddingVertical: 10, opacity: pressed ? 0.6 : 1})}>
+                                           paddingVertical: 10, opacity: a.disabled ? 0.55 : pressed ? 0.6 : 1})}>
                                 <IconWell icon={a.icon}/>
                                 <View style={{flex: 1}}>
                                     <Txt variant="bodyStrong">{a.title}</Txt>

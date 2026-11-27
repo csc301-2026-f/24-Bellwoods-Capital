@@ -30,6 +30,16 @@ it("requires a recipient before sending", async () => {
     expect(n.sendQuestShareMessage).not.toHaveBeenCalled();
 });
 
+it("blocks AI quests with a clear explanation and never sends them", async () => {
+    const n = network();
+    const {findByText, queryByText, getByText} = renderScreen(ShareQuestScreen,
+        {network: n, params: {quest: {...quest, is_ai_generated: true}, purpose: "invite"}});
+    expect(await findByText("AI quests are personal and can’t be shared.")).toBeTruthy();
+    expect(queryByText("Message")).toBeNull();
+    fireEvent.press(getByText("Back"));
+    expect(n.sendQuestShareMessage).not.toHaveBeenCalled();
+});
+
 it("closes an invite with goBack", async () => {
     const {findByLabelText, navigation} = renderScreen(ShareQuestScreen,
         {network: network(), params: {quest, purpose: "invite"}});
