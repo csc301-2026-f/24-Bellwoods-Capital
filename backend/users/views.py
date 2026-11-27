@@ -385,14 +385,18 @@ def signed_in_or_app_store_body(field, **defaults):
     fetch_buddy_request, and names its own username in the body (``field``). Before sign-in was
     required these endpoints acted as that username, and the live app still depends on it. So a
     signed-out call that names an existing user acts as them, exactly as the backend did then.
-    A signed-in call never does (the body is only checked against the token), and a signed-out
-    call without that field still gets the 401.
+    A signed-in call never does (the body is only checked against the token). Everything else still
+    gets the 401: a call without that field, one naming an account that isn't verified yet, one
+    without the literal ``Authorization: null`` header 1.4 sends (so plain scripts and scanners get
+    nothing), and every call once settings.ALLOW_SIGNED_OUT_BUDDY_CALLS is turned off.
     """
     class SignedInOrAppStoreBody(signed_in_with_defaults(**defaults)):
         def has_permission(self, request, view):
-            if not request.user.is_authenticated:
+            if (not request.user.is_authenticated and settings.ALLOW_SIGNED_OUT_BUDDY_CALLS
+                    and request.META.get("HTTP_AUTHORIZATION") == "null"):
                 name = request.data.get(field) if hasattr(request.data, "get") else None
-                user = User.objects.filter(username=name).first() if isinstance(name, str) and name else None
+                user = (User.objects.filter(username=name, is_active=True).first()
+                        if isinstance(name, str) and name else None)
                 if user is not None:
                     request.app_store_user = user
                     return True
@@ -401,8 +405,17 @@ def signed_in_or_app_store_body(field, **defaults):
 
 
 def acting_user(request):
-    """The signed-in user, or for the App Store build's signed-out calls, the user its body names."""
-    return request.user if request.user.is_authenticated else request.app_store_user
+    """The signed-in user, or for the App Store build's signed-out calls, the user its body names.
+
+    Raises NotAuthenticated rather than guessing when neither applies (e.g. a view that allows
+    signed-out calls without SignedInOrAppStoreBody).
+    """
+    if request.user.is_authenticated:
+        return request.user
+    user = getattr(request, "app_store_user", None)
+    if user is None:
+        raise NotAuthenticated()
+    return user
 
 
 def acting_as_someone_else(request, field):

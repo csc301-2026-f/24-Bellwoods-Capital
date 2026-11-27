@@ -57,8 +57,9 @@ def leave_chat(request, chat_id):
         # Record the successful operation directly, without invoking the message
         # endpoint and sending an additional push. Deleted chats need no history.
         left_message = f"{name} has left the chat."
-        # The App Store build (1.4) posts this same system message itself just before leaving,
-        # so skip ours if it's already there, or that app's users would leave two of them.
+        # The App Store build (1.4) posts this same system message itself just before leaving, and
+        # sending it already pushed it to everyone. So skip our message and our push if it's there,
+        # or that app's users would leave two of each.
         already_posted = Message.objects.filter(
             chat_id=chat, sender=user, content=left_message, message_type=Message.MessageType.SYSTEM,
             time_sent__gte=timezone.now() - timedelta(minutes=2),
@@ -69,7 +70,7 @@ def leave_chat(request, chat_id):
         chat.members.remove(user)
         chat.admins.remove(user)
         # Snapshot before deletion clears the UUID and membership relationships.
-        recipients = list(chat.members.exclude(username=name))
+        recipients = [] if already_posted else list(chat.members.exclude(username=name))
         routing_data = {"type": "chat_member_left", "chat_id": str(chat.chat_id)}
         if chat.members.count() < 2:
             chat.delete()

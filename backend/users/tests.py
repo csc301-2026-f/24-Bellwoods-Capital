@@ -1,4 +1,4 @@
-from django.test import TestCase, RequestFactory
+from django.test import TestCase, RequestFactory, override_settings
 from .views import *
 from .models import *
 from journeys.models import Quest, Journey
@@ -1253,6 +1253,49 @@ class BuddyRequestAuthTest(TestCase):
         self.assertTrue(Buddy_Request.objects.filter(from_user=self.alice, to_user=self.bob).exists())
         self.assertFalse(self.is_buddy(self.alice, self.bob))
         _push.assert_not_called()
+
+    # Bodies naming an existing user, as the App Store build sends them
+    APP_STORE_BODIES = {
+        "send": {"from": "alice", "to": "bob"},
+        "accept": {"from": "alice", "to": "bob"},
+        "reject": {"from": "alice", "to": "bob"},
+        "requests": {"user": "bob"},
+    }
+
+    def assert_all_401_and_nothing_changed(self, client, _push):
+        Buddy_Request.objects.create(from_user=self.alice, to_user=self.bob)
+        for endpoint, body in self.APP_STORE_BODIES.items():
+            with self.subTest(endpoint=endpoint):
+                response = self.post(client, endpoint, body)
+                self.assertEqual(response.status_code, 401)
+        self.assertEqual(self.post(client, "requests", {"user": "bob"}).json()["requests"], [])
+        self.assertTrue(Buddy_Request.objects.filter(from_user=self.alice, to_user=self.bob).exists())
+        self.assertFalse(self.is_buddy(self.alice, self.bob))
+        _push.assert_not_called()
+
+    def test_signed_out_without_the_null_header_is_401_even_naming_a_user(self, _push) -> None:
+        # Only the literal `Authorization: null` the App Store build sends gets the old behaviour.
+        self.assert_all_401_and_nothing_changed(APIClient(), _push)
+
+    def test_unverified_accounts_cant_be_acted_as(self, _push) -> None:
+        User.objects.filter(username__in=["alice", "bob"]).update(is_active=False)
+        self.assert_all_401_and_nothing_changed(self.null_auth_client(), _push)
+
+    def test_acting_user_fails_safe_without_the_permission_class(self, _push) -> None:
+        # A signed-out request that SignedInOrAppStoreBody didn't let through has no one to act as.
+        from django.contrib.auth.models import AnonymousUser
+        from rest_framework.exceptions import NotAuthenticated as NotAuthenticatedError
+        request = RequestFactory().post("/")
+        request.user = AnonymousUser()
+        with self.assertRaises(NotAuthenticatedError):
+            acting_user(request)
+        request.user = self.alice
+        self.assertEqual(acting_user(request), self.alice)
+
+    @override_settings(ALLOW_SIGNED_OUT_BUDDY_CALLS=False)
+    def test_switched_off_signed_out_calls_are_401_even_naming_a_user(self, _push) -> None:
+        # ALLOW_SIGNED_OUT_BUDDY_CALLS=FALSE on Heroku: sign-in is required on every buddy endpoint.
+        self.assert_all_401_and_nothing_changed(self.null_auth_client(), _push)
 
     def test_app_store_build_signed_out_calls_still_work(self, push) -> None:
         # What the App Store build (1.4) does: no token, its own username in the body.
