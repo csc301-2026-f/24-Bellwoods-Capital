@@ -7,12 +7,12 @@ export default function QuestWhy({text, style}) {
     const [open, setOpen] = useState(false);
     if (!text) return null;
     return (
-        <View style={[{gap: 4}, style]}>
+        <View style={[{gap: 8}, style]}>
             <Pressable onPress={() => setOpen(!open)} hitSlop={8} accessibilityRole="button"
                        accessibilityLabel="Why do this quest?" accessibilityState={{expanded: open}}
                        style={{flexDirection: "row", alignItems: "center", justifyContent: "space-between",
                            paddingVertical: 4}}>
-                <Txt variant="bodyStrong">Why do this quest?</Txt>
+                <Txt variant="cardTitle">Why do this quest?</Txt>
                 <Icon name={open ? "caret-up" : "caret-down"} size={18} color={colors.ink2}/>
             </Pressable>
             {open ? <Txt color={colors.ink2}>{text}</Txt> : null}

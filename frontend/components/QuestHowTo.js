@@ -6,8 +6,8 @@ import {Txt} from "../ui";
 export default function QuestHowTo({text, style}) {
     if (!text) return null;
     return (
-        <View style={[{gap: 4}, style]}>
-            <Txt variant="bodyStrong" accessibilityRole="header">How to do it</Txt>
+        <View style={[{gap: 8}, style]}>
+            <Txt variant="cardTitle" accessibilityRole="header">How to do it</Txt>
             <Txt>{text}</Txt>
         </View>
     );

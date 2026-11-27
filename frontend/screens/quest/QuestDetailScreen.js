@@ -199,8 +199,8 @@ const QuestDetailScreen = ({route, navigation}) => {
                     <Txt variant="title">{quest.name}</Txt>
                     {/* How to do it comes first; why it helps follows (partner feedback). */}
                     {video ? <QuestVideo video={video} title={quest.name}/> : null}
-                    <QuestHowTo text={howTo} style={{marginTop: 8}}/>
-                    <QuestWhy key={quest.id} text={why} style={{marginTop: howTo ? 12 : 8}}/>
+                    <QuestHowTo text={howTo} style={{marginTop: 12}}/>
+                    <QuestWhy key={quest.id} text={why} style={{marginTop: howTo ? 20 : 8}}/>
                     {!viewOnly ? (
                         <>
                             <Divider style={{marginVertical: 14}}/>
