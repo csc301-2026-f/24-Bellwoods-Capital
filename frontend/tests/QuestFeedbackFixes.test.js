@@ -25,21 +25,22 @@ describe("quest photos", () => {
         expect(questPhoto({media: photo, user_name: "robbie"})).toBe(photo);
     });
 
-    it("keeps the category art for built-in quests and missing photos", () => {
-        expect(questPhoto({media: photo})).toBeNull();
-        expect(questPhoto({media: null, is_user_quest: true})).toBeNull();
-        expect(questPhoto({media: "media/assets/walk", is_user_quest: true})).toBeNull();
-        expect(questPhoto(null)).toBeNull();
+    // Partner feedback, Nov 27 2026: built-in quests and journeys show their own photos again, not category art.
+    it("uses the photo of a built-in quest or journey", () => {
+        expect(questPhoto({media: photo})).toBe(photo);
+        expect(questPhoto({media: photo, user_name: null})).toBe(photo);
+        expect(journeyPhoto({media: photo})).toBe(photo);
+        expect(journeyPhoto({media: photo, user_name: ""})).toBe(photo);
+        expect(journeyPhoto({media: photo, is_user_journey: true})).toBe(photo);
     });
 
-    it("treats a null or empty user_name as built-in, for quests and journeys", () => {
-        expect(questPhoto({media: photo, user_name: null})).toBeNull();
-        expect(questPhoto({media: photo, user_name: ""})).toBeNull();
-        expect(journeyPhoto({media: photo, user_name: null})).toBeNull();
-        expect(journeyPhoto({media: photo, user_name: ""})).toBeNull();
-        expect(journeyPhoto({media: photo})).toBeNull();
-        expect(journeyPhoto({media: photo, user_name: "robbie"})).toBe(photo);
-        expect(journeyPhoto({media: photo, is_user_journey: true})).toBe(photo);
+    it("keeps the category art when there is no usable photo", () => {
+        expect(questPhoto({media: null, is_user_quest: true})).toBeNull();
+        expect(questPhoto({media: "  "})).toBeNull();
+        expect(questPhoto({media: "media/assets/walk", is_user_quest: true})).toBeNull();
+        expect(questPhoto(null)).toBeNull();
+        expect(journeyPhoto({media: null})).toBeNull();
+        expect(journeyPhoto(undefined)).toBeNull();
     });
 
     it("draws the photo over the art, and drops it if it can't load", () => {
