@@ -116,5 +116,6 @@ urlpatterns = [
 
     path('remove-buddy/', remove_buddy, name="api-remove-buddy"),
     path('get-user-profile/', get_profile, name="api-get-user-profile"),
+    path('suggested-buddies/', suggested_buddies, name='api-suggested-buddies'),
     path('coins', get_coins, name='api-get-coins'),
 ]

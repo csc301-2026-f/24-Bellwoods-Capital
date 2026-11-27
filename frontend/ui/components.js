@@ -123,7 +123,7 @@ export const scrollThumb = (view, content, offset, minThumb = 24) => {
 export const Field = React.forwardRef(({
     label, value, onChangeText, placeholder, error, helper, helperColor = colors.ink2, secure = false,
     trailing, multiline = false, fixedHeight, style, inputStyle, autoFocus,
-    onScroll, onContentSizeChange, onLayout, ...inputProps
+    onScroll, onContentSizeChange, onLayout, onFocus, onBlur, ...inputProps
 }, ref) => {
     // fixedHeight (multiline only): the box stays this tall and its text scrolls inside it,
     // instead of growing with every line and swallowing the page's scroll gestures.
@@ -154,8 +154,14 @@ export const Field = React.forwardRef(({
                     placeholderTextColor={colors.muted}
                     secureTextEntry={secure && hidden}
                     selectionColor={colors.accent}
-                    onFocus={() => setFocused(true)}
-                    onBlur={() => setFocused(false)}
+                    onFocus={(e) => {
+                        setFocused(true);
+                        onFocus?.(e);
+                    }}
+                    onBlur={(e) => {
+                        setFocused(false);
+                        onBlur?.(e);
+                    }}
                     multiline={multiline}
                     textAlignVertical={multiline ? "top" : "center"}
                     scrollEnabled={fixed ? true : undefined}
@@ -438,7 +444,7 @@ export const IconWell = ({icon, color = colors.ink2, bg = colors.sunken, size: d
 );
 
 /** One row in a quest list: category thumbnail, title, meta line, and a trailing element. */
-export const QuestRow = ({title, meta, category = "focus", onPress, onLongPress, right, titleColor, testID,
+export const QuestRow = ({title, meta, category = "focus", image, onPress, onLongPress, right, titleColor, testID,
                              accessibilityLabel, accessibilityHint, accessibilityRole, accessibilityState}) => (
     <PressScale
         testID={testID}
@@ -455,7 +461,7 @@ export const QuestRow = ({title, meta, category = "focus", onPress, onLongPress,
         scaleTo={0.98}
         contentStyle={({pressed}) => [styles.questRow, {opacity: pressed ? 0.75 : 1}]}
     >
-        <Illustration name={category} width={56} height={56} radius={radius.thumb}/>
+        <Illustration name={category} uri={image} width={56} height={56} radius={radius.thumb}/>
         <View style={{flex: 1, gap: 2}}>
             <Txt variant="bodyStrong" color={titleColor} numberOfLines={1}>{title}</Txt>
             {meta ? <Txt variant="caption" color={colors.ink2} numberOfLines={1}>{meta}</Txt> : null}

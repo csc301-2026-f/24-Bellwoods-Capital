@@ -1,7 +1,7 @@
 import React from "react";
 import {waitFor} from "@testing-library/react-native";
 import ChatScreen from "../screens/buddies/ChatScreen";
-import {renderScreen} from "./helpers/renderScreen";
+import {makeNavigation, renderScreen} from "./helpers/renderScreen";
 
 jest.mock("@react-navigation/native", () => require("./helpers/renderScreen").mockNavigation());
 jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
@@ -25,7 +25,7 @@ it("adds submitted quests from invite and legacy shares, but skips explicit shar
         updateChatLastAccessTime: jest.fn(),
     };
 
-    renderScreen(ChatScreen, {network, params: {chat_id: "c1", chat_members: [{username: "me"}, {username: "sam"}]}});
+    renderScreen(ChatScreen, {network, navigation: makeNavigation({isFocused: () => true}), params: {chat_id: "c1", chat_members: [{username: "me"}, {username: "sam"}]}});
 
     await waitFor(() => expect(addSharedQuest).toHaveBeenCalledTimes(2));
     expect(addSharedQuest).toHaveBeenNthCalledWith(1, 10);

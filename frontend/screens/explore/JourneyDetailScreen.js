@@ -5,7 +5,7 @@ import {useFocusEffect} from "@react-navigation/native";
 import {NetworkContext} from "../../contexts/Networking";
 import {Button, Divider, Icon, IconButton, Illustration, Tag, Txt, colors} from "../../ui";
 import {categoryForJourney} from "../../theme/tokens";
-import {difficultyLabel, journeyLabel, minutesLabel, paragraph} from "../../utils/questHelpers";
+import {difficultyLabel, journeyLabel, journeyPhoto, minutesLabel, paragraph} from "../../utils/questHelpers";
 
 /** Journey detail (Figma: 04 Journey detail): the path through the journey, done / today / upcoming. */
 const JourneyDetailScreen = ({route, navigation}) => {
@@ -66,7 +66,7 @@ const JourneyDetailScreen = ({route, navigation}) => {
     return (
         <View style={{flex: 1, backgroundColor: colors.canvas}}>
             <ScrollView contentContainerStyle={{paddingBottom: 24}} showsVerticalScrollIndicator={false}>
-                <Illustration name={category} height={260}/>
+                <Illustration name={category} uri={journeyPhoto(journey)} height={260}/>
                 <View style={{position: "absolute", top: insets.top + 8, left: 20, right: 20, flexDirection: "row"}}>
                     <IconButton icon="arrow-left" filled onPress={() => navigation.goBack()} accessibilityLabel="Back"/>
                     <View style={{flex: 1}}/>
@@ -90,7 +90,8 @@ const JourneyDetailScreen = ({route, navigation}) => {
                             return (
                                 <View key={q.id}>
                                     {i > 0 ? <Divider/> : null}
-                                    <Pressable onPress={() => openQuest(q, i)}
+                                    <Pressable onPress={() => openQuest(q, i)} accessibilityRole="button"
+                                               accessibilityLabel={`Day ${i + 1}: ${q.name}${state === "done" ? ", done" : state === "now" ? ", today" : ""}`}
                                                style={({pressed}) => ({flexDirection: "row", alignItems: "center",
                                                    gap: 14, paddingVertical: 11, opacity: pressed ? 0.6 : 1})}>
                                         <DayDot n={i + 1} state={state}/>

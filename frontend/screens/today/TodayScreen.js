@@ -8,16 +8,20 @@ import {
 } from "../../ui";
 import {
     categoryForQuest, completedToday, difficultyLabel, greeting, journeyByQuestId, journeyLabel, lastSevenDays,
-    longDate, minutesLabel, questMeta, realText, shortTime,
+    longDate, minutesLabel, questMeta, questPhoto, realText, shortJourneyName, shortTime,
 } from "../../utils/questHelpers";
-import {summarizeJourney, wantMoreToday} from "./wantMoreToday";
+import {summarizeJourney, upNextInJourney, wantMoreToday} from "./wantMoreToday";
 
-/** Next unfinished quest for every active journey, in the order the server returned them. */
-const loadJourneySummaries = async (context) => {
+// Most active journeys a user has at once is small, but cap the progress requests anyway.
+const MAX_JOURNEYS = 5;
+
+/** Progress in each active journey, in the order the server returned them (first is the one Today leads with). */
+export const activeJourneyQuests = async (context) => {
     const active = await context.getActiveJourneys();
     if (!Array.isArray(active) || active.length === 0) return [];
-    return Promise.all(active.map(async (journey) => {
-        const progress = await context.getJourneyProgress(journey.id);
+    return Promise.all(active.slice(0, MAX_JOURNEYS).map(async (journey, i) => {
+        // One "no connection" alert is enough when you're offline.
+        const progress = await context.getJourneyProgress(journey.id, {quiet: i > 0});
         return summarizeJourney(journey, progress);
     }));
 };
@@ -38,31 +42,27 @@ const TodayScreen = ({navigation}) => {
     const context = useContext(NetworkContext);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
-    const [data, setData] = useState({history: [], journeyInfo: null, picks: [], quests: [], moreToday: []});
+    const [data, setData] = useState({history: [], journeys: [], picks: [], quests: [], moreToday: []});
 
     const load = useCallback(async () => {
         try {
-            const [history, summaries, quests] = await Promise.all([
+            const [history, journeys, quests] = await Promise.all([
                 context.fetchQuestHistory(),
-                loadJourneySummaries(context),
+                activeJourneyQuests(context),
                 context.getFeaturedQuests(),
                 context.getStreak(),
                 context.journeys?.length ? null : context.getFeaturedJourneys(),
             ]);
-            const journeyMore = wantMoreToday(summaries);
+            const doneToday = completedToday(history);
+            const journeyMore = wantMoreToday(journeys, [], doneToday);
             let moreToday = journeyMore;
             // Recommendations only fill the gap. They stay labelled, and they do not replace a journey quest.
-            if (!journeyMore.length && typeof context.getRecommendedQuests === "function") {
-                const recommended = await context.getRecommendedQuests(2);
-                moreToday = wantMoreToday([], Array.isArray(recommended) ? recommended : []);
+            // "Want more today?" only shows once you've done a quest today, so don't fetch them before that.
+            if (!journeyMore.length && doneToday.length && typeof context.getRecommendedQuests === "function") {
+                const recommended = await context.getRecommendedQuests(4);
+                moreToday = wantMoreToday([], Array.isArray(recommended) ? recommended : [], doneToday);
             }
-            setData({
-                history,
-                journeyInfo: summaries[0] || null,
-                quests: quests || [],
-                picks: dailyPick(quests, history),
-                moreToday,
-            });
+            setData({history, journeys, quests: quests || [], picks: dailyPick(quests, history), moreToday});
         } catch (e) {
             console.log("Today failed to load", e);
         } finally {
@@ -76,7 +76,8 @@ const TodayScreen = ({navigation}) => {
     }, [load]));
 
     const journeyMap = journeyByQuestId(context.journeys);
-    const {history, journeyInfo, picks, moreToday} = data;
+    const {history, journeys, picks, moreToday} = data;
+    const journeyInfo = journeys[0] || null;
     const today = completedToday(history);
     const streak = context.streak?.streak || 0;
     const best = context.streak?.longest_streak || 0;
@@ -85,6 +86,10 @@ const TodayScreen = ({navigation}) => {
     const hero = journeyInfo?.next || picks[0];
     const heroJourney = journeyInfo?.next ? journeyInfo.journey : null;
     const heroCategory = hero ? categoryForQuest(hero, journeyMap, heroJourney) : "focus";
+
+    // The lead journey's next quest, skipping ones already done today (progress may not show them yet).
+    // Null when you've already done all of its remaining quests today.
+    const journeyNext = upNextInJourney(journeyInfo, today);
 
     const openQuest = (quest, journey = null) => navigation.navigate("Quest Details", {quest, journey});
 
@@ -142,7 +147,7 @@ const TodayScreen = ({navigation}) => {
                 </Card>
             ) : hero ? (
                 <Card>
-                    <Illustration name={heroCategory} height={132}/>
+                    <Illustration name={heroCategory} uri={questPhoto(hero)} height={132}/>
                     <View style={{padding: 18, paddingTop: 16, gap: 8}}>
                         <View style={{flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap"}}>
                             <Tag label={journeyLabel(hero, journeyMap, heroJourney)} category={heroCategory}/>
@@ -168,15 +173,17 @@ const TodayScreen = ({navigation}) => {
             ) : null}
 
             {journeyInfo ? (
-                <Pressable onPress={() => navigation.navigate("Journey Details", {journey: journeyInfo.journey})}>
+                <Pressable onPress={() => navigation.navigate("Journey Details", {journey: journeyInfo.journey})}
+                           accessibilityRole="button"
+                           accessibilityLabel={`View journey: ${journeyInfo.journey.name}, ${journeyInfo.done} of ${journeyInfo.total} quests done`}>
                     <Card padded style={{gap: 12}}>
                         <View style={{flexDirection: "row", alignItems: "center", gap: 10}}>
                             <View style={{flex: 1, gap: 2}}>
                                 <Txt variant="bodyStrong">{journeyInfo.journey.name}</Txt>
                                 <Txt variant="caption" color={colors.ink2} numberOfLines={1}>
-                                    {journeyInfo.next
-                                        ? `Next: ${(today.length && journeyInfo.after ? journeyInfo.after : journeyInfo.next).name}`
-                                        : "All quests done"}
+                                    {!journeyInfo.next ? "All quests done"
+                                        : journeyNext ? `Next: ${journeyNext.name}`
+                                            : "All caught up today"}
                                 </Txt>
                             </View>
                             <Txt variant="smallStrong">{journeyInfo.done} of {journeyInfo.total}</Txt>
@@ -210,13 +217,15 @@ const TodayScreen = ({navigation}) => {
                             <Txt variant="smallStrong" color={colors.ink2}>See all</Txt>
                         </Pressable>
                     </View>
-                    {moreToday.map((item) => (
-                        <QuestRow key={`${item.kind}-${item.quest.id}`} title={item.quest.name}
-                                  meta={item.kind === "recommendation"
-                                      ? ["Recommended", minutesLabel(item.quest.estimated_time), difficultyLabel(item.quest.difficulty)].filter(Boolean).join(" · ")
-                                      : questMeta(item.quest, journeyMap, item.journey)}
-                                  category={categoryForQuest(item.quest, journeyMap, item.journey)}
-                                  onPress={() => openQuest(item.quest, item.journey)}/>
+                    {moreToday.map(({quest: q, journey, kind}) => (
+                        <QuestRow key={`${kind}-${q.id}`} title={q.name}
+                                  meta={kind === "recommendation"
+                                      ? ["Recommended", minutesLabel(q.estimated_time), difficultyLabel(q.difficulty)]
+                                          .filter(Boolean).join(" · ")
+                                      : [`Next in ${shortJourneyName(journey.name)}`, minutesLabel(q.estimated_time)]
+                                          .filter(Boolean).join(" · ")}
+                                  category={categoryForQuest(q, journeyMap, journey)} image={questPhoto(q)}
+                                  onPress={() => openQuest(q, journey)}/>
                     ))}
                 </View>
             ) : null}

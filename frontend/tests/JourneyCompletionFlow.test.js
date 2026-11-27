@@ -49,7 +49,7 @@ describe('journey celebration completion flow', () => {
     );
     const submit = async view => {
         if (view.queryByTestId('save-feedback') === null) {
-            await act(async () => { fireEvent.press(view.getByLabelText('Great')); });
+            await act(async () => { fireEvent(view.getByLabelText('Rate your feeling after completing the quest'), 'onRNCSliderValueChange', {nativeEvent: {value: 8}}); });
         }
         await act(async () => { fireEvent.press(view.getByTestId('save-feedback')); });
     };

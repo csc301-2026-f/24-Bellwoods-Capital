@@ -3,10 +3,14 @@ import {Alert, Pressable, View} from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import {NetworkContext} from "../../contexts/Networking";
 import {
-    Avatar, Button, Card, Divider, Field, Icon, IconButton, Loading, NavBar, Screen, Sheet, Toast, Txt, colors,
-    initialsFor, tintFor,
+    Avatar, Button, Card, Divider, Field, Icon, IconButton, Illustration, Loading, NavBar, Screen, Segmented, Sheet,
+    Toast, Txt, QuestRow, colors, initialsFor, tintFor,
 } from "../../ui";
 import {chatWithBuddy} from "./BuddyRequestsScreen";
+import {ACCESS} from "../../components/FormBits";
+import {
+    categoryForQuest, difficultyLabel, journeyByQuestId, minutesLabel, questMeta, questPhoto,
+} from "../../utils/questHelpers";
 
 // Must match MAX_BIO_LENGTH, MAX_PRONOUNS and MAX_PRONOUN_LENGTH in backend/users/views.py.
 const MAX_BIO_LENGTH = 150;
@@ -14,9 +18,12 @@ const MAX_PRONOUNS = 4;
 const MAX_PRONOUN_LENGTH = 10;
 
 // Profile (Figma: 12 More screens → Buddy profile, Edit profile).
-// With a `username` param that isn't you, shows that person's profile; otherwise edits your own.
+// With a `username` param (yours too), shows that person's profile as buddies see it; otherwise edits your own.
 
 const BADGES = ["check", "star", "flame", "sun", "users", "heart", "path", "trophy"];
+
+// Created quests only a buddie can see 
+const BUDDIES_ONLY = ACCESS.find((a) => a.value === 2);
 
 const Stat = ({value, label}) => (
     <Card style={{flex: 1, padding: 14, borderRadius: 18, gap: 2}}>
@@ -25,126 +32,17 @@ const Stat = ({value, label}) => (
     </Card>
 );
 
-const Section = ({title, children}) => (
-    <View style={{gap: 10}}>
-        <Txt variant="bodyStrong">{title}</Txt>
-        {children}
-    </View>
-);
+// One tab per section, so the profile doesn't turn into one long scroll (#134). #98 adds Favourites.
+const PROFILE_TABS = ["Achievements", "Quests", "Favourites"];
 
-const BuddyProfile = ({navigation, username}) => {
-    const context = useContext(NetworkContext);
-    const [person, setPerson] = useState(null);
-    const [isBuddy, setIsBuddy] = useState(false);
-    const [menuOpen, setMenuOpen] = useState(false);
-    const [busy, setBusy] = useState(false);
-    const [toast, setToast] = useState(null);
-
-    useEffect(() => {
-        (async () => {
-            const [buddy, profile] = await Promise.all([
-                context.fetchBuddyByUsername(context.username, username), context.fetchUserByUsername(username),
-            ]);
-            setIsBuddy(!!buddy);
-            setPerson(profile || {});
-        })();
-    }, [username]);
-
-    const message = async () => {
-        setBusy(true);
-        try {
-            const chat = await chatWithBuddy(context, username);
-            if (chat?.chat_id) navigation.navigate("Chat", {chat_id: chat.chat_id, name: username});
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    const removeBuddy = () => {
-        setMenuOpen(false);
-        Alert.alert(`Remove ${person?.firstname || username}?`, "You’ll stop seeing each other’s streaks and chats.", [
-            {text: "Cancel", style: "cancel"},
-            {text: "Remove", style: "destructive", onPress: async () => {
-                try {
-                    await context.removeBuddy(username);
-                    navigation.goBack();
-                } catch (e) {
-                    Alert.alert("Couldn’t remove buddy", "Please try again.");
-                }
-            }},
-        ]);
-    };
-
-    const addQuest = async (quest) => {
-        const resp = await context.addSharedQuest(quest.id);
-        setToast(resp?.error ? resp.error : "Added to your library under Shared");
-    };
-
-    if (!person) {
-        return <Screen header={<NavBar title="" onBack={() => navigation.goBack()}/>}><Loading/></Screen>;
-    }
-
-    const name = `${person.firstname || ""} ${person.lastname || ""}`.trim() || username;
-    const achievements = Array.isArray(person.achievements) ? person.achievements : [];
-    const quests = Array.isArray(person.public_quests) ? person.public_quests : [];
-    const questsDone = person.xp_carryover != null ? Math.ceil(person.xp_carryover / 10) : null;
-    // The server leaves out the level and stats when the profile is private and you aren't their buddy.
-    const locked = !!person.is_private && person.level === undefined;
-
+const ProfileTabs = ({achievements, quests, addQuest, favourites, who, navigation}) => {
+    const [tab, setTab] = useState(0);
+    const tabName = PROFILE_TABS[tab];
+    const journeyMap = journeyByQuestId(useContext(NetworkContext).journeys);
     return (
-        <Screen
-            scroll
-            header={<NavBar title="" onBack={() => navigation.goBack()}
-                            right={isBuddy ? <IconButton icon="dots-three" accessibilityLabel="More options"
-                                                         onPress={() => setMenuOpen(true)}/> : null}/>}
-            overlay={<Toast visible={!!toast} text={toast || ""} onHide={() => setToast(null)}/>}
-            contentStyle={{gap: 18}}
-        >
-            <View style={{alignItems: "center", gap: 6}}>
-                <Avatar uri={person.profile_picture} size={88} category={tintFor(username)}
-                        initials={initialsFor(person.firstname, person.lastname, username)}/>
-                <Txt variant="title" align="center" style={{marginTop: 6}}>{name}</Txt>
-                <Txt variant="small" color={colors.ink2}
-                     accessibilityLabel={[`@${username}`, person.pronouns?.length ? `Pronouns: ${person.pronouns.join(", ")}` : null,
-                         isBuddy ? "Your buddy" : null].filter(Boolean).join(", ")}>
-                    @{username}{person.pronouns?.length ? ` · ${person.pronouns.join("/")}` : ""}{isBuddy ? " · Your buddy" : ""}
-                </Txt>
-            </View>
-
-            {isBuddy ? (
-                <Button title="Message" icon="chat-circle" loading={busy} onPress={message}/>
-            ) : (
-                <Button title="Add buddy" icon="user-plus" onPress={() => context.sendBuddyRequest(username)}/>
-            )}
-
-            {locked ? null : (
-            <View style={{flexDirection: "row", gap: 10}}>
-                <Stat value={person.level} label="Level"/>
-                <Stat value={questsDone} label="Quests done"/>
-                <Stat value={person.xp_carryover} label="XP this month"/>
-            </View>
-            )}
-
-            {person.bio ? (
-                <Card padded style={{gap: 6}}>
-                    <Txt variant="captionStrong" color={colors.ink2}>About</Txt>
-                    <Txt>{person.bio}</Txt>
-                </Card>
-            ) : null}
-
-            {locked ? (
-                <Card padded style={{alignItems: "center", gap: 8, paddingVertical: 24}}>
-                    <View style={{width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center",
-                        backgroundColor: colors.sunken}}>
-                        <Icon name="lock-simple" size={22} color={colors.ink2}/>
-                    </View>
-                    <Txt variant="bodyStrong" align="center" accessibilityRole="header">This profile is private</Txt>
-                    <Txt variant="small" color={colors.ink2} align="center">
-                        Add {person.firstname || `@${username}`} as a buddy to see their level, stats and achievements.
-                    </Txt>
-                </Card>
-            ) : (<>
-            <Section title="Achievements">
+        <View style={{gap: 10}}>
+            <Segmented options={PROFILE_TABS} value={tab} onChange={setTab}/>
+            {tabName === "Achievements" ? <>
                 {achievements.length ? (
                     <Card style={{paddingHorizontal: 16}}>
                         {achievements.map((a, i) => {
@@ -173,22 +71,209 @@ const BuddyProfile = ({navigation, username}) => {
                 ) : (
                     <Txt variant="small" color={colors.ink2}>No achievements yet.</Txt>
                 )}
-            </Section>
-
-            <Section title="Public quests">
+            </> : null}
+            {tabName === "Quests" ? <>
                 {quests.length ? quests.map((q, i) => (
                     <Card key={q.id || i} padded style={{gap: 8}}>
+                        {questPhoto(q) ? (
+                            <Illustration uri={questPhoto(q)} height={140} radius={14} style={{marginBottom: 4}}/>
+                        ) : null}
                         <Txt variant="cardTitle">{q.name}</Txt>
                         <Txt variant="caption" color={colors.ink2}>
-                            {[q.estimated_time ? `${q.estimated_time} min` : null, q.difficulty].filter(Boolean).join(" · ")}
+                            {[minutesLabel(q.estimated_time), difficultyLabel(q.difficulty),
+                                BUDDIES_ONLY && q.access === BUDDIES_ONLY.value ? BUDDIES_ONLY.label : null].filter(Boolean).join(" · ")}
                         </Txt>
                         {q.instructions ? <Txt variant="small" color={colors.ink2} numberOfLines={4}>{q.instructions}</Txt> : null}
-                        <Button small inline variant="secondary" icon="plus" title="Add to my library"
-                                style={{marginTop: 4}} onPress={() => addQuest(q)}/>
+                        {addQuest ? <Button small inline variant="secondary" icon="plus" title="Add to my library"
+                                style={{marginTop: 4}} onPress={() => addQuest(q)}/> : null}
                     </Card>
                 )) : <Txt variant="small" color={colors.ink2}>No public quests yet.</Txt>}
-            </Section>
-            </>)}
+            </> : null}
+            {tabName === "Favourites" ? <>
+                {!Array.isArray(favourites) ? (
+                    <Txt variant="small" color={colors.ink2}>{`Only ${who}’s buddies can see their favourites.`}</Txt>
+                ) : favourites.length ? (
+                    <Card style={{paddingHorizontal: 16}}>
+                        {favourites.map((q, i) => (
+                            <View key={`${q.is_user_quest ? "made" : "built-in"}-${q.id}`}>
+                                {i ? <Divider/> : null}
+                                <QuestRow title={q.name} meta={questMeta(q, journeyMap)}
+                                          category={categoryForQuest(q, journeyMap)} image={questPhoto(q)}
+                                          onPress={() => navigation.navigate("Quest Details", {quest: q, journey: null})}/>
+                            </View>
+                        ))}
+                    </Card>
+                ) : (
+                    <Txt variant="small" color={colors.ink2}>No favourites yet.</Txt>
+                )}
+            </> : null}
+        </View>
+    );
+};
+
+const BuddyProfile = ({navigation, username}) => {
+    const context = useContext(NetworkContext);
+    const [person, setPerson] = useState(null);
+    const [isBuddy, setIsBuddy] = useState(false);
+    const [menuOpen, setMenuOpen] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [toast, setToast] = useState(null);
+    // "sent" once you've asked them, "received" if they asked you first.
+    const [requestStatus, setRequestStatus] = useState(null);
+    const [requesting, setRequesting] = useState(false);
+
+    useEffect(() => {
+        (async () => {
+            const [buddy, profile] = await Promise.all([
+                context.fetchBuddyByUsername(context.username, username), context.fetchUserByUsername(username),
+            ]);
+            setIsBuddy(!!buddy);
+            setRequestStatus(profile?.request_status || null);
+            setPerson(profile || {});
+        })();
+    }, [username]);
+
+    const addBuddy = async () => {
+        if (requesting) return;
+        setRequesting(true);
+        try {
+            const result = await context.sendBuddyRequest(username, {quiet: true});
+            if (result === "sent") {
+                setRequestStatus("sent");
+                setToast("Buddy request sent");
+            } else if (result === "buddies" || result === "already_buddies") {
+                setIsBuddy(true);
+                setRequestStatus(null);
+                setToast(`You and ${person?.firstname || username} are now buddies`);
+                // Same as accepting from Buddy requests: start a chat with them.
+                if (result === "buddies") chatWithBuddy(context, username).catch(() => null);
+                context.fetchBuddyRequest({notify: false});
+            } else {
+                Alert.alert("Couldn’t send the request", "Check your connection and try again.");
+            }
+        } finally {
+            setRequesting(false);
+        }
+    };
+
+    const message = async () => {
+        setBusy(true);
+        try {
+            const chat = await chatWithBuddy(context, username);
+            // Clear notification-only flags if navigation reuses this conversation's route.
+            if (chat?.chat_id) navigation.navigate("Chat", {chat_id: chat.chat_id, name: username,
+                fromNotification: false, notificationIdentifier: undefined});
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const removeBuddy = () => {
+        setMenuOpen(false);
+        Alert.alert(`Remove ${person?.firstname || username}?`, "You’ll stop seeing each other’s streaks and chats.", [
+            {text: "Cancel", style: "cancel"},
+            {text: "Remove", style: "destructive", onPress: async () => {
+                try {
+                    await context.removeBuddy(username);
+                    navigation.goBack();
+                } catch (e) {
+                    Alert.alert("Couldn’t remove buddy", "Please try again.");
+                }
+            }},
+        ]);
+    };
+
+    const addQuest = async (quest) => {
+        const resp = await context.addSharedQuest(quest.id);
+        setToast(resp?.error ? resp.error : "Added to your library. You can find it in You → Shared quests.");
+    };
+
+    if (!person) {
+        return <Screen header={<NavBar title="" onBack={() => navigation.goBack()}/>}><Loading/></Screen>;
+    }
+
+    const name = `${person.firstname || ""} ${person.lastname || ""}`.trim() || username;
+    const achievements = Array.isArray(person.achievements) ? person.achievements : [];
+    const quests = Array.isArray(person.public_quests) ? person.public_quests : [];
+    // The server leaves out the level and stats when the profile is buddies-only and you aren't their buddy,
+    // or when it's only-me and you aren't them.
+    const locked = !!person.profile_visibility && person.profile_visibility !== "public" && person.level === undefined;
+    const who = person.firstname || `@${username}`;
+    const isMe = username === context.username;
+    const lockedMessage = person.profile_visibility === "only_me"
+        ? `${who} keeps their level, stats and achievements to themselves.`
+        : `Add ${who} as a buddy to see their level, stats and achievements.`;
+
+    return (
+        <Screen
+            scroll
+            header={<NavBar title="" onBack={() => navigation.goBack()}
+                            right={isBuddy ? <IconButton icon="dots-three" accessibilityLabel="More options"
+                                                         onPress={() => setMenuOpen(true)}/> : null}/>}
+            overlay={<Toast visible={!!toast} text={toast || ""} duration={4000} onHide={() => setToast(null)}/>}
+            contentStyle={{gap: 18}}
+        >
+            <View style={{alignItems: "center", gap: 6}}>
+                <Avatar uri={person.profile_picture} size={88} category={tintFor(username)}
+                        initials={initialsFor(person.firstname, person.lastname, username)}/>
+                <Txt variant="title" align="center" style={{marginTop: 6}}>{name}</Txt>
+                <Txt variant="small" color={colors.ink2}
+                     accessibilityLabel={[`@${username}`, person.pronouns?.length ? `Pronouns: ${person.pronouns.join(", ")}` : null,
+                         isBuddy ? "Your buddy" : null].filter(Boolean).join(", ")}>
+                    @{username}{person.pronouns?.length ? ` · ${person.pronouns.join("/")}` : ""}{isBuddy ? " · Your buddy" : ""}
+                </Txt>
+            </View>
+
+            {isMe ? (
+                <View style={{gap: 6}}>
+                    <Button title="Edit profile" icon="pencil-simple" variant="secondary"
+                            onPress={() => navigation.replace("Profile")}/>
+                    <Txt variant="small" color={colors.ink2} align="center">
+                        {person.profile_visibility === "only_me"
+                            ? "Your profile is set to Only me, so others only see your name and bio."
+                            : "This is how your buddies see your profile."}
+                    </Txt>
+                </View>
+            ) : isBuddy ? (
+                <Button title="Message" icon="chat-circle" loading={busy} onPress={message}/>
+            ) : (
+                requestStatus === "sent" ? (
+                    <Button title="Request sent" icon="check" variant="secondary" disabled
+                            accessibilityHint="Waiting for them to accept"/>
+                ) : (
+                    <Button title={requestStatus === "received" ? "Accept buddy request" : "Add buddy"} icon="user-plus"
+                            loading={requesting} onPress={addBuddy}/>
+                )
+            )}
+
+            {locked ? null : (
+            <View style={{flexDirection: "row", gap: 10}}>
+                <Stat value={person.level} label="Level"/>
+                <Stat value={person.num_quests_completed} label="Quests done"/>
+                <Stat value={person.monthly_xp} label="XP this month"/>
+            </View>
+            )}
+
+            {person.bio ? (
+                <Card padded style={{gap: 6}}>
+                    <Txt variant="captionStrong" color={colors.ink2}>About</Txt>
+                    <Txt>{person.bio}</Txt>
+                </Card>
+            ) : null}
+
+            {locked ? (
+                <Card padded style={{alignItems: "center", gap: 8, paddingVertical: 24}}>
+                    <View style={{width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center",
+                        backgroundColor: colors.sunken}}>
+                        <Icon name="lock-simple" size={22} color={colors.ink2}/>
+                    </View>
+                    <Txt variant="bodyStrong" align="center" accessibilityRole="header">This profile is private</Txt>
+                    <Txt variant="small" color={colors.ink2} align="center">{lockedMessage}</Txt>
+                </Card>
+            ) : (
+                <ProfileTabs achievements={achievements} quests={quests} addQuest={isMe ? null : addQuest}
+                             favourites={person.favourite_quests} who={who} navigation={navigation}/>
+            )}
 
             <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)} gap={6}>
                 <Pressable onPress={removeBuddy} accessibilityRole="button"
@@ -383,16 +468,15 @@ const EditProfile = ({navigation}) => {
                    autoCapitalize="none" helper="We’ll send a link to confirm a new email."/>
             <Field label="Phone number" value={form.phone} onChangeText={(v) => set("phone")(v.replace(/[^\d]/g, ""))}
                    keyboardType="number-pad" maxLength={10} error={errors.phone}
-                   helper="Optional. Lets buddies find you from their contacts."/>
+                   helper="Optional."/>
             <Button title="Save changes" loading={saving} onPress={save} style={{marginTop: 4}}/>
         </Screen>
     );
 };
 
 const ProfileScreen = ({navigation, route}) => {
-    const context = useContext(NetworkContext);
     const username = route.params?.username;
-    return username && username !== context.username
+    return username
         ? <BuddyProfile navigation={navigation} username={username}/>
         : <EditProfile navigation={navigation}/>;
 };

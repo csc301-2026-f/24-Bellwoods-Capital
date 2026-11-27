@@ -4,7 +4,7 @@ import {View} from "react-native";
 import {NetworkContext} from "../../contexts/Networking";
 import {Button, Card, Icon, Illustration, Loading, Ring, Screen, Txt, colors} from "../../ui";
 import {categoryForJourney} from "../../theme/tokens";
-import {realText} from "../../utils/questHelpers";
+import {amountLabel, journeyPhoto, questCount, realText} from "../../utils/questHelpers";
 import QuestCompletionCelebration from "../../components/QuestCompletionCelebration";
 import JourneyCompletionCelebration from "../../components/celebrations/JourneyCompletionCelebration";
 import useJourneyCelebration from "../../hooks/useJourneyCelebration";
@@ -15,7 +15,9 @@ import useJourneyCelebration from "../../hooks/useJourneyCelebration";
  */
 const QuestCompleteScreen = ({route, navigation}) => {
     const context = useContext(NetworkContext);
-    const {quest, journey, answer, oldXp = 0, oldLevel = 1, oldXpRequirement = 100, oldCoins} = route.params;
+    const {
+        quest, journey, answer, oldXp = 0, oldLevel = 1, oldXpRequirement = 100, oldCoins, numericTotal,
+    } = route.params;
     const [meta, setMeta] = useState(null);
     const [coins, setCoins] = useState(null);
     const [next, setNext] = useState(null);
@@ -49,13 +51,17 @@ const QuestCompleteScreen = ({route, navigation}) => {
     const coinGain = typeof oldCoins === "number" && typeof coins === "number" ? coins - oldCoins : null;
     const streak = context.streak?.streak || 0;
     const note = realText(answer);
+    const count = typeof numericTotal === "number" ? questCount(quest) : null;
 
+    const backToToday = () => {
+        navigation.popToTop();
+        navigation.navigate("TodayTab", {screen: "Today"});
+    };
     const done = () => {
         if (quest.is_unlocked) {
             navigation.navigate("Shop");
         } else {
-            navigation.popToTop();
-            navigation.navigate("TodayTab", {screen: "Today"});
+            backToToday();
         }
     };
 
@@ -79,6 +85,10 @@ const QuestCompleteScreen = ({route, navigation}) => {
                             accessibilityHint="Opens quest sharing options"
                             onPress={() => navigation.navigate("Share Quest", {quest, journey, answer,
                                 purpose: "share", journeyCompleted: journeyFinished})}/>
+                    {quest.is_unlocked ? (
+                        <Button title="Back to Today" variant="ghost" onPress={backToToday}
+                                accessibilityHint="Returns to Today"/>
+                    ) : null}
                 </>
             )}
         >
@@ -113,6 +123,12 @@ const QuestCompleteScreen = ({route, navigation}) => {
                     </Txt>
                 </Card>
             </View>
+            {count ? (
+                <Card padded style={{alignSelf: "stretch", gap: 4}} testID="count-total">
+                    <Txt variant="caption" color={colors.ink2}>{count.label} · your total</Txt>
+                    <Txt variant="bodyStrong">{amountLabel(numericTotal, count)}</Txt>
+                </Card>
+            ) : null}
             {note ? (
                 <Card padded style={{alignSelf: "stretch", gap: 6}}>
                     <Txt variant="caption" color={colors.ink2}>Response</Txt>
@@ -121,7 +137,7 @@ const QuestCompleteScreen = ({route, navigation}) => {
             ) : null}
             {journey && next ? (
                 <View style={{flexDirection: "row", alignItems: "center", gap: 12, alignSelf: "stretch", padding: 4}}>
-                    <Illustration name={categoryForJourney(journey.name)} width={44} height={44} radius={12}/>
+                    <Illustration name={categoryForJourney(journey.name)} uri={journeyPhoto(journey)} width={44} height={44} radius={12}/>
                     <View style={{flex: 1}}>
                         <Txt variant="caption" color={colors.ink2}>Up next in {journey.name}</Txt>
                         <Txt variant="smallStrong">{next.name} · tomorrow</Txt>

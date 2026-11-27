@@ -46,6 +46,17 @@ class SubmittedPlaylistQuestSerializer(AbstractQuestSerializer):
         model = SubmittedQuest
         fields = AbstractQuestSerializer.Meta.fields
 
+class ProfileQuestSerializer(SubmittedPlaylistQuestSerializer):
+    """A quest on its creator's profile: the playlist fields (no email or username) plus who can see it.
+    is_user_quest marks it as one a person made, so the app shows its photo."""
+    is_user_quest = serializers.SerializerMethodField()
+
+    class Meta(SubmittedPlaylistQuestSerializer.Meta):
+        fields = SubmittedPlaylistQuestSerializer.Meta.fields + ['access', 'is_user_quest']
+
+    def get_is_user_quest(self, obj):
+        return True
+
 class JourneySerializer(TaggitSerializer, serializers.ModelSerializer):
 
     tags = TagListSerializerField()

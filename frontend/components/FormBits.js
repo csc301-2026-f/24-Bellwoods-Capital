@@ -11,7 +11,11 @@ export const ACCESS = [
     {value: 3, label: "Only you", caption: "Visible in your library", icon: "lock-simple"},
 ];
 
-/** Dashed cover box. Tapping picks an image; once set it shows the image with Change / Remove. */
+/**
+ * Dashed cover box. Tapping picks an image; once set it shows the image with Change / Remove.
+ * Note: images are stored on Cloudinary, which rejects files over 10 MB (10485760 bytes).
+ * A larger image makes the quest/journey save fail with a 500 from the backend.
+ */
 export const CoverPicker = ({image, onChange}) => {
     const pick = async () => {
         const result = await ImagePicker.launchImageLibraryAsync({
@@ -41,13 +45,15 @@ export const CoverPicker = ({image, onChange}) => {
     );
 };
 
-/** "Who can see this" row that opens a sheet with the three options. */
-export const AccessPicker = ({value, onChange}) => {
+
+/** "Who can see this" row that opens a sheet with the options 
+ * (the quest/journey ones unless others are given). */
+export const AccessPicker = ({value, onChange, options = ACCESS, title = "Who can see this?"}) => {
     const [open, setOpen] = useState(false);
-    const current = ACCESS.find((a) => a.value === value) || ACCESS[2];
+    const current = options.find((a) => a.value === value) || options[options.length - 1];
     return (
         <>
-            <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={`Who can see this: ${current.label}`}
+            <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={`${title.replace("?", "")}: ${current.label}`}
                        style={({pressed}) => ({flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12,
                            paddingHorizontal: 16, borderRadius: 18, borderWidth: 1, borderColor: colors.line,
                            backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1})}>
@@ -59,9 +65,9 @@ export const AccessPicker = ({value, onChange}) => {
                 <Icon name="caret-down" size={18} color={colors.muted}/>
             </Pressable>
             <Sheet visible={open} onClose={() => setOpen(false)}>
-                <Txt variant="cardTitle">Who can see this?</Txt>
+                <Txt variant="cardTitle">{title}</Txt>
                 <View>
-                    {ACCESS.map((a, i) => (
+                    {options.map((a, i) => (
                         <View key={a.value}>
                             {i ? <Divider/> : null}
                             <Pressable onPress={() => {

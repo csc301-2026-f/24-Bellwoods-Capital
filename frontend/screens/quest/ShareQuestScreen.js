@@ -6,7 +6,7 @@ import {
     Avatar, Button, Card, Checkbox, Divider, Field, Icon, Loading, NavBar, QuestRow, Screen, Sheet, Txt,
     colors, initialsFor, tintFor,
 } from "../../ui";
-import {categoryForQuest, journeyByQuestId, questMeta} from "../../utils/questHelpers";
+import {canFavourite, categoryForQuest, journeyByQuestId, questMeta, questPhoto} from "../../utils/questHelpers";
 
 const MESSAGE_LIMIT = 500;
 const INVITE_MESSAGE = "I thought you might enjoy this quest. Want to give it a try?";
@@ -128,7 +128,7 @@ const ShareQuestScreen = ({navigation, route}) => {
         >
             <Card style={{paddingHorizontal: 16}}>
                 <QuestRow title={quest.name} meta={questMeta(quest, journeyMap)} category={categoryForQuest(quest, journeyMap, journey)}
-                          right={null}/>
+                          image={questPhoto(quest)} right={null}/>
             </Card>
 
             <Field label="Message" value={message} onChangeText={(value) => setMessage(value.slice(0, MESSAGE_LIMIT))}

@@ -72,6 +72,12 @@ class AIGeneratedUserQuestLog(models.Model):
     quest = models.ForeignKey(AIGeneratedUserQuest, on_delete=models.CASCADE)
     last_log = models.DateField(auto_now=True)
 
+class ProfileVisibility(models.TextChoices):
+    """Who can see a profile's level, stats and achievements (name, photo, pronouns and bio are always shown)."""
+    PUBLIC = "public", "Everyone"
+    BUDDIES = "buddies", "Buddies"
+    ONLY_ME = "only_me", "Only me"
+
 class UserMeta(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE)
     profile_picture = models.ImageField(upload_to='assets/profile_pics/', blank=True, null=True)
@@ -82,7 +88,8 @@ class UserMeta(models.Model):
     sex = models.CharField(max_length=1)
     pronouns = ArrayField(models.CharField(max_length=10), size=4, default=list, blank=True)
     bio = models.TextField(blank=True, null=True)
-    is_private = models.BooleanField(default=False)
+    profile_visibility = models.CharField(max_length=10, choices=ProfileVisibility.choices,
+                                          default=ProfileVisibility.PUBLIC)
     pref_alert_time = models.TimeField(auto_now=False, auto_now_add=False,
                                        default=time(hour=9, minute=0, second=0))
     # IANA timezone name (e.g. "America/Toronto") that pref_alert_time and streak days are measured in
