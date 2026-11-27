@@ -2,7 +2,7 @@ import React, {useEffect, useState} from "react";
 import {Image, Linking, Pressable, View} from "react-native";
 import {WebView} from "react-native-webview";
 import {Icon, Txt, colors} from "../ui";
-import {EMBED_ORIGIN, embedHtml, vimeoThumbnail} from "../utils/questVideo";
+import {EMBED_ORIGIN, embedHtml, isPlayerUrl, vimeoThumbnail} from "../utils/questVideo";
 
 /**
  * A quest's video, played inside the app. Shows the thumbnail with a play button first;
@@ -28,6 +28,8 @@ const QuestVideo = ({video, title, testID = "quest-video"}) => {
     const allowLoad = (req) => {
         if (req.isTopFrame === false) return true;
         if (req.url === "about:blank" || req.url.startsWith(EMBED_ORIGIN)) return true;
+        // Android doesn't report which frame a load is for, so also let the player's own pages load by host.
+        if (isPlayerUrl(req.url)) return true;
         Linking.openURL(req.url).catch(() => {});
         return false;
     };

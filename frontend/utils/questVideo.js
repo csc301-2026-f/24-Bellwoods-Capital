@@ -19,7 +19,13 @@ const parseUrl = (url) => {
         parts: m[2].split("/").filter(Boolean),
         param: (name) => {
             const q = query.match(new RegExp(`[?&]${name}=([^&]*)`));
-            return q ? decodeURIComponent(q[1]) : null;
+            if (!q) return null;
+            try {
+                return decodeURIComponent(q[1]);
+            } catch {
+                // A malformed % escape (e.g. "%E0%A4%A") would otherwise crash Quest Details while rendering.
+                return null;
+            }
         },
     };
 };
@@ -103,6 +109,10 @@ export const vimeoThumbnail = async (watchUrl) => {
  * opening the embed URL directly can fail with "Error 153".
  */
 export const EMBED_ORIGIN = "https://localhost";
+
+/** True for the embedded player's own pages (YouTube/Vimeo embeds), which should load inside the frame. */
+export const isPlayerUrl = (url) => /^https:\/\/(www\.)?(youtube\.com|youtube-nocookie\.com)\/embed\//i.test(String(url))
+    || /^https:\/\/player\.vimeo\.com\/video\//i.test(String(url));
 
 export const embedHtml = (embedUrl) => `<!DOCTYPE html>
 <html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">

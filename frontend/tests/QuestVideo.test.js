@@ -119,3 +119,28 @@ describe("parseQuestVideo without the URL API", () => {
         }
     });
 });
+
+describe("review fixes", () => {
+    it("doesn't throw on a malformed % escape in the link", () => {
+        expect(() => parseQuestVideo("https://www.youtube.com/watch?v=%E0%A4%A")).not.toThrow();
+        expect(parseQuestVideo("https://www.youtube.com/watch?v=%E0%A4%A")).toBeNull();
+        expect(parseQuestVideo("https://vimeo.com/134892175?h=%ZZ")).toMatchObject({provider: "vimeo", id: "134892175"});
+    });
+
+    it("lets the player load on Android, where every load is reported as the top frame", () => {
+        const {Linking} = require("react-native");
+        const open = jest.spyOn(Linking, "openURL").mockResolvedValue();
+        const video = parseQuestVideo("https://www.youtube.com/watch?v=KgzLzbd-zT4");
+        const view = render(<QuestVideo video={video} title="Make Your Bed"/>);
+        fireEvent.press(view.getByLabelText("Play video: Make Your Bed"));
+        const allow = view.getByTestId("quest-video-player").props.onShouldStartLoadWithRequest;
+
+        expect(allow({url: video.embedUrl, isTopFrame: true})).toBe(true);
+        expect(allow({url: "https://player.vimeo.com/video/134892175?autoplay=1", isTopFrame: true})).toBe(true);
+        expect(open).not.toHaveBeenCalled();
+        // Links that leave the player (e.g. the YouTube logo) still open outside the app.
+        expect(allow({url: "https://www.youtube.com/watch?v=KgzLzbd-zT4", isTopFrame: true})).toBe(false);
+        expect(open).toHaveBeenCalledWith("https://www.youtube.com/watch?v=KgzLzbd-zT4");
+        open.mockRestore();
+    });
+});

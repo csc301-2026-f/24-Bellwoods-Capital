@@ -6,7 +6,7 @@ import {
     Avatar, Button, Card, Checkbox, Divider, Field, Icon, Loading, NavBar, QuestRow, Screen, Sheet, Txt,
     colors, initialsFor, tintFor,
 } from "../../ui";
-import {canFavourite, categoryForQuest, journeyByQuestId, questMeta, questPhoto} from "../../utils/questHelpers";
+import {categoryForQuest, journeyByQuestId, questMeta, questPhoto} from "../../utils/questHelpers";
 
 const MESSAGE_LIMIT = 500;
 const INVITE_MESSAGE = "I thought you might enjoy this quest. Want to give it a try?";
@@ -65,10 +65,11 @@ const ShareQuestScreen = ({navigation, route}) => {
     }, [formatChats, getChats]);
 
     useEffect(() => {
-        navigation.setOptions({gestureEnabled: false});
+        // Invite just goes back, so swipe-back is fine; after finishing a quest, X pops to the top instead.
+        navigation.setOptions({gestureEnabled: purpose === "invite"});
         getUserMeta();
         loadInitialChats();
-    }, [getUserMeta, loadInitialChats, navigation]);
+    }, [getUserMeta, loadInitialChats, navigation, purpose]);
 
     // Quest objects come from several APIs, so identify their source from either explicit flags or legacy fields.
     const isUserQuest = quest.is_user_quest === true || quest.is_user_quest === "True"

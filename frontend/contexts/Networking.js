@@ -3733,7 +3733,8 @@ export class NetworkContextProvider extends React.Component {
         // A consistent result lets the share screen retry failed recipients without resending successful shares.
         try {
             const response = await fetch(url + "/api/messages/send", data);
-            const result = await response.json();
+            // An HTML error page (e.g. a 500) isn't JSON; report it as a server error, not a connection problem.
+            const result = await response.json().catch(() => ({}));
             if (response.ok && !result.error && !result.error_message) return {ok: true};
             return {ok: false, error: result.error || result.details || result.error_message
                 || `Request failed (${response.status})`};
