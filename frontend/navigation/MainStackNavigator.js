@@ -211,6 +211,7 @@ const Tabs = () => {
                     headerShown: false,
                     tabBarHideOnKeyboard: true,
                     tabBarLabel: tab.label,
+                    tabBarAccessibilityLabel: `${tab.label} tab`,
                     tabBarActiveTintColor: colors.ink,
                     tabBarInactiveTintColor: colors.muted,
                     tabBarLabelStyle: {...type.micro, letterSpacing: 0, marginTop: 2},

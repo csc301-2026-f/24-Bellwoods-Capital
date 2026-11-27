@@ -173,7 +173,9 @@ const TodayScreen = ({navigation}) => {
             ) : null}
 
             {journeyInfo ? (
-                <Pressable onPress={() => navigation.navigate("Journey Details", {journey: journeyInfo.journey})}>
+                <Pressable onPress={() => navigation.navigate("Journey Details", {journey: journeyInfo.journey})}
+                           accessibilityRole="button"
+                           accessibilityLabel={`View journey: ${journeyInfo.journey.name}, ${journeyInfo.done} of ${journeyInfo.total} quests done`}>
                     <Card padded style={{gap: 12}}>
                         <View style={{flexDirection: "row", alignItems: "center", gap: 10}}>
                             <View style={{flex: 1, gap: 2}}>

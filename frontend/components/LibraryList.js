@@ -103,6 +103,11 @@ export const LibraryList = ({section, navigation, onToast}) => {
     const renderItem = ({item}) => isJourneys ? (
         <Pressable onPress={() => openJourney(item)} onLongPress={() => setOptions({item, type: section})}
                    delayLongPress={350} accessibilityRole="button" accessibilityLabel={`View journey: ${item.name}`}
+                   accessibilityHint="Long press for more options"
+                   accessibilityActions={[{name: "longpress", label: "More options"}]}
+                   onAccessibilityAction={(e) => {
+                       if (e.nativeEvent.actionName === "longpress") setOptions({item, type: section});
+                   }}
                    style={({pressed}) => ({flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12,
                        opacity: pressed ? 0.7 : 1})}>
             <Illustration name={categoryForJourney(item.name)} uri={journeyPhoto(item)} width={56} height={56}

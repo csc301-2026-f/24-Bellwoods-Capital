@@ -64,6 +64,8 @@ export default class ManageAllJourneysScreen extends React.Component {
             <TouchableOpacity
               style={styles.addButton}
               onPress={() => navigation.navigate("Create Journey")}
+              accessibilityRole="button"
+              accessibilityLabel="Create a journey"
             >
               <Text>+ Journey</Text>
             </TouchableOpacity>
@@ -83,6 +85,8 @@ class JourneyListItem extends React.Component {
         <TouchableOpacity
           style={styles.journeyList}
           onPress={() => navigate('Manage Journey', {'journey': this.props.journeyInfo})}
+          accessibilityRole="button"
+          accessibilityLabel={`Manage journey: ${name}`}
         >
           <Text>{name}: {description}</Text>
         </TouchableOpacity>
