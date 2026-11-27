@@ -26,35 +26,26 @@ it("groups and labels the ratings and the survey question", () => {
     expect(screen.getByLabelText("Rate how much you liked the quest").props.accessibilityValue.now).toBe(5);
     expect(screen.getByText("7 / 10")).toBeTruthy();
     expect(screen.getByLabelText(quest.survey_question)).toBeTruthy();
-    expect(screen.queryByRole("button", {name: "Skip check-in"})).toBeNull();
-    expect(screen.getByRole("button", {name: "Save and finish"})).toBeTruthy();
 });
 
-it("shows only Skip until a rating or answer changes, with share and favourite icon actions", () => {
+it("shows Submit with untouched defaults, alongside the share and favourite actions", () => {
     renderScreen(CheckInScreen, {params});
-    expect(screen.getByRole("button", {name: "Skip check-in"})).toBeTruthy();
-    expect(screen.queryByRole("button", {name: "Save and finish"})).toBeNull();
+    expect(screen.getByRole("button", {name: "Submit"})).toBeEnabled();
     expect(screen.getByRole("button", {name: `Share ${quest.name}`})).toBeTruthy();
     expect(screen.getByRole("button", {name: `Add ${quest.name} to favourites`})).toBeTruthy();
-
-    fireEvent(screen.getByRole("adjustable", {name: "Rate your feeling after completing the quest"}), "onRNCSliderValueChange", {nativeEvent: {value: 8}});
-    expect(screen.queryByRole("button", {name: "Skip check-in"})).toBeNull();
-    expect(screen.getByRole("button", {name: "Save and finish"})).toBeTruthy();
 });
 
 it.each([
     ["a feeling rating", (view) => fireEvent(view.getByRole("adjustable", {name: "Rate your feeling after completing the quest"}), "onRNCSliderValueChange", {nativeEvent: {value: 8}})],
     ["a quest rating", (view) => fireEvent(view.getByRole("adjustable", {name: "Rate how much you liked the quest"}), "onRNCSliderValueChange", {nativeEvent: {value: 3}})],
     ["a non-blank note", (view) => fireEvent.changeText(view.getByLabelText(quest.survey_question), "Noticed birds")],
-])("switches from Skip to Save and finish after entering %s", (_change, changeForm) => {
+])("keeps Submit after entering %s", (_change, changeForm) => {
     const view = renderScreen(CheckInScreen, {params});
-    expect(view.getByRole("button", {name: "Skip check-in"})).toBeTruthy();
-    expect(view.queryByRole("button", {name: "Save and finish"})).toBeNull();
+    expect(view.getByRole("button", {name: "Submit"})).toBeEnabled();
 
     changeForm(view);
 
-    expect(view.queryByRole("button", {name: "Skip check-in"})).toBeNull();
-    expect(view.getByRole("button", {name: "Save and finish"})).toBeTruthy();
+    expect(view.getByRole("button", {name: "Submit"})).toBeEnabled();
 });
 
 it("loads the current favourite state from the playlist even when route data is stale", async () => {
@@ -159,14 +150,14 @@ it.each([
     fireEvent(screen.getByLabelText("Rate how much you liked the quest"), "onRNCSliderValueChange",
         {nativeEvent: {value: liking}});
     fireEvent.changeText(screen.getByLabelText(quest.survey_question), "A quiet moment");
-    await act(async () => fireEvent.press(screen.getByRole("button", {name: "Save and finish"})));
+    await act(async () => fireEvent.press(screen.getByRole("button", {name: "Submit"})));
     const args = [quest.id, "Done", feeling, liking, "A quiet moment", "4"];
     if (method === "completeQuest") args.unshift(journey?.id ?? "FeaturedQuests");
     expect(complete).toHaveBeenCalledWith(...args);
     expect(navigation.navigate).toHaveBeenCalledWith("XP", expect.objectContaining({quest: expect.objectContaining({id: 1})}));
 });
 
-it("keeps the default ratings when skipping an untouched check-in", async () => {
+it("sends the default ratings when submitting an untouched check-in", async () => {
     const network = {
         getUserMeta: jest.fn().mockResolvedValue({level: 1}),
         getAllAchievements: jest.fn().mockResolvedValue([]),
@@ -175,7 +166,7 @@ it("keeps the default ratings when skipping an untouched check-in", async () => 
         completeQuest: jest.fn().mockResolvedValue({Success: "Success"}),
     };
     renderScreen(CheckInScreen, {network, params});
-    await act(async () => fireEvent.press(screen.getByRole("button", {name: "Skip check-in"})));
+    await act(async () => fireEvent.press(screen.getByRole("button", {name: "Submit"})));
     expect(network.completeQuest).toHaveBeenCalledWith("FeaturedQuests", 1, "Done", 5, 5, "", "");
 });
 
@@ -195,7 +186,7 @@ it("announces saving and ignores repeat taps while the check-in is sent", async 
     // Press without awaiting the handler: it only resolves once the (pending) save finishes.
     const press = async (element) => act(async () => { fireEvent.press(element); });
     fireEvent(screen.getByRole("adjustable", {name: "Rate your feeling after completing the quest"}), "onRNCSliderValueChange", {nativeEvent: {value: 8}});
-    await press(screen.getByRole("button", {name: "Save and finish"}));
+    await press(screen.getByRole("button", {name: "Submit"}));
     const saving = screen.getByRole("button", {name: "Submitting quest feedback"});
     expect(saving).toBeDisabled();
     expect(screen.getByLabelText("Rate your feeling after completing the quest")).toBeDisabled();
@@ -206,7 +197,7 @@ it("announces saving and ignores repeat taps while the check-in is sent", async 
 
     await act(async () => finish({Success: "Success"}));
     expect(navigation.navigate).toHaveBeenCalledWith("XP", expect.objectContaining({quest}));
-    expect(screen.getByRole("button", {name: "Save and finish"})).toBeEnabled();
+    expect(screen.getByRole("button", {name: "Submit"})).toBeEnabled();
 });
 
 // Favourites moved from Share Quest to the check-in, so AI picks and bought quests are hidden here instead.
