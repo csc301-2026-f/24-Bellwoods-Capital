@@ -50,7 +50,7 @@ it("labels the quest's icon buttons by what they do, and updates the favourite s
     expect(screen.getByRole("header", {name: quest.name})).toBeTruthy();
     expect(screen.getByRole("button", {name: `Play video for ${quest.name}`})).toBeTruthy();
     expect(screen.getByRole("button", {name: `Share ${quest.name}`})).toBeTruthy();
-    expect(screen.getByRole("button", {name: `Start quest: ${quest.name}`})).toBeTruthy();
+    expect(screen.getByRole("button", {name: `Finish quest: ${quest.name}`})).toBeTruthy();
 
     const favourite = screen.getByRole("button", {name: `Add ${quest.name} to favourites`, selected: false});
     await act(async () => fireEvent.press(favourite));

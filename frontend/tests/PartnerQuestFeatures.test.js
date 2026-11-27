@@ -1,7 +1,6 @@
 import React from "react";
 import {Animated, Keyboard, ScrollView} from "react-native";
 import {act, fireEvent, render, waitFor} from "@testing-library/react-native";
-import QuestResponseScreen from "../screens/quest/QuestResponseScreen";
 import QuestDetailScreen from "../screens/quest/QuestDetailScreen";
 import QuestFormScreen from "../screens/you/QuestFormScreen";
 import HistoryScreen from "../screens/you/HistoryScreen";
@@ -62,7 +61,7 @@ describe("units box adds up", () => {
 
     it("shows the running total while doing the quest and carries the new total forward", async () => {
         const fetchQuestHistory = jest.fn().mockResolvedValue(history);
-        const screen = renderScreen(QuestResponseScreen, {network: {fetchQuestHistory}, params: {quest: pushUps}});
+        const screen = renderScreen(QuestDetailScreen, {network: {fetchQuestHistory}, params: {quest: pushUps}});
         expect(await screen.findByText("Optional · 45 times so far, over 2 times")).toBeTruthy();
         fireEvent.changeText(screen.getByLabelText("Push ups in times"), "30");
         fireEvent.press(screen.getByTestId("finish-quest"));
@@ -74,7 +73,7 @@ describe("units box adds up", () => {
     // Review on #145: a failed History request must not look like a total of zero.
     const finishWith = async (history) => {
         const fetchQuestHistory = jest.fn().mockResolvedValue(history);
-        const screen = renderScreen(QuestResponseScreen, {network: {fetchQuestHistory}, params: {quest: pushUps}});
+        const screen = renderScreen(QuestDetailScreen, {network: {fetchQuestHistory}, params: {quest: pushUps}});
         await waitFor(() => expect(fetchQuestHistory).toHaveBeenCalled());
         fireEvent.changeText(screen.getByLabelText("Push ups in times"), "30");
         fireEvent.press(screen.getByTestId("finish-quest"));
@@ -101,9 +100,9 @@ describe("units box adds up", () => {
     });
 
     it("leaves the number box off quests that count nothing and shop quests", () => {
-        const plain = renderScreen(QuestResponseScreen, {params: {quest: {id: 1, name: "Walk", instructions: "Walk."}}});
+        const plain = renderScreen(QuestDetailScreen, {params: {quest: {id: 1, name: "Walk", instructions: "Walk."}}});
         expect(plain.queryByTestId("count-so-far")).toBeNull();
-        const bought = renderScreen(QuestResponseScreen, {params: {quest: {...pushUps, is_unlocked: true}}});
+        const bought = renderScreen(QuestDetailScreen, {params: {quest: {...pushUps, is_unlocked: true}}});
         expect(bought.queryByTestId("count-so-far")).toBeNull();
     });
 
@@ -127,7 +126,7 @@ describe("keyboard keeps the answer box in view", () => {
         });
         jest.spyOn(Keyboard, "isVisible").mockReturnValue(false);
         const scrollToEnd = jest.spyOn(ScrollView.prototype, "scrollToEnd").mockImplementation(() => {});
-        const screen = renderScreen(QuestResponseScreen, {
+        const screen = renderScreen(QuestDetailScreen, {
             network: {fetchQuestHistory: jest.fn().mockResolvedValue([])}, params: {quest: pushUps},
         });
         const keyboardShows = () => act(() => shown.forEach((cb) => cb()));
@@ -152,17 +151,21 @@ describe("instructions come first", () => {
     it("quest page shows How to do it before Why do this quest?", () => {
         const screen = renderScreen(QuestDetailScreen, {params: {quest: pushUps, viewOnly: true}});
         const order = textOrder(screen.toJSON());
+        // Someone else's shared quest opened view-only has nothing to fill in.
+        expect(order.indexOf("How did it go?")).toBe(-1);
+        expect(screen.queryByTestId("finish-quest")).toBeNull();
         expect(order.indexOf("How to do it")).toBeGreaterThan(-1);
         expect(order.indexOf("How to do it")).toBeLessThan(order.indexOf("Why do this quest?"));
         expect(order.indexOf("Do push-ups.")).toBeLessThan(order.indexOf("Strength helps mood."));
     });
 
-    it("doing a quest shows the steps above the answer box, which comes last", () => {
-        const screen = renderScreen(QuestResponseScreen, {
+    it("the answer box is on the quest page, under Why do this quest?", () => {
+        const screen = renderScreen(QuestDetailScreen, {
             network: {fetchQuestHistory: jest.fn().mockResolvedValue([])}, params: {quest: pushUps},
         });
         const order = textOrder(screen.toJSON());
         expect(order.indexOf("Warm up.")).toBeLessThan(order.indexOf("How did it go?"));
+        expect(order.indexOf("Strength helps mood.")).toBeLessThan(order.indexOf("How did it go?"));
         expect(order.indexOf("Push ups")).toBeLessThan(order.indexOf("How did it go?"));
         expect(questSteps(pushUps)).toEqual(["Warm up.", "Do push-ups."]);
     });

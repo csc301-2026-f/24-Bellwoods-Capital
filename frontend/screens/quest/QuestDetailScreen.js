@@ -1,23 +1,26 @@
-import React, {useContext, useEffect, useState} from "react";
-import {Alert, Linking, Pressable, ScrollView, View} from "react-native";
+import React, {useContext, useEffect, useRef, useState} from "react";
+import {Alert, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, View} from "react-native";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {NetworkContext} from "../../contexts/Networking";
 import {Button, Card, Divider, Icon, IconButton, Illustration, Radio, Sheet, Tag, Toast, Txt, colors} from "../../ui";
 import TimePicker from "../../ui/TimePicker";
 import QuestVideo from "../../components/QuestVideo";
+import QuestAnswer from "../../components/QuestAnswer";
 import {parseQuestVideo} from "../../utils/questVideo";
 import {
     cancelReminder, clockLabel, loadReminder, nextAt, reminderOptions, scheduleReminder, timeLabel,
 } from "../../utils/questReminder";
 import {
-    canFavourite, categoryForQuest, difficultyLabel, journeyByQuestId, journeyLabel, minutesLabel, questPhoto,
-    questSteps, questWhy,
+    canFavourite, categoryForQuest, countTotal, difficultyLabel, historyLoaded, journeyByQuestId, journeyLabel,
+    minutesLabel, questCount, questPhoto, questSteps, questWhy,
 } from "../../utils/questHelpers";
 import QuestSteps from "../../components/QuestSteps";
 
 /**
- * Quest detail (Figma: 03 Quest detail). Shows how to do the quest, then why it works.
- * Route params: quest, journey (optional), viewOnly (optional, hides Begin).
+ * Quest detail (Figma: 03 Quest detail). Shows how to do the quest, why it works, and then the answer box
+ * (and, for number-based quests, the number to log), all on one page (partner feedback). Finish quest goes
+ * to the check-in, or straight to XP for shop quests.
+ * Route params: quest, journey (optional), viewOnly (optional, hides the answer box and Finish quest).
  */
 const QuestDetailScreen = ({route, navigation}) => {
     const context = useContext(NetworkContext);
@@ -32,6 +35,15 @@ const QuestDetailScreen = ({route, navigation}) => {
     const [custom, setCustom] = useState(null); // the picked time, for "Pick a time"
     const options = remindOpen ? reminderOptions() : [];
     const chosenAt = choice === "custom" ? custom : options.find((o) => o.key === choice)?.at;
+    const [answer, setAnswer] = useState("");
+    const [numericField, setNumericField] = useState("");
+    const [busy, setBusy] = useState(false);
+    // {total, times} from History, for counted quests. Stays null while loading and if History couldn't load,
+    // so a failed request is never mistaken for a total of zero.
+    const [sofar, setSofar] = useState(null);
+    const scrollRef = useRef(null);
+    const answerFocused = useRef(false);
+    const count = viewOnly || quest.is_unlocked ? null : questCount(quest);
 
     const openRemind = () => {
         const opts = reminderOptions();
@@ -47,6 +59,47 @@ const QuestDetailScreen = ({route, navigation}) => {
     useEffect(() => {
         if (!viewOnly) loadReminder(context.username, quest.id).then(setReminder);
     }, [quest.id]);
+
+    // Each finish saves its number with the quest's history entry; add them up so the box goes somewhere.
+    useEffect(() => {
+        if (!count) return;
+        let live = true;
+        Promise.resolve(context.fetchQuestHistory?.())
+            .then((history) => { if (live && historyLoaded(history)) setSofar(countTotal(history, quest)); })
+            .catch(() => {});
+        return () => { live = false; };
+    }, [quest.id]);
+
+    // The answer box is at the bottom of the page: keep it in view above the keyboard while it's being typed in.
+    // Only for that box, so typing the number above it never scrolls the number away.
+    const showAnswer = () => scrollRef.current?.scrollToEnd?.({animated: true});
+    useEffect(() => {
+        const sub = Keyboard.addListener("keyboardDidShow", () => {
+            if (answerFocused.current) showAnswer();
+        });
+        return () => sub.remove();
+    }, []);
+
+    const finish = async () => {
+        if (busy) return;
+        setBusy(true);
+        try {
+            if (quest.is_unlocked) {
+                const meta = await context.getUserMeta();
+                navigation.navigate("XP", {
+                    quest, journey, answer,
+                    oldXp: meta?.xp_carryover, oldLevel: meta?.level, oldXpRequirement: meta?.level_xp_requirement,
+                });
+            } else {
+                // The new running total, for Quest complete (only when History loaded, so it's never short).
+                const numericTotal = numericField && sofar ? sofar.total + Number(numericField) : undefined;
+                navigation.navigate("Feedback", {quest, journey, answer, numericField: numericField || undefined,
+                    numericTotal});
+            }
+        } finally {
+            setBusy(false);
+        }
+    };
 
     const remind = async (at) => {
         if (!at) return;
@@ -98,8 +151,10 @@ const QuestDetailScreen = ({route, navigation}) => {
     };
 
     return (
-        <View style={{flex: 1, backgroundColor: colors.canvas}}>
-            <ScrollView contentContainerStyle={{paddingBottom: 24}} showsVerticalScrollIndicator={false}>
+        <KeyboardAvoidingView style={{flex: 1, backgroundColor: colors.canvas}}
+                              behavior={Platform.OS === "ios" ? "padding" : undefined}>
+            <ScrollView ref={scrollRef} contentContainerStyle={{paddingBottom: 24}} showsVerticalScrollIndicator={false}
+                        keyboardShouldPersistTaps="handled">
                 <Illustration name={category} uri={questPhoto(quest)} height={300}/>
                 <View style={{position: "absolute", top: insets.top + 8, left: 20, right: 20, flexDirection: "row",
                     gap: 10}}>
@@ -135,14 +190,29 @@ const QuestDetailScreen = ({route, navigation}) => {
                             <Txt color={colors.ink2}>{why}</Txt>
                         </View>
                     ) : null}
+                    {!viewOnly ? (
+                        <>
+                            <Divider style={{marginVertical: 14}}/>
+                            <QuestAnswer
+                                quest={quest} count={count} sofar={sofar}
+                                numericField={numericField} onNumericChange={setNumericField}
+                                answer={answer} onAnswerChange={setAnswer}
+                                onAnswerFocus={() => {
+                                    answerFocused.current = true;
+                                    // Moving here from the number box: the keyboard is already up, so no keyboardDidShow.
+                                    if (Keyboard.isVisible?.()) showAnswer();
+                                }}
+                                onAnswerBlur={() => { answerFocused.current = false; }}
+                            />
+                        </>
+                    ) : null}
                 </View>
             </ScrollView>
             {!viewOnly ? (
                 <View style={{paddingHorizontal: 24, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 16) + 4}}>
                     <View style={{flexDirection: "row", gap: 10}}>
-                        <Button title="Begin quest" testID="begin-quest" style={{flex: 1}}
-                                accessibilityLabel={`Start quest: ${quest.name}`}
-                                onPress={() => navigation.navigate("Quest Response", {quest, journey})}/>
+                        <Button title="Finish quest" testID="finish-quest" style={{flex: 1}} loading={busy}
+                                accessibilityLabel={`Finish quest: ${quest.name}`} onPress={finish}/>
                         <IconButton icon="bell" size={54} iconSize={22} onPress={openRemind}
                                     weight={reminder ? "fill" : "regular"} color={reminder ? colors.accent : colors.ink}
                                     radius={16}
@@ -189,7 +259,7 @@ const QuestDetailScreen = ({route, navigation}) => {
             />
             <Toast visible={!!toast} text={toast || ""} onHide={() => setToast(null)}
                    bottom={(viewOnly ? 24 : 96) + insets.bottom}/>
-        </View>
+        </KeyboardAvoidingView>
     );
 };
 
