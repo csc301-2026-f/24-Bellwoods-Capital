@@ -157,7 +157,7 @@ describe("instructions come first", () => {
         expect(order.indexOf("How to do it")).toBeGreaterThan(-1);
         expect(order.indexOf("How to do it")).toBeLessThan(order.indexOf("Why do this quest?"));
         // The steps are one block of text with no numbers, and the why is a closed dropdown.
-        expect(order).toContain("Warm up.\n\nDo push-ups.");
+        expect(order).toContain("Warm up.\nDo push-ups.");
         expect(order.indexOf("Warm up.")).toBeLessThan(order.indexOf("Why do this quest?"));
         expect(order).not.toContain("Strength helps mood.");
     });

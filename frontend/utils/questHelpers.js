@@ -167,8 +167,22 @@ export const questSteps = (quest) => {
     return paragraph(quest?.description) !== questWhy(quest) ? splitSteps(quest?.description) : [];
 };
 
-/** The how-to as one block of text: the steps joined as paragraphs, without their numbers. */
-export const questHowTo = (quest) => questSteps(quest).join("\n\n");
+/**
+ * The how-to as one block of text (partner feedback), kept as the author typed it: line breaks stay as they are,
+ * runs of blank lines shrink to one, and "1)" / "2." step numbers at the start of a line are dropped.
+ * Uses the same text questSteps would: the instructions, or the description when that isn't the why.
+ */
+export const questHowTo = (quest) => {
+    const source = realText(quest?.instructions) ? quest.instructions
+        : paragraph(quest?.description) !== questWhy(quest) ? quest?.description : null;
+    const t = realText(source);
+    if (!t) return "";
+    return t.replace(/\r/g, "")
+        .replace(/^[ \t]*\d+[.)][ \t]+/gm, "")
+        .replace(/[ \t]+$/gm, "")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+};
 
 /** What a quest asks people to count, e.g. {label: "Push ups", unit: "times"}, or null when it counts nothing. */
 export const questCount = (quest) => {
