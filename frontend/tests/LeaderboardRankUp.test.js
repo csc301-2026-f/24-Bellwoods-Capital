@@ -525,4 +525,17 @@ describe('Everyone leaderboard privacy', () => {
         expect(row('alex')).toBeTruthy();
         expect(queryRow('hidden')).toBeNull();
     });
+
+    it('leaves off buddies whose stats are private to you', async () => {
+        const netContext = {
+            ...chatsContext, username: 'me',
+            userInfo: {firstname: 'Me', lastname: 'User', monthlyXP: 0, lastMonthXP: 0},
+            getUserMeta: jest.fn(async () => ({monthly_xp: 10, last_month_xp: 0})),
+            fetchAllUsers: jest.fn(async () => []),
+            fetchBuddy: jest.fn(async () => [friend(2, 'alex', 50), {...friend(3, 'hidden', 0), monthly_xp: null}]),
+        };
+        await renderBoard(netContext, {scope: 'Buddies'});
+        expect(row('alex')).toBeTruthy();
+        expect(queryRow('hidden')).toBeNull();
+    });
 });

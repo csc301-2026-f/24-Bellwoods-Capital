@@ -476,7 +476,7 @@ def fetch_buddy(request):
             xp_carryover = None
             level_xp_requirement = None
             phone_number = None
-        buddies.append({
+        buddies.append(hide_private_stats({
             "username": bud.username,
             "firstname": firstname,
             "lastname": lastname,
@@ -491,7 +491,7 @@ def fetch_buddy(request):
             "xp_carryover": xp_carryover,
             "level_xp_requirement": level_xp_requirement,
             "phone_number": phone_number,
-        })
+        }, request.user, bud, meta))
     return Response({"requests": buddies})
 
 
@@ -542,12 +542,7 @@ def fetch_all_users(request):
                 xp_carryover = None
                 level_xp_requirement = None
 
-            # Same rules as the profile itself (#123): stats stay private when the viewer can't see the profile
-            if meta and not allowed_to_access_full_profile(request.user, user, meta):
-                level = age = sex = monthly_xp = last_month_xp = xp_carryover = level_xp_requirement = None
-                interests = []
-
-            all_users.append({
+            all_users.append(hide_private_stats({
                 "username": user.username,
                 "firstname": firstname,
                 "lastname": lastname,
@@ -560,7 +555,7 @@ def fetch_all_users(request):
                 "xp_carryover": xp_carryover,
                 "last_month_xp": last_month_xp,
                 "level_xp_requirement": level_xp_requirement,
-            })
+            }, request.user, user, meta))
         
         return Response({"users": all_users})
     except Exception as e:
@@ -578,6 +573,17 @@ def allowed_to_access_full_profile(viewer, owner, meta):
     if viewer == owner:
         return True
     return meta.profile_visibility == ProfileVisibility.BUDDIES and owner.buddy.filter(pk=viewer.pk).exists()
+
+# What user lists leave out for people whose profile is private to the viewer (a locked profile hides them too)
+PRIVATE_STATS = ["level", "age", "sex", "monthly_xp", "last_month_xp", "last_reset", "xp_carryover",
+                 "level_xp_requirement"]
+
+def hide_private_stats(entry, viewer, owner, meta):
+    """For user lists (buddy search, the leaderboards): blanks owner's stats in entry when viewer isn't
+    allowed to see owner's full profile (#123). Name and photo stay, so people can still be found."""
+    if meta and not allowed_to_access_full_profile(viewer, owner, meta):
+        entry.update({key: None for key in PRIVATE_STATS if key in entry}, interests=[])
+    return entry
 
 def is_owner_or_buddy(viewer, owner):
     """True if viewer is owner or one of owner's buddies. Signed-out viewers never are."""
@@ -1627,11 +1633,6 @@ Endpoint to set who can see your level, stats and achievements: "public" (everyo
 @permission_classes([IsAuthenticated])
 def set_profile_privacy(request):
     visibility = request.data.get('profile_visibility')
-    # App builds from before the three privacy levels send is_private instead: true meant buddies only (as in 0027)
-    legacy = visibility is None and 'is_private' in request.data
-    if legacy:
-        private = request.data.get('is_private') in (True, 'true', 'True')
-        visibility = ProfileVisibility.BUDDIES if private else ProfileVisibility.PUBLIC
     if visibility not in ProfileVisibility.values:
         return Response({"error": "profile_visibility must be public, buddies or only_me."},
                         status=status.HTTP_400_BAD_REQUEST)
@@ -1640,12 +1641,6 @@ def set_profile_privacy(request):
     if meta is None:
         return Response({"error": "User profile not found."}, status=status.HTTP_404_NOT_FOUND)
 
-    # An older build's private switch shouldn't loosen Only me to Buddies only
-    if legacy and visibility == ProfileVisibility.BUDDIES and meta.profile_visibility == ProfileVisibility.ONLY_ME:
-        visibility = ProfileVisibility.ONLY_ME
     meta.profile_visibility = visibility
     meta.save(update_fields=["profile_visibility"])
-    data = {"profile_visibility": meta.profile_visibility}
-    if legacy:
-        data["is_private"] = meta.profile_visibility != ProfileVisibility.PUBLIC  # what older builds read back
-    return Response(data, status=status.HTTP_200_OK)
+    return Response({"profile_visibility": meta.profile_visibility}, status=status.HTTP_200_OK)

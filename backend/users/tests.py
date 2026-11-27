@@ -845,32 +845,20 @@ class ProfilePrivacyTest(ProfileViewTestCase):
         response = self.owner_client.post(reverse("set-profile-privacy"), data={}, format="json")
         self.assertEqual(response.status_code, 400)
 
+    def test_is_private_is_rejected_and_keeps_the_setting(self) -> None:
+        # No released app sends is_private (it was only in unreleased D3 builds), so it's rejected like any bad value
+        self.set_visibility("only_me")
+        for value in [True, False, "yes", 1]:
+            response = self.owner_client.post(reverse("set-profile-privacy"), data={"is_private": value}, format="json")
+            self.assertEqual(response.status_code, 400)
+        self.owner_meta.refresh_from_db()
+        self.assertEqual(self.owner_meta.profile_visibility, "only_me")
+
     def test_changing_visibility_keeps_bio_and_pronouns(self) -> None:
         self.set_visibility("only_me")
         self.owner_meta.refresh_from_db()
         self.assertEqual(self.owner_meta.bio, "Secret bio")
         self.assertEqual(self.owner_meta.pronouns, ["they", "them"])
-
-    def test_older_app_builds_can_still_send_is_private(self) -> None:
-        # Builds from before the three levels send is_private, where true meant buddies only
-        for is_private, expected in [(True, "buddies"), (False, "public")]:
-            response = self.owner_client.post(reverse("set-profile-privacy"), data={"is_private": is_private},
-                                              format="json")
-            self.assertEqual(response.status_code, 200)
-            self.assertEqual(response.data, {"profile_visibility": expected, "is_private": is_private})
-            self.owner_meta.refresh_from_db()
-            self.assertEqual(self.owner_meta.profile_visibility, expected)
-
-    def test_an_older_builds_private_switch_keeps_only_me(self) -> None:
-        self.set_visibility("only_me")
-        response = self.owner_client.post(reverse("set-profile-privacy"), data={"is_private": True}, format="json")
-        self.assertEqual(response.data, {"profile_visibility": "only_me", "is_private": True})
-
-    def test_user_meta_still_says_if_the_profile_is_private_for_older_builds(self) -> None:
-        for value, is_private in [("public", False), ("buddies", True), ("only_me", True)]:
-            self.set_visibility(value)
-            response = self.owner_client.get(reverse("api-user-set-notification-time"))
-            self.assertEqual(response.data["is_private"], is_private)
 
     def test_unauthenticated_request_is_rejected(self) -> None:
         response = APIClient().post(reverse("set-profile-privacy"), data={"profile_visibility": "only_me"}, format="json")
@@ -965,6 +953,24 @@ class FetchAllUsersTest(ProfileViewTestCase):
         self.assertEqual(row["interests"], [])
         self.assertEqual(row["firstname"], "Priv")  # still findable by name
         self.assertEqual(self.listed(self.owner_client)["privateowner"]["monthly_xp"], 0)
+
+    def test_buddy_list_follows_the_same_rules(self) -> None:
+        # The Buddies leaderboard reads fetch_buddy: buddies see Buddies only stats but not Only me ones
+        _, friend_client = self.make_buddy()
+
+        def owner_row():
+            response = friend_client.post(reverse("api-fetch-buddy"), format="json")
+            self.assertEqual(response.status_code, 200)
+            return {buddy["username"]: buddy for buddy in response.data["requests"]}["privateowner"]
+
+        self.set_visibility("buddies")
+        self.assertEqual(owner_row()["monthly_xp"], 0)
+        self.set_visibility("only_me")
+        row = owner_row()
+        for hidden in ["level", "monthly_xp", "last_month_xp", "last_reset", "xp_carryover", "level_xp_requirement"]:
+            self.assertIsNone(row[hidden])
+        self.assertEqual(row["interests"], [])
+        self.assertEqual(row["firstname"], "Priv")
 
 
 class PublicQuestsOnProfileTest(TestCase):
