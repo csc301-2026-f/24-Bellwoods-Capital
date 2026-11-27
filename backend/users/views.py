@@ -32,11 +32,14 @@ from taggit.models import Tag
 import pytz
 
 # App-specific imports
+from achievements.views import achievements_for
 from journeys.serializers import *
+from journeys.views import made_by
 from notifications.expo import send_push_to_user
 from questdata.models import *
 # from journeys.serializers import JourneySerializer
-from users.serializers import PublicQuestSerializer, UserMetaSerializer
+from users.serializers import UserMetaSerializer
+from users.models import ProfileVisibility
 from .tokens import account_activation_token
 
 User = get_user_model()
@@ -473,7 +476,7 @@ def fetch_buddy(request):
             xp_carryover = None
             level_xp_requirement = None
             phone_number = None
-        buddies.append({
+        buddies.append(hide_private_stats({
             "username": bud.username,
             "firstname": firstname,
             "lastname": lastname,
@@ -488,7 +491,7 @@ def fetch_buddy(request):
             "xp_carryover": xp_carryover,
             "level_xp_requirement": level_xp_requirement,
             "phone_number": phone_number,
-        })
+        }, request.user, bud, meta))
     return Response({"requests": buddies})
 
 
@@ -504,9 +507,8 @@ def fetch_buddy_by_username(request):
     is_buddy = request.user.buddy.filter(username=buddy_username).exists()
     return Response({"is_buddy": is_buddy})
 
-
 @api_view(['POST'])
-@permission_classes([])
+@permission_classes([IsAuthenticated])
 def fetch_all_users(request):
     try:
         users = User.objects.select_related("usermeta").all()
@@ -527,7 +529,6 @@ def fetch_all_users(request):
                 monthly_xp = getattr(meta, "monthly_xp", None)
                 last_month_xp = getattr(meta, "last_month_xp", None)
                 level_xp_requirement = meta.get_level_xp_requirement() if hasattr(meta, "get_level_xp_requirement") else None
-                phone_number = getattr(meta, "phone_number", None)
             else:
                 profile_picture = None
                 firstname = user.first_name or ""
@@ -540,9 +541,8 @@ def fetch_all_users(request):
                 last_month_xp = None
                 xp_carryover = None
                 level_xp_requirement = None
-                phone_number = None
 
-            all_users.append({
+            all_users.append(hide_private_stats({
                 "username": user.username,
                 "firstname": firstname,
                 "lastname": lastname,
@@ -555,38 +555,90 @@ def fetch_all_users(request):
                 "xp_carryover": xp_carryover,
                 "last_month_xp": last_month_xp,
                 "level_xp_requirement": level_xp_requirement,
-                "phone_number": phone_number,
-            })
+            }, request.user, user, meta))
         
         return Response({"users": all_users})
     except Exception as e:
         print("fetch_all_users error:", str(e))
         return Response({"users": [], "error": str(e)}, status=500)
 
-
 def allowed_to_access_full_profile(viewer, owner, meta):
     """Helper for fetch_user_by_username to check if a profile is viewable
-    based on its privacy settings and friends list
+    based on its privacy settings (everyone, buddies or only the owner) and friends list
     """
-    if meta is None or not meta.is_private:
+    if meta is None or meta.profile_visibility == ProfileVisibility.PUBLIC:
         return True
     if not viewer.is_authenticated:
         return False
-    return viewer == owner or owner.buddy.filter(pk=viewer.pk).exists()
+    if viewer == owner:
+        return True
+    return meta.profile_visibility == ProfileVisibility.BUDDIES and owner.buddy.filter(pk=viewer.pk).exists()
 
+# What user lists leave out for people whose profile is private to the viewer (a locked profile hides them too)
+PRIVATE_STATS = ["level", "age", "sex", "monthly_xp", "last_month_xp", "last_reset", "xp_carryover",
+                 "level_xp_requirement"]
 
-def public_quests_for(owner, viewer):
-    """Quests the owner made that the viewer may see on their profile, newest first.
+def hide_private_stats(entry, viewer, owner, meta):
+    """For user lists (buddy search, the leaderboards): blanks owner's stats in entry when viewer isn't
+    allowed to see owner's full profile (#123). Name and photo stay, so people can still be found."""
+    if meta and not allowed_to_access_full_profile(viewer, owner, meta):
+        entry.update({key: None for key in PRIVATE_STATS if key in entry}, interests=[])
+    return entry
 
-    Everyone sees "Everyone" quests; buddies (and the owner) also see "Friends" quests.
-    Copies saved from someone else's profile (is_shared) aren't the owner's own quests.
+def is_owner_or_buddy(viewer, owner):
+    """True if viewer is owner or one of owner's buddies. Signed-out viewers never are."""
+    return viewer.is_authenticated and (viewer == owner or owner.buddy.filter(pk=viewer.pk).exists())
+
+def quests_on_profile(viewer, owner):
+    """Helper for fetch_user_by_username to fetch the quests made by a user that they
+    wish to share on their profile such as quests shown to everyone, or buddies and return who should it be visible to
+    only you quests never show
     """
-    levels = [AccessibleBy.EVERYONE]
-    if viewer.is_authenticated and (viewer == owner or owner.buddy.filter(pk=viewer.pk).exists()):
-        levels.append(AccessibleBy.FRIENDS)
+    access = [AccessibleBy.EVERYONE]
+    if is_owner_or_buddy(viewer, owner):
+        access.append(AccessibleBy.FRIENDS)
+    # Quests made before created_by was added (migration 0011) only have the maker's username
     made_by_owner = Q(created_by=owner) | Q(created_by__isnull=True, user_name=owner.username)
-    return SubmittedQuest.objects.filter(made_by_owner, is_shared=False, access__in=levels).order_by("-id")
+    return SubmittedQuest.objects.filter(
+        made_by_owner, is_shared=False, access__in=access).order_by("-id")
 
+def favourites_on_profile(viewer, owner, request):
+    """Helper for fetch_user_by_username
+
+    returns the quests a user has favorited but only to the owner or a buddy and none to anyone else
+    built in quests follow this completely but user made are a bit different
+
+    for favorite user created quests it will be subject to the creators 
+    privacy settings that is 
+
+    if a favorited quest is set to everyone can see then it will display to anyone who can view a users favorite tab
+
+    if a favorited quest is set to buddies then only the CREATOR and friends of the CREATOR can see it,
+    and if the owner added it from someone else's share, the owner counts as the CREATOR
+
+    no one can see it even if the owner hearts thier own only me quest
+    """
+    if not is_owner_or_buddy(viewer, owner):
+        return None
+    makers = [viewer, *viewer.buddies.all()]
+    # made_by also matches quests made before created_by existed, by the maker's username
+    visible = {saved.quest_id for saved in User_Playlist_Object.objects.filter(user=owner).select_related("quest")
+               if saved.quest.access == AccessibleBy.EVERYONE
+               or (saved.quest.access == AccessibleBy.FRIENDS and any(made_by(saved.quest, m) for m in makers))}
+    # Built-in quests and quests people made are in separate tables, so their ids can be the same
+    viewer_favourites = {
+        False: set(Playlist_Object.objects.filter(user=viewer).values_list("quest_id", flat=True)),
+        True: set(User_Playlist_Object.objects.filter(user=viewer).values_list("quest_id", flat=True)),
+    }
+    favourites = []
+    for quest in favourite_quests(owner, request):
+        if quest["is_user_quest"] and quest["id"] not in visible:
+            continue
+        quest["is_playlist"] = quest["id"] in viewer_favourites[quest["is_user_quest"]]
+        del quest["loop"]
+        del quest["time_added"]
+        favourites.append(quest)
+    return favourites
 
 def buddy_request_status(viewer, other):
     """'sent' if the viewer asked the other user to be buddies, 'received' if the other user asked them."""
@@ -634,7 +686,7 @@ def fetch_user_by_username(request):
                 "firstname": firstname,
                 "lastname": lastname,
                 "profile_picture": profile_picture,
-                "is_private": True,
+                "profile_visibility": meta.profile_visibility,
                 "pronouns": pronouns,
                 "bio": bio,
                 "request_status": buddy_request_status(request.user, user),
@@ -644,15 +696,19 @@ def fetch_user_by_username(request):
             "firstname": firstname,
             "lastname": lastname,
             "profile_picture": profile_picture,
-            "is_private": bool(meta and meta.is_private),
+            "profile_visibility": meta.profile_visibility if meta else ProfileVisibility.PUBLIC,
             "level": level,
             "xp_carryover": xp_carryover,
             "level_xp_requirement": level_xp_requirement,
             "pronouns": pronouns,
             "bio": bio,
             "request_status": buddy_request_status(request.user, user),
-            "public_quests": PublicQuestSerializer(public_quests_for(user, request.user), many=True,
-                                                   context={"request": request}).data,
+            "public_quests": ProfileQuestSerializer(quests_on_profile(request.user, user), many=True,
+                                                    context={"request": request}).data,
+            "num_quests_completed": meta.num_quests_completed if meta else None,
+            "monthly_xp": meta.monthly_xp if meta else None,
+            "achievements": achievements_for(user, meta) if meta else [],
+            "favourite_quests": favourites_on_profile(request.user, user, request),
         }
         return Response({"user": user_data})
     except Exception as e:
@@ -1099,12 +1155,13 @@ def get_user_interests(request):
     meta_data = UserMetaSerializer(instance=meta).data
     return Response(meta_data["interests"])
 
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
-def playlist(request):
-    # Get the playlist for the authenticated user
-    user = request.user
+def favourite_quests(user, request):
+    """the built in quests a user favourited then quests people made
+    used to retrieve a users favorite quests 
 
+    used by your own favourites list in your library (playlist) and by the favourites tab
+    on your profile (favourites_on_profile)
+    """
     playlist = Playlist_Object.objects.filter(user=user)
     lst = []
     for playlist_object in playlist:
@@ -1126,7 +1183,14 @@ def playlist(request):
         data['is_shared'] = user_playlist_object.quest.is_shared
         data['is_playlist'] = True
         lst.append(data)
-    return Response(lst)
+    return lst
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def playlist(request):
+    # Get the playlist for the authenticated user
+    return Response(favourite_quests(request.user, request))
 
 
 @api_view(['POST'])
@@ -1563,20 +1627,20 @@ def set_user_pronouns(request):
     return Response({"pronouns": meta.pronouns}, status=status.HTTP_200_OK)
 
 """
-Endpoint to make a profile private or public that is viewable to friend only or public open to all
+Endpoint to set who can see your level, stats and achievements: "public" (everyone), "buddies" or "only_me"
 """
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def set_profile_privacy(request):
-    is_private = request.data.get('is_private')
-    if not isinstance(is_private, bool):
-        return Response({"error": "is_private must be bool."}, status=status.HTTP_400_BAD_REQUEST)
+    visibility = request.data.get('profile_visibility')
+    if visibility not in ProfileVisibility.values:
+        return Response({"error": "profile_visibility must be public, buddies or only_me."},
+                        status=status.HTTP_400_BAD_REQUEST)
 
     meta = UserMeta.objects.filter(user=request.user).first()
     if meta is None:
         return Response({"error": "User profile not found."}, status=status.HTTP_404_NOT_FOUND)
 
-    meta.is_private = is_private
-    meta.save(update_fields=["is_private"])
-    return Response({"is_private": meta.is_private}, status=status.HTTP_200_OK)
-
+    meta.profile_visibility = visibility
+    meta.save(update_fields=["profile_visibility"])
+    return Response({"profile_visibility": meta.profile_visibility}, status=status.HTTP_200_OK)

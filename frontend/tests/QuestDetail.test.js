@@ -17,6 +17,30 @@ jest.useRealTimers();
 
 const quest = {id: 3, name: "Call a friend", explanation: "Connection helps.", instructions: "Pick someone. Call them."};
 
+it("shows why to do the quest alongside its instructions", () => {
+    const {getByText} = renderScreen(QuestDetailScreen, {params: {quest}});
+    expect(getByText("Why do this quest?").props.accessibilityRole).toBe("header");
+    expect(getByText("Connection helps.")).toBeTruthy();
+    expect(getByText("How to do it")).toBeTruthy();
+    expect(getByText("Pick someone. Call them.")).toBeTruthy();
+});
+
+it("uses the description for older quests without an explanation", () => {
+    const legacyQuest = {...quest, explanation: "explanation", description: "Spending time together helps."};
+    const {getByText, queryByText} = renderScreen(QuestDetailScreen, {params: {quest: legacyQuest}});
+    expect(getByText("Why do this quest?")).toBeTruthy();
+    expect(getByText(legacyQuest.description)).toBeTruthy();
+    expect(queryByText("explanation")).toBeNull();
+});
+
+it("omits the why section when no meaningful explanation or description exists", () => {
+    const {queryByText, getByText} = renderScreen(QuestDetailScreen, {
+        params: {quest: {...quest, explanation: "explanation"}},
+    });
+    expect(queryByText("Why do this quest?")).toBeNull();
+    expect(getByText("How to do it")).toBeTruthy();
+});
+
 it("favourites a quest and can remove it again", async () => {
     const network = {addToPlaylist: jest.fn().mockResolvedValue(true), removeFromPlaylist: jest.fn().mockResolvedValue(true)};
     const {getByLabelText, findByLabelText} = renderScreen(QuestDetailScreen, {network, params: {quest}});
@@ -24,6 +48,18 @@ it("favourites a quest and can remove it again", async () => {
     await waitFor(() => expect(network.addToPlaylist).toHaveBeenCalledWith(3));
     fireEvent.press(await findByLabelText("Remove Call a friend from favourites"));
     await waitFor(() => expect(network.removeFromPlaylist).toHaveBeenCalledWith(3, false));
+});
+
+it.each([["an AI pick", {is_ai_generated: true}], ["a bought quest", {is_unlocked: true}]])(
+    "has no heart on %s, since those can't go in favourites", (_, extra) => {
+        const {queryByLabelText} = renderScreen(QuestDetailScreen, {params: {quest: {...quest, ...extra}}});
+        expect(queryByLabelText("Add Call a friend to favourites")).toBeNull();
+    });
+
+it("tags an AI pick with no journey as AI picks", () => {
+    const {getByText, queryByText} = renderScreen(QuestDetailScreen, {params: {quest: {...quest, is_ai_generated: true}}});
+    expect(getByText("AI picks")).toBeTruthy();
+    expect(queryByText("For you")).toBeNull();
 });
 
 it("begins the quest", () => {

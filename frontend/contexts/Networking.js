@@ -818,7 +818,7 @@ export class NetworkContextProvider extends React.Component {
                     profile_picture: respJson.profile_picture,
                     bio: respJson.bio || "", // the || "" is because the bio is optional
                     pronouns: respJson.pronouns || [], // empty list for empty pronouns since optional
-                    is_private: respJson.is_private || false, // profile is public to all unless true
+                    profile_visibility: respJson.profile_visibility || "public", // public, buddies or only_me
                 },
             });
             return respJson;
@@ -2265,7 +2265,7 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
-    setProfilePrivacy = async (isPrivate) => {
+    setProfilePrivacy = async (visibility) => {
         const data = {
             method: "POST",
             headers: {
@@ -2274,7 +2274,7 @@ export class NetworkContextProvider extends React.Component {
                 Authorization: "Token " + this.state.token,
             },
             body: JSON.stringify({
-                is_private: isPrivate,
+                profile_visibility: visibility,
             }),
         };
 
@@ -2291,7 +2291,7 @@ export class NetworkContextProvider extends React.Component {
             this.setState((prevState) => ({
                 userInfo: {
                     ...prevState.userInfo,
-                    is_private: respJson.is_private,
+                    profile_visibility: respJson.profile_visibility,
                 },
             }));
             return respJson;

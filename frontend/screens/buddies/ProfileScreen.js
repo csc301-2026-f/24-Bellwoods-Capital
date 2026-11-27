@@ -3,11 +3,14 @@ import {Alert, Pressable, View} from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import {NetworkContext} from "../../contexts/Networking";
 import {
-    Avatar, Button, Card, Divider, Field, Icon, IconButton, Illustration, Loading, NavBar, Screen, Sheet, Toast, Txt,
-    colors, initialsFor, tintFor,
+    Avatar, Button, Card, Divider, Field, Icon, IconButton, Illustration, Loading, NavBar, Screen, Segmented, Sheet,
+    Toast, Txt, QuestRow, colors, initialsFor, tintFor,
 } from "../../ui";
 import {chatWithBuddy} from "./BuddyRequestsScreen";
-import {questPhoto} from "../../utils/questHelpers";
+import {ACCESS} from "../../components/FormBits";
+import {
+    categoryForQuest, difficultyLabel, journeyByQuestId, minutesLabel, questMeta, questPhoto,
+} from "../../utils/questHelpers";
 
 // Must match MAX_BIO_LENGTH, MAX_PRONOUNS and MAX_PRONOUN_LENGTH in backend/users/views.py.
 const MAX_BIO_LENGTH = 150;
@@ -15,9 +18,12 @@ const MAX_PRONOUNS = 4;
 const MAX_PRONOUN_LENGTH = 10;
 
 // Profile (Figma: 12 More screens → Buddy profile, Edit profile).
-// With a `username` param that isn't you, shows that person's profile; otherwise edits your own.
+// With a `username` param (yours too), shows that person's profile as buddies see it; otherwise edits your own.
 
 const BADGES = ["check", "star", "flame", "sun", "users", "heart", "path", "trophy"];
+
+// Created quests only a buddie can see 
+const BUDDIES_ONLY = ACCESS.find((a) => a.value === 2);
 
 const Stat = ({value, label}) => (
     <Card style={{flex: 1, padding: 14, borderRadius: 18, gap: 2}}>
@@ -26,12 +32,84 @@ const Stat = ({value, label}) => (
     </Card>
 );
 
-const Section = ({title, children}) => (
-    <View style={{gap: 10}}>
-        <Txt variant="bodyStrong">{title}</Txt>
-        {children}
-    </View>
-);
+// One tab per section, so the profile doesn't turn into one long scroll (#134). #98 adds Favourites.
+const PROFILE_TABS = ["Achievements", "Quests", "Favourites"];
+
+const ProfileTabs = ({achievements, quests, addQuest, favourites, who, navigation}) => {
+    const [tab, setTab] = useState(0);
+    const tabName = PROFILE_TABS[tab];
+    const journeyMap = journeyByQuestId(useContext(NetworkContext).journeys);
+    return (
+        <View style={{gap: 10}}>
+            <Segmented options={PROFILE_TABS} value={tab} onChange={setTab}/>
+            {tabName === "Achievements" ? <>
+                {achievements.length ? (
+                    <Card style={{paddingHorizontal: 16}}>
+                        {achievements.map((a, i) => {
+                            const done = a.progress === undefined || a.progress >= a.threshold;
+                            return (
+                                <View key={a.id || a.title || i}>
+                                    {i ? <Divider/> : null}
+                                    <View style={{flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12}}>
+                                        <View style={{width: 36, height: 36, borderRadius: 18, alignItems: "center",
+                                            justifyContent: "center", backgroundColor: done ? colors.accentTint : colors.sunken}}>
+                                            <Icon name={done ? BADGES[i % BADGES.length] : "lock-simple"} size={18}
+                                                  color={done ? colors.accent : colors.muted}/>
+                                        </View>
+                                        <View style={{flex: 1}}>
+                                            <Txt variant="bodyStrong">{a.title || a.name || "Achievement"}</Txt>
+                                            {a.description ? <Txt variant="caption" color={colors.ink2}>{a.description}</Txt> : null}
+                                        </View>
+                                        {a.progress !== undefined && a.threshold !== undefined ? (
+                                            <Txt variant="small" color={colors.ink2}>{a.progress} / {a.threshold}</Txt>
+                                        ) : null}
+                                    </View>
+                                </View>
+                            );
+                        })}
+                    </Card>
+                ) : (
+                    <Txt variant="small" color={colors.ink2}>No achievements yet.</Txt>
+                )}
+            </> : null}
+            {tabName === "Quests" ? <>
+                {quests.length ? quests.map((q, i) => (
+                    <Card key={q.id || i} padded style={{gap: 8}}>
+                        {questPhoto(q) ? (
+                            <Illustration uri={questPhoto(q)} height={140} radius={14} style={{marginBottom: 4}}/>
+                        ) : null}
+                        <Txt variant="cardTitle">{q.name}</Txt>
+                        <Txt variant="caption" color={colors.ink2}>
+                            {[minutesLabel(q.estimated_time), difficultyLabel(q.difficulty),
+                                BUDDIES_ONLY && q.access === BUDDIES_ONLY.value ? BUDDIES_ONLY.label : null].filter(Boolean).join(" · ")}
+                        </Txt>
+                        {q.instructions ? <Txt variant="small" color={colors.ink2} numberOfLines={4}>{q.instructions}</Txt> : null}
+                        {addQuest ? <Button small inline variant="secondary" icon="plus" title="Add to my library"
+                                style={{marginTop: 4}} onPress={() => addQuest(q)}/> : null}
+                    </Card>
+                )) : <Txt variant="small" color={colors.ink2}>No public quests yet.</Txt>}
+            </> : null}
+            {tabName === "Favourites" ? <>
+                {!Array.isArray(favourites) ? (
+                    <Txt variant="small" color={colors.ink2}>{`Only ${who}’s buddies can see their favourites.`}</Txt>
+                ) : favourites.length ? (
+                    <Card style={{paddingHorizontal: 16}}>
+                        {favourites.map((q, i) => (
+                            <View key={`${q.is_user_quest ? "made" : "built-in"}-${q.id}`}>
+                                {i ? <Divider/> : null}
+                                <QuestRow title={q.name} meta={questMeta(q, journeyMap)}
+                                          category={categoryForQuest(q, journeyMap)} image={questPhoto(q)}
+                                          onPress={() => navigation.navigate("Quest Details", {quest: q, journey: null})}/>
+                            </View>
+                        ))}
+                    </Card>
+                ) : (
+                    <Txt variant="small" color={colors.ink2}>No favourites yet.</Txt>
+                )}
+            </> : null}
+        </View>
+    );
+};
 
 const BuddyProfile = ({navigation, username}) => {
     const context = useContext(NetworkContext);
@@ -107,7 +185,7 @@ const BuddyProfile = ({navigation, username}) => {
 
     const addQuest = async (quest) => {
         const resp = await context.addSharedQuest(quest.id);
-        setToast(resp?.error ? resp.error : "Added to your library under Shared");
+        setToast(resp?.error ? resp.error : "Added to your library. You can find it in You → Shared quests.");
     };
 
     if (!person) {
@@ -117,9 +195,14 @@ const BuddyProfile = ({navigation, username}) => {
     const name = `${person.firstname || ""} ${person.lastname || ""}`.trim() || username;
     const achievements = Array.isArray(person.achievements) ? person.achievements : [];
     const quests = Array.isArray(person.public_quests) ? person.public_quests : [];
-    const questsDone = person.xp_carryover != null ? Math.ceil(person.xp_carryover / 10) : null;
-    // The server leaves out the level and stats when the profile is private and you aren't their buddy.
-    const locked = !!person.is_private && person.level === undefined;
+    // The server leaves out the level and stats when the profile is buddies-only and you aren't their buddy,
+    // or when it's only-me and you aren't them.
+    const locked = !!person.profile_visibility && person.profile_visibility !== "public" && person.level === undefined;
+    const who = person.firstname || `@${username}`;
+    const isMe = username === context.username;
+    const lockedMessage = person.profile_visibility === "only_me"
+        ? `${who} keeps their level, stats and achievements to themselves.`
+        : `Add ${who} as a buddy to see their level, stats and achievements.`;
 
     return (
         <Screen
@@ -127,7 +210,7 @@ const BuddyProfile = ({navigation, username}) => {
             header={<NavBar title="" onBack={() => navigation.goBack()}
                             right={isBuddy ? <IconButton icon="dots-three" accessibilityLabel="More options"
                                                          onPress={() => setMenuOpen(true)}/> : null}/>}
-            overlay={<Toast visible={!!toast} text={toast || ""} onHide={() => setToast(null)}/>}
+            overlay={<Toast visible={!!toast} text={toast || ""} duration={4000} onHide={() => setToast(null)}/>}
             contentStyle={{gap: 18}}
         >
             <View style={{alignItems: "center", gap: 6}}>
@@ -141,7 +224,17 @@ const BuddyProfile = ({navigation, username}) => {
                 </Txt>
             </View>
 
-            {isBuddy ? (
+            {isMe ? (
+                <View style={{gap: 6}}>
+                    <Button title="Edit profile" icon="pencil-simple" variant="secondary"
+                            onPress={() => navigation.replace("Profile")}/>
+                    <Txt variant="small" color={colors.ink2} align="center">
+                        {person.profile_visibility === "only_me"
+                            ? "Your profile is set to Only me, so others only see your name and bio."
+                            : "This is how your buddies see your profile."}
+                    </Txt>
+                </View>
+            ) : isBuddy ? (
                 <Button title="Message" icon="chat-circle" loading={busy} onPress={message}/>
             ) : (
                 requestStatus === "sent" ? (
@@ -156,8 +249,8 @@ const BuddyProfile = ({navigation, username}) => {
             {locked ? null : (
             <View style={{flexDirection: "row", gap: 10}}>
                 <Stat value={person.level} label="Level"/>
-                <Stat value={questsDone} label="Quests done"/>
-                <Stat value={person.xp_carryover} label="XP this month"/>
+                <Stat value={person.num_quests_completed} label="Quests done"/>
+                <Stat value={person.monthly_xp} label="XP this month"/>
             </View>
             )}
 
@@ -175,59 +268,12 @@ const BuddyProfile = ({navigation, username}) => {
                         <Icon name="lock-simple" size={22} color={colors.ink2}/>
                     </View>
                     <Txt variant="bodyStrong" align="center" accessibilityRole="header">This profile is private</Txt>
-                    <Txt variant="small" color={colors.ink2} align="center">
-                        Add {person.firstname || `@${username}`} as a buddy to see their level, stats and achievements.
-                    </Txt>
+                    <Txt variant="small" color={colors.ink2} align="center">{lockedMessage}</Txt>
                 </Card>
-            ) : (<>
-            <Section title="Achievements">
-                {achievements.length ? (
-                    <Card style={{paddingHorizontal: 16}}>
-                        {achievements.map((a, i) => {
-                            const done = a.progress === undefined || a.progress >= a.threshold;
-                            return (
-                                <View key={a.id || a.title || i}>
-                                    {i ? <Divider/> : null}
-                                    <View style={{flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12}}>
-                                        <View style={{width: 36, height: 36, borderRadius: 18, alignItems: "center",
-                                            justifyContent: "center", backgroundColor: done ? colors.accentTint : colors.sunken}}>
-                                            <Icon name={done ? BADGES[i % BADGES.length] : "lock-simple"} size={18}
-                                                  color={done ? colors.accent : colors.muted}/>
-                                        </View>
-                                        <View style={{flex: 1}}>
-                                            <Txt variant="bodyStrong">{a.title || a.name || "Achievement"}</Txt>
-                                            {a.description ? <Txt variant="caption" color={colors.ink2}>{a.description}</Txt> : null}
-                                        </View>
-                                        {a.progress !== undefined && a.threshold !== undefined ? (
-                                            <Txt variant="small" color={colors.ink2}>{a.progress} / {a.threshold}</Txt>
-                                        ) : null}
-                                    </View>
-                                </View>
-                            );
-                        })}
-                    </Card>
-                ) : (
-                    <Txt variant="small" color={colors.ink2}>No achievements yet.</Txt>
-                )}
-            </Section>
-
-            <Section title="Public quests">
-                {quests.length ? quests.map((q, i) => (
-                    <Card key={q.id || i} padded style={{gap: 8}}>
-                        {questPhoto(q) ? (
-                            <Illustration uri={questPhoto(q)} height={140} radius={14} style={{marginBottom: 4}}/>
-                        ) : null}
-                        <Txt variant="cardTitle">{q.name}</Txt>
-                        <Txt variant="caption" color={colors.ink2}>
-                            {[q.estimated_time ? `${q.estimated_time} min` : null, q.difficulty].filter(Boolean).join(" · ")}
-                        </Txt>
-                        {q.instructions ? <Txt variant="small" color={colors.ink2} numberOfLines={4}>{q.instructions}</Txt> : null}
-                        <Button small inline variant="secondary" icon="plus" title="Add to my library"
-                                style={{marginTop: 4}} onPress={() => addQuest(q)}/>
-                    </Card>
-                )) : <Txt variant="small" color={colors.ink2}>No public quests yet.</Txt>}
-            </Section>
-            </>)}
+            ) : (
+                <ProfileTabs achievements={achievements} quests={quests} addQuest={isMe ? null : addQuest}
+                             favourites={person.favourite_quests} who={who} navigation={navigation}/>
+            )}
 
             <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)} gap={6}>
                 <Pressable onPress={removeBuddy} accessibilityRole="button"
@@ -429,9 +475,8 @@ const EditProfile = ({navigation}) => {
 };
 
 const ProfileScreen = ({navigation, route}) => {
-    const context = useContext(NetworkContext);
     const username = route.params?.username;
-    return username && username !== context.username
+    return username
         ? <BuddyProfile navigation={navigation} username={username}/>
         : <EditProfile navigation={navigation}/>;
 };

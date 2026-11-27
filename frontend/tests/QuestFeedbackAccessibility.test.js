@@ -16,15 +16,59 @@ const params = {quest, journey: null, answer: "Done", numericField: ""};
 it("groups and labels the ratings and the survey question", () => {
     renderScreen(CheckInScreen, {params});
     expect(screen.getByRole("header", {name: "How did that feel?"})).toBeTruthy();
-    expect(screen.getByLabelText("Rate your feeling after completing the quest").props.accessibilityRole)
-        .toBe("radiogroup");
-    expect(screen.getByLabelText("Would you do it again?").props.accessibilityRole).toBe("radiogroup");
+    const feeling = screen.getByRole("adjustable", {name: "Rate your feeling after completing the quest"});
+    const liking = screen.getByRole("adjustable", {name: "Rate how much you liked the quest"});
+    expect(feeling.props.accessibilityValue).toEqual({min: 1, max: 10, now: 5, text: "5 out of 10"});
+    expect(liking.props.accessibilityValue).toEqual({min: 1, max: 10, now: 5, text: "5 out of 10"});
 
-    const great = screen.getByRole("radio", {name: "Great"});
-    expect(great.props.accessibilityState).toMatchObject({selected: false});
-    fireEvent.press(great);
-    expect(screen.getByRole("radio", {name: "Great"}).props.accessibilityState).toMatchObject({selected: true});
+    fireEvent(feeling, "onRNCSliderValueChange", {nativeEvent: {value: 7}});
+    expect(screen.getByLabelText("Rate your feeling after completing the quest").props.accessibilityValue.now).toBe(7);
+    expect(screen.getByLabelText("Rate how much you liked the quest").props.accessibilityValue.now).toBe(5);
+    expect(screen.getByText("7 / 10")).toBeTruthy();
     expect(screen.getByLabelText(quest.survey_question)).toBeTruthy();
+});
+
+it.each([
+    ["featured", {}, null, "completeQuest", 1, 10],
+    ["journey", {}, {id: 12}, "completeQuest", 10, 1],
+    ["user-created", {is_user_quest: true}, null, "completeSubmittedQuest", 7, 3],
+    ["AI-generated", {is_ai_generated: true}, null, "completeAIGeneratedUserQuest", 3, 9],
+])("saves the exact ratings for a %s quest", async (_kind, questFields, journey, method, feeling, liking) => {
+    const complete = jest.fn().mockResolvedValue({Success: "Success"});
+    const network = {
+        getUserMeta: jest.fn().mockResolvedValue({level: 1}),
+        getAllAchievements: jest.fn().mockResolvedValue([]),
+        getCoins: jest.fn().mockResolvedValue(10),
+        getStreak: jest.fn(),
+        [method]: complete,
+    };
+    const {navigation} = renderScreen(CheckInScreen, {
+        network,
+        params: {...params, quest: {...quest, ...questFields}, journey, numericField: "4"},
+    });
+    fireEvent(screen.getByLabelText("Rate your feeling after completing the quest"), "onRNCSliderValueChange",
+        {nativeEvent: {value: feeling}});
+    fireEvent(screen.getByLabelText("Rate how much you liked the quest"), "onRNCSliderValueChange",
+        {nativeEvent: {value: liking}});
+    fireEvent.changeText(screen.getByLabelText(quest.survey_question), "A quiet moment");
+    await act(async () => fireEvent.press(screen.getByRole("button", {name: "Save and finish"})));
+    const args = [quest.id, "Done", feeling, liking, "A quiet moment", "4"];
+    if (method === "completeQuest") args.unshift(journey?.id ?? "FeaturedQuests");
+    expect(complete).toHaveBeenCalledWith(...args);
+    expect(navigation.navigate).toHaveBeenCalledWith("XP", expect.objectContaining({quest: expect.objectContaining({id: 1})}));
+});
+
+it("keeps the default ratings when skipping an untouched check-in", async () => {
+    const network = {
+        getUserMeta: jest.fn().mockResolvedValue({level: 1}),
+        getAllAchievements: jest.fn().mockResolvedValue([]),
+        getCoins: jest.fn().mockResolvedValue(10),
+        getStreak: jest.fn(),
+        completeQuest: jest.fn().mockResolvedValue({Success: "Success"}),
+    };
+    renderScreen(CheckInScreen, {network, params});
+    await act(async () => fireEvent.press(screen.getByRole("button", {name: "Skip check-in"})));
+    expect(network.completeQuest).toHaveBeenCalledWith("FeaturedQuests", 1, "Done", 5, 5, "", "");
 });
 
 it("announces saving and ignores repeat taps while the check-in is sent", async () => {
@@ -45,6 +89,8 @@ it("announces saving and ignores repeat taps while the check-in is sent", async 
     await press(screen.getByRole("button", {name: "Save and finish"}));
     const saving = screen.getByRole("button", {name: "Submitting quest feedback"});
     expect(saving).toBeDisabled();
+    expect(screen.getByLabelText("Rate your feeling after completing the quest")).toBeDisabled();
+    expect(screen.getByLabelText("Rate how much you liked the quest")).toBeDisabled();
     await press(saving);
     await press(screen.getByRole("button", {name: "Skip check-in"}));
     expect(network.completeQuest).toHaveBeenCalledTimes(1);

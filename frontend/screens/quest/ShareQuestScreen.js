@@ -5,7 +5,7 @@ import {
     Avatar, Button, Card, Checkbox, Divider, Icon, Loading, NavBar, QuestRow, Screen, Segmented, Sheet, Toggle, Txt,
     colors, initialsFor, tintFor,
 } from "../../ui";
-import {categoryForQuest, journeyByQuestId, questMeta, questPhoto} from "../../utils/questHelpers";
+import {canFavourite, categoryForQuest, journeyByQuestId, questMeta, questPhoto} from "../../utils/questHelpers";
 
 // Share quest (Figma: 12 More screens → Share quest). After finishing a quest: save it to favourites and/or
 // tell buddies you finished it, or share your reflection. Finishing a whole journey shows a celebration first.
@@ -101,7 +101,7 @@ const ShareQuestScreen = ({navigation, route}) => {
                           image={questPhoto(quest)} right={null}/>
             </Card>
 
-            <Card style={{paddingHorizontal: 16}}>
+            {canFavourite(quest) ? <Card style={{paddingHorizontal: 16}}>
                 <View style={{flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12}}>
                     <View style={{width: 36, height: 36, borderRadius: 12, backgroundColor: colors.sunken,
                         alignItems: "center", justifyContent: "center"}}>
@@ -110,7 +110,7 @@ const ShareQuestScreen = ({navigation, route}) => {
                     <Txt style={{flex: 1}}>Add to favourites</Txt>
                     <Toggle value={favourite} onValueChange={setFavourite} accessibilityLabel="Add to favourites"/>
                 </View>
-            </Card>
+            </Card> : null}
 
             {hasAnswer ? (
                 <View style={{gap: 8, marginTop: 4}}>

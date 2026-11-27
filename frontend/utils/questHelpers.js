@@ -46,7 +46,7 @@ export const shortJourneyName = (name = "") =>
 /** Short journey label for meta lines: "Kindness", "Sleep", or "Other". */
 export const journeyLabel = (quest, journeyMap, journey) => {
     const j = journey || (journeyMap && quest ? journeyMap.get(quest.id) : null);
-    if (!j) return quest && quest.is_ai_generated ? "For you" : "Other";
+    if (!j) return quest && quest.is_ai_generated ? "AI picks" : "Other";
     return shortJourneyName(j.name);
 };
 
@@ -67,6 +67,11 @@ export const questMeta = (quest, journeyMap, journey) =>
     [journeyLabel(quest, journeyMap, journey), minutesLabel(quest.estimated_time), difficultyLabel(quest.difficulty)]
         .filter(Boolean)
         .join(" · ");
+
+/** Whether a quest can go in your favourites. Favourites only hold built-in quests and quests people made,
+ * so bought shop quests and AI picks can't be favourited. */
+export const canFavourite = (quest) =>
+    !!quest && !(quest.is_unlocked === true || quest.is_unlocked === "True") && !quest.is_ai_generated;
 
 const PLACEHOLDERS = new Set(["", "placeholder", "explanation", "none", "null"]);
 

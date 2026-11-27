@@ -53,12 +53,15 @@ const QuestCompleteScreen = ({route, navigation}) => {
     const note = realText(answer);
     const count = typeof numericTotal === "number" ? questCount(quest) : null;
 
+    const backToToday = () => {
+        navigation.popToTop();
+        navigation.navigate("TodayTab", {screen: "Today"});
+    };
     const done = () => {
         if (quest.is_unlocked) {
             navigation.navigate("Shop");
         } else {
-            navigation.popToTop();
-            navigation.navigate("TodayTab", {screen: "Today"});
+            backToToday();
         }
     };
 
@@ -81,6 +84,10 @@ const QuestCompleteScreen = ({route, navigation}) => {
                     <Button title="Share with a buddy" variant="secondary" icon="paper-plane-tilt"
                             accessibilityHint="Opens quest sharing options"
                             onPress={() => navigation.navigate("Share Quest", {quest, journey, answer, journeyCompleted: journeyFinished})}/>
+                    {quest.is_unlocked ? (
+                        <Button title="Back to Today" variant="ghost" onPress={backToToday}
+                                accessibilityHint="Returns to Today"/>
+                    ) : null}
                 </>
             )}
         >

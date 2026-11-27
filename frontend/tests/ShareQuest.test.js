@@ -40,6 +40,14 @@ it("shares the reflection with a chosen chat and adds the quest to favourites", 
     expect(n.addToPlaylist).toHaveBeenCalledWith(5);
 });
 
+it.each([["an AI pick", {is_ai_generated: true}], ["a bought quest", {is_unlocked: true}]])(
+    "doesn't offer favourites for %s", async (_, extra) => {
+        const {findByText, queryByLabelText} = renderScreen(ShareQuestScreen,
+            {network: network(), params: {quest: {...quest, ...extra}}});
+        expect(await findByText("Done")).toBeTruthy();
+        expect(queryByLabelText("Add to favourites")).toBeNull();
+    });
+
 it("celebrates a finished journey", async () => {
     const n = network();
     const {findByText} = renderScreen(ShareQuestScreen, {network: n,
