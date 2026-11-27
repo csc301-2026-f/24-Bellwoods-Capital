@@ -21,8 +21,6 @@ const CheckInScreen = ({route, navigation}) => {
     const favouriteBusy = useRef(false);
     const survey = realText(quest.survey_question);
     const getPlaylistQuests = context.getPlaylistQuests;
-    // Sliders start at 5, so only a moved slider or a typed note counts as an answer worth saving.
-    const hasChanges = feelingRating !== 5 || questRating !== 5 || surveyAnswer.trim().length > 0;
     const isUserQuest = quest.is_user_quest === true || quest.is_user_quest === "True";
     const purchased = quest.is_unlocked === true || quest.is_unlocked === "True";
 
@@ -133,12 +131,8 @@ const CheckInScreen = ({route, navigation}) => {
                 </View>
             )}
             footer={(
-                <>
-                    {hasChanges ? <Button title="Save and finish" onPress={submit} loading={busy} testID="save-feedback"
-                            accessibilityLabel={busy ? "Submitting quest feedback" : "Save and finish"}/> :
-                        <Button title="Skip" variant="secondary" onPress={submit} loading={busy} testID="skip-feedback"
-                                accessibilityLabel="Skip check-in"/>}
-                </>
+                <Button title="Submit" onPress={submit} loading={busy} testID="submit-feedback"
+                    accessibilityLabel={busy ? "Submitting quest feedback" : "Submit"}/>
             )}
             overlay={(
                 <>
