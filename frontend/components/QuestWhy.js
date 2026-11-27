@@ -8,7 +8,7 @@ export default function QuestWhy({text, style}) {
     if (!text) return null;
     return (
         <View style={[{gap: 8}, style]}>
-            <Pressable onPress={() => setOpen(!open)} hitSlop={8} accessibilityRole="button"
+            <Pressable onPress={() => setOpen((o) => !o)} hitSlop={8} accessibilityRole="button"
                        accessibilityLabel="Why do this quest?" accessibilityState={{expanded: open}}
                        style={{flexDirection: "row", alignItems: "center", justifyContent: "space-between",
                            paddingVertical: 4}}>

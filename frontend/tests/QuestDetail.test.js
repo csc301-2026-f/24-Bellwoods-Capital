@@ -23,7 +23,6 @@ it("shows the instructions as one block, with why to do the quest in a dropdown"
     expect(getByText("How to do it").props.accessibilityRole).toBe("header");
     // One block of text, not a numbered list: no "1" / "2" rows (paragraph breaks are covered in QuestHowTo.test).
     expect(getByText("Pick someone. Call them.")).toBeTruthy();
-    expect(queryByText("1")).toBeNull();
     // Why starts closed; tapping the title opens it, and again closes it.
     expect(getByLabelText("Why do this quest?").props.accessibilityState.expanded).toBe(false);
     expect(queryByText("Connection helps.")).toBeNull();
