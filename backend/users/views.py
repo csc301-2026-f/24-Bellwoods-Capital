@@ -359,7 +359,7 @@ def upload_profile_picture(request):
 def signed_in_with_defaults(**defaults):
     """IsAuthenticated, but the 401 body also carries ``defaults``.
 
-    The App Store build (3.0.1) reads ``requests`` / ``is_buddy`` from these
+    The App Store build (1.4) reads ``requests`` / ``is_buddy`` from these
     responses without checking the status. A bare ``{"detail": ...}`` would
     hand it ``undefined`` (``newBuddyRequests.some`` throws), so a 401 still
     gives it an empty value to render.
@@ -376,6 +376,48 @@ def signed_in_with_defaults(**defaults):
     return SignedIn
 
 
+# TODO(end of semester): delete signed_in_or_app_store_body and its uses once the App Store
+# build (1.4) is replaced by one that signs in for every buddy call.
+def signed_in_or_app_store_body(field, **defaults):
+    """signed_in_with_defaults, plus the one signed-out call the App Store build (1.4) makes.
+
+    That build sends ``Authorization: null`` to send/accept/reject_buddy_request and
+    fetch_buddy_request, and names its own username in the body (``field``). Before sign-in was
+    required these endpoints acted as that username, and the live app still depends on it. So a
+    signed-out call that names an existing user acts as them, exactly as the backend did then.
+    A signed-in call never does (the body is only checked against the token). Everything else still
+    gets the 401: a call without that field, one naming an account that isn't verified yet, one
+    without the literal ``Authorization: null`` header 1.4 sends (so plain scripts and scanners get
+    nothing), and every call once settings.ALLOW_SIGNED_OUT_BUDDY_CALLS is turned off.
+    """
+    class SignedInOrAppStoreBody(signed_in_with_defaults(**defaults)):
+        def has_permission(self, request, view):
+            if (not request.user.is_authenticated and settings.ALLOW_SIGNED_OUT_BUDDY_CALLS
+                    and request.META.get("HTTP_AUTHORIZATION") == "null"):
+                name = request.data.get(field) if hasattr(request.data, "get") else None
+                user = (User.objects.filter(username=name, is_active=True).first()
+                        if isinstance(name, str) and name else None)
+                if user is not None:
+                    request.app_store_user = user
+                    return True
+            return super().has_permission(request, view)
+    return SignedInOrAppStoreBody
+
+
+def acting_user(request):
+    """The signed-in user, or for the App Store build's signed-out calls, the user its body names.
+
+    Raises NotAuthenticated rather than guessing when neither applies (e.g. a view that allows
+    signed-out calls without SignedInOrAppStoreBody).
+    """
+    if request.user.is_authenticated:
+        return request.user
+    user = getattr(request, "app_store_user", None)
+    if user is None:
+        raise NotAuthenticated()
+    return user
+
+
 def acting_as_someone_else(request, field):
     """True when the body names a user other than the signed-in one.
 
@@ -383,7 +425,7 @@ def acting_as_someone_else(request, field):
     checked, never trusted. Leaving the field out is fine.
     """
     claimed = request.data.get(field)
-    return claimed not in (None, "") and claimed != request.user.username
+    return claimed not in (None, "") and claimed != acting_user(request).username
 
 
 def not_your_account(field):
@@ -394,7 +436,7 @@ def not_your_account(field):
 
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([signed_in_or_app_store_body("from")])
 def send_buddy_request(request):
     """Send a buddy request from the signed-in user to ``to``."""
     if acting_as_someone_else(request, "from"):
@@ -402,7 +444,7 @@ def send_buddy_request(request):
     t = request.data.get("to")
     if not t:
         return Response({"detail": "'to' is required."}, status=status.HTTP_400_BAD_REQUEST)
-    fu = request.user
+    fu = acting_user(request)
     if fu.buddy.filter(username=t).exists():
         return Response({"response" : 'Already buddy!'})
     tu = User.objects.filter(username=t).first()
@@ -433,7 +475,7 @@ def incoming_request(request):
     if not f:
         return None, Response({"detail": "'from' is required."}, status=status.HTTP_400_BAD_REQUEST)
     buddy_request = Buddy_Request.objects.filter(
-        from_user__username=f, to_user=request.user
+        from_user__username=f, to_user=acting_user(request)
     ).select_related("from_user").first()
     if buddy_request is None:
         return None, Response({"detail": "No such buddy request."}, status=status.HTTP_404_NOT_FOUND)
@@ -441,13 +483,13 @@ def incoming_request(request):
 
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([signed_in_or_app_store_body("to")])
 def accept_buddy_request(request):
     """Accept the buddy request ``from`` sent to the signed-in user."""
     buddy_request, error = incoming_request(request)
     if error:
         return error
-    fu, tu = buddy_request.from_user, request.user
+    fu, tu = buddy_request.from_user, acting_user(request)
     fu.buddy.add(tu)
     tu.buddy.add(fu)
     # Drop both directions in case they had asked each other.
@@ -456,7 +498,7 @@ def accept_buddy_request(request):
     return Response({"response" : 'Buddy Request Accepted!'})
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([signed_in_or_app_store_body("to")])
 def reject_buddy_request(request):
     """Reject the buddy request ``from`` sent to the signed-in user."""
     buddy_request, error = incoming_request(request)
@@ -467,12 +509,12 @@ def reject_buddy_request(request):
 
 
 @api_view(['POST'])
-@permission_classes([signed_in_with_defaults(requests=[])])
+@permission_classes([signed_in_or_app_store_body("user", requests=[])])
 def fetch_buddy_request(request):
     """Usernames of people who sent the signed-in user a buddy request."""
     if acting_as_someone_else(request, "user"):
         return not_your_account("user")
-    brs = Buddy_Request.objects.filter(to_user=request.user).select_related("from_user")
+    brs = Buddy_Request.objects.filter(to_user=acting_user(request)).select_related("from_user")
     return Response({"requests": [br.from_user.username for br in brs]})
 
 from django.utils.timezone import now
@@ -1280,7 +1322,9 @@ def delete_playlist_quest(request, quest_id):
             # playlist_object.save()
             # if playlist_object.loop <= 0:
             playlist_object.delete()
-            return Response({"Success": "successfully removed"})
+            # A one-item list, as this used to return: the App Store build (1.4) shows "Removed from
+            # your playlist" only when the response has a length. The current app only checks for errors.
+            return Response(["Success: successfully removed"])
     return Response({"error": "Trying to delete a quest not in playlist"})
 
 

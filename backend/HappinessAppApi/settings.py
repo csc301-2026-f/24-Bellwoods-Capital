@@ -31,6 +31,11 @@ if DEBUG:
 else:
     ALLOWED_HOSTS = ['.herokuapp.com']
 
+# The App Store build (1.4) calls four buddy endpoints signed out (see signed_in_or_app_store_body in
+# users/views.py). On unless this is set to FALSE; turn it off on Heroku once 1.4 is replaced, or if
+# it's abused, with `heroku config:set ALLOW_SIGNED_OUT_BUDDY_CALLS=FALSE` (no deploy needed).
+ALLOW_SIGNED_OUT_BUDDY_CALLS = os.environ.get('ALLOW_SIGNED_OUT_BUDDY_CALLS', 'TRUE').upper() != 'FALSE'
+
 # CORS_ALLOW_ALL_ORIGINS = True
 
 # CORS_ALLOWED_ORIGINS = ['*']
