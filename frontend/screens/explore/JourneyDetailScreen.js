@@ -88,7 +88,8 @@ const JourneyDetailScreen = ({route, navigation}) => {
                         {quests.map((q, i) => {
                             const state = q.completed ? "done" : isActive && i === nextIndex ? "now" : "later";
                             return (
-                                <View key={q.id}>
+                                // A journey can include the same quest on more than one day, so key by day, not quest id.
+                                <View key={`day-${i}-${q.id}`}>
                                     {i > 0 ? <Divider/> : null}
                                     <Pressable onPress={() => openQuest(q, i)} accessibilityRole="button"
                                                accessibilityLabel={`Day ${i + 1}: ${q.name}${state === "done" ? ", done" : state === "now" ? ", today" : ""}`}
