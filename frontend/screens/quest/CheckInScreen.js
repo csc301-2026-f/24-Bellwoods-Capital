@@ -1,5 +1,5 @@
 import React, {useContext, useEffect, useRef, useState} from "react";
-import {Alert, Pressable, View} from "react-native";
+import {Alert, View} from "react-native";
 import Slider from "@react-native-community/slider";
 import {NetworkContext} from "../../contexts/Networking";
 import * as Achievements from "../Achievements";

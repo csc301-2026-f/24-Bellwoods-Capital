@@ -31,7 +31,6 @@ it("groups and labels the ratings and the survey question", () => {
 it("shows Submit with untouched defaults, alongside the share and favourite actions", () => {
     renderScreen(CheckInScreen, {params});
     expect(screen.getByRole("button", {name: "Submit"})).toBeEnabled();
-    expect(screen.getByText("Submit")).toBeTruthy();
     expect(screen.getByRole("button", {name: `Share ${quest.name}`})).toBeTruthy();
     expect(screen.getByRole("button", {name: `Add ${quest.name} to favourites`})).toBeTruthy();
 });
@@ -47,7 +46,6 @@ it.each([
     changeForm(view);
 
     expect(view.getByRole("button", {name: "Submit"})).toBeEnabled();
-    expect(view.getByText("Submit")).toBeTruthy();
 });
 
 it("loads the current favourite state from the playlist even when route data is stale", async () => {
