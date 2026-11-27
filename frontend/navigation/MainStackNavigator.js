@@ -14,7 +14,6 @@ import {isReduceMotion, motion} from "../ui/motion";
 // Redesigned screens
 import TodayScreen from "../screens/today/TodayScreen";
 import QuestDetailScreen from "../screens/quest/QuestDetailScreen";
-import QuestResponseScreen from "../screens/quest/QuestResponseScreen";
 import CheckInScreen from "../screens/quest/CheckInScreen";
 import QuestCompleteScreen from "../screens/quest/QuestCompleteScreen";
 import ExploreScreen from "../screens/explore/ExploreScreen";
@@ -108,7 +107,6 @@ const sharedScreens = (Stack) => (
         <Stack.Screen name="Quest" component={QuestDetailScreen} options={NO_HEADER}/>
         <Stack.Screen name="View Quest" component={QuestDetailScreen} options={NO_HEADER}
                       initialParams={{viewOnly: true}}/>
-        <Stack.Screen name="Quest Response" component={QuestResponseScreen} options={NO_HEADER}/>
         <Stack.Screen name="Feedback" component={CheckInScreen} options={NO_HEADER}/>
         <Stack.Screen name="XP" component={QuestCompleteScreen} options={{...NO_HEADER, gestureEnabled: false}}/>
         <Stack.Screen name="Share Quest" component={ShareQuestScreen} options={{...SHEET, gestureEnabled: false}}/>

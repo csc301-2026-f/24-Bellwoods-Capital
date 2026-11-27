@@ -1559,7 +1559,8 @@ export class NetworkContextProvider extends React.Component {
         }
     };
 
-    fetchQuestHistory = async () => {
+    // With {quiet: true} a failed request returns null without the "no connection" alert (for optional lookups).
+    fetchQuestHistory = async ({quiet = false} = {}) => {
         const data = {
             method: "GET",
             headers: {
@@ -1573,7 +1574,7 @@ export class NetworkContextProvider extends React.Component {
         } catch (e) {
             console.log("fetchQuestHistory fails");
             console.log(e);
-            this.displayNoConnectionAlert(e);
+            if (!quiet) this.displayNoConnectionAlert(e);
             return null;
         }
     };

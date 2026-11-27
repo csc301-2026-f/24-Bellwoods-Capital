@@ -62,10 +62,12 @@ it("tags an AI pick with no journey as AI picks", () => {
     expect(queryByText("For you")).toBeNull();
 });
 
-it("begins the quest", () => {
-    const {getByTestId, navigation} = renderScreen(QuestDetailScreen, {params: {quest}});
-    fireEvent.press(getByTestId("begin-quest"));
-    expect(navigation.navigate).toHaveBeenCalledWith("Quest Response", {quest, journey: null});
+it("finishes the quest from the same page, with the answer typed under Why do this quest?", async () => {
+    const {getByTestId, getByLabelText, navigation} = renderScreen(QuestDetailScreen, {params: {quest}});
+    fireEvent.changeText(getByLabelText(`Response to ${quest.name}`), "Felt calmer");
+    fireEvent.press(getByTestId("finish-quest"));
+    await waitFor(() => expect(navigation.navigate).toHaveBeenCalledWith("Feedback",
+        expect.objectContaining({quest, journey: null, answer: "Felt calmer"})));
 });
 
 it("sets a reminder from Remind me later", async () => {
@@ -75,4 +77,26 @@ it("sets a reminder from Remind me later", async () => {
     fireEvent.press(getByText("Set reminder"));
     await waitFor(() => expect(Notifications.scheduleNotificationAsync).toHaveBeenCalled());
     expect(await findByLabelText("Reminder set for tomorrow at 8:00 am")).toBeTruthy();
+});
+
+it("sends a bought quest straight to XP with no number box", async () => {
+    const bought = {...quest, is_unlocked: true, numeric_description: "Push ups", numeric_unit: "times"};
+    const getUserMeta = jest.fn().mockResolvedValue({xp_carryover: 10, level: 1, level_xp_requirement: 100});
+    const {getByTestId, queryByTestId, navigation} = renderScreen(QuestDetailScreen,
+        {network: {getUserMeta}, params: {quest: bought}});
+    expect(queryByTestId("count-so-far")).toBeNull();
+    fireEvent.press(getByTestId("finish-quest"));
+    await waitFor(() => expect(navigation.navigate).toHaveBeenCalledWith("XP", expect.objectContaining({quest: bought})));
+});
+
+it("says so when a bought quest can't be finished", async () => {
+    const {Alert} = require("react-native");
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    const bought = {...quest, is_unlocked: true};
+    const getUserMeta = jest.fn().mockRejectedValue(new Error("offline"));
+    const {getByTestId, navigation} = renderScreen(QuestDetailScreen, {network: {getUserMeta}, params: {quest: bought}});
+    fireEvent.press(getByTestId("finish-quest"));
+    await waitFor(() => expect(alert).toHaveBeenCalledWith("Couldn’t finish the quest", expect.any(String)));
+    expect(navigation.navigate).not.toHaveBeenCalled();
+    alert.mockRestore();
 });
