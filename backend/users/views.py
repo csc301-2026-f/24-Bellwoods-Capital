@@ -9,7 +9,9 @@ from random import sample
 # Django imports
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
-from django.core.exceptions import ValidationError
+# Aliased: "from journeys.serializers import *" below re-exports rest_framework's ValidationError,
+# which would otherwise replace this one and stop the email checks from catching invalid addresses.
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import EmailValidator
 from django.contrib.sites.shortcuts import get_current_site
 from django.core.mail import send_mail
@@ -111,7 +113,7 @@ def register(request):
 
     try:
         EmailValidator()(em)
-    except ValidationError:
+    except DjangoValidationError:
         return Response({"response": "Enter a valid email address.", "field": "email"}, status=400)
 
     if not re.fullmatch(r"[A-Za-z0-9._@+-]{3,30}", um):
@@ -176,7 +178,7 @@ def check_email_availability(request):
     email = request.query_params.get("email", "").strip()
     try:
         EmailValidator()(email)
-    except ValidationError:
+    except DjangoValidationError:
         return Response({"available": False, "response": "Enter a valid email address."})
 
     if User.objects.filter(email__iexact=email).exists():
