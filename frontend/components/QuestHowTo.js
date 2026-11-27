@@ -1,6 +1,6 @@
 import React from "react";
 import {View} from "react-native";
-import {Txt} from "../ui";
+import {Txt, colors} from "../ui";
 
 /** "How to do it": the quest's instructions as one block of text, with no numbered steps. */
 export default function QuestHowTo({text, style}) {
@@ -8,7 +8,7 @@ export default function QuestHowTo({text, style}) {
     return (
         <View style={[{gap: 8}, style]}>
             <Txt variant="cardTitle" accessibilityRole="header">How to do it</Txt>
-            <Txt>{text}</Txt>
+            <Txt color={colors.ink2}>{text}</Txt>
         </View>
     );
 }
