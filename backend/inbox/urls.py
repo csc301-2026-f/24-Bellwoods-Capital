@@ -66,6 +66,8 @@ urlpatterns = [
     path('send-quest-message', views.send_quest_message, name="api-send-quest-messages"),
     path('send-submitted-quest-message', views.send_submitted_quest_message, name="api-send-submitted-quest-messages"),
     path('send-ai-generated-user-quest-message/', views.send_ai_generated_user_quest_message, name="api-send-ai-generated-user-quest-messages"),
+    path('send-ai-generated-user-quest-completion-message/', views.send_ai_generated_user_quest_completion_message,
+         name="api-send-ai-generated-user-quest-completion-messages"),
     path('get-all-chat-last-access-times', views.get_all_chat_last_access_times, name="api-get-all-chat-last-access-times"),
     path('update-chat-last-access-time', views.update_chat_last_access_time, name='api-update-chat-last-access-time'),
     path('get-num-unread-messages/<uuid:chat_id>', views.get_num_unread_messages, name='api-get-num-unread-messages'),

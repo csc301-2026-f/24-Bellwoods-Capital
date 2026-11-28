@@ -81,6 +81,13 @@ describe("Explore → Created", () => {
         expect(navigation.navigate).toHaveBeenCalledWith("Quest Details", {quest: pick, journey: null});
     });
 
+    it("opens an AI pick in quest details", async () => {
+        const {navigation} = renderExplore();
+        await openAIPicks();
+        fireEvent.press(screen.getByText("Start"));
+        expect(navigation.navigate).toHaveBeenCalledWith("Quest Details", {quest: pick, journey: null});
+    });
+
     it("tags every AI pick as AI-generated", async () => {
         renderExplore({getAIGeneratedQuests: jest.fn().mockResolvedValue([pick, newPick])});
         await openAIPicks();

@@ -79,6 +79,10 @@ const ShareQuestScreen = ({navigation, route}) => {
 
     const done = async () => {
         // Prevent duplicate requests while sending and ignore taps until there is a valid recipient and message.
+        if (isAIQuest) {
+            Alert.alert("AI quests are personal", "AI quests can’t be shared.");
+            return;
+        }
         if (sending.current || !selected.length || !message.trim()) return;
         sending.current = true;
         setBusy(true);
@@ -117,6 +121,18 @@ const ShareQuestScreen = ({navigation, route}) => {
     const buttonTitle = busy ? "Sending…" : selected.length
         ? `${purpose === "invite" ? "Send to" : "Share with"} ${selected.length} ${selected.length === 1 ? "chat" : "chats"}`
         : "Choose recipients";
+
+    if (isAIQuest) {
+        return (
+            <Screen header={<NavBar title={title} backIcon="x" onBack={() => navigation.goBack()}/>}
+                    contentStyle={{gap: 14}}>
+                <Card padded>
+                    <Txt color={colors.ink2} align="center">AI quests are personal and can’t be shared.</Txt>
+                </Card>
+                <Button title="Back" variant="secondary" onPress={() => navigation.goBack()}/>
+            </Screen>
+        );
+    }
 
     return (
         <Screen

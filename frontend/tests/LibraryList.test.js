@@ -90,6 +90,14 @@ describe("Library list: Created sections (shared by Library and Explore)", () =>
             expect.objectContaining({quest: expect.objectContaining({id: 11}), purpose: "invite"}));
     });
 
+    it("keeps sharing available for user-created quests", async () => {
+        const {navigation} = renderList("Created-Quests");
+        fireEvent(await findQuestRow(), "longPress");
+        fireEvent.press(await screen.findByText("Share with a buddy"));
+        expect(navigation.navigate).toHaveBeenCalledWith("Share Quest",
+            expect.objectContaining({quest: expect.objectContaining({is_user_quest: true}), purpose: "invite"}));
+    });
+
     it("lists the journeys you made; tap opens one and press and hold only offers Edit journey", async () => {
         const {navigation} = renderList("Created-Journeys");
         const row = await screen.findByRole("button", {name: "View journey: Calm week"});

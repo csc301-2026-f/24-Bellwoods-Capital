@@ -2,6 +2,7 @@
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
@@ -13,6 +14,7 @@ from rest_framework import status
 from notifications.expo import send_push_to_user
 
 from journeys.models import Quest, SubmittedQuest, AIGeneratedUserQuest
+from users.models import AIGeneratedUserQuestLog
 
 from .serializers import ChatSerializer, MessageSerializer, ChatAccessHistorySerializer
 from .models import Chat, Message, ChatAccessHistory
@@ -506,9 +508,17 @@ def send_message(request):
             return Response({"error": "share_purpose must be invite or share."}, status=400)
         if share_purpose and (quest_id is None or not quest_source):
             return Response({"error": "Quest sharing requires a quest and quest source."}, status=400)
+        # Reject explicit AI share identifiers even when the newer share metadata is absent.
+        # Quest IDs are table-local, so don't infer quest type from the numeric ID alone.
+        if quest_id is not None and message_type == Message.MessageType.SHARE_AI_GENERATED_QUEST:
+            return Response({"error": "AI quests are personal and cannot be shared."}, status=400)
+        if quest_source == "ai_generated":
+            return Response({"error": "AI quests are personal and cannot be shared."}, status=400)
         if share_purpose:
             if not isinstance(quest_source, str) or quest_source not in ("built_in", "submitted", "ai_generated"):
                 return Response({"error": "Unknown quest source."}, status=400)
+            if quest_source == "ai_generated":
+                return Response({"error": "AI quests are personal and cannot be shared."}, status=400)
             if not isinstance(message_content, str) or not message_content.strip() or len(message_content) > 500:
                 return Response({"error": "Quest share messages must contain 1 to 500 characters."}, status=400)
             if not isinstance(reflection, str) or len(reflection) > 5000:
@@ -757,80 +767,70 @@ def send_submitted_quest_message(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def send_ai_generated_user_quest_message(request):
-    """Sends a message about an AI generated user quest to the specified group chat,
-    responds whether the message has been successfully sent or not.
+    """Reject the retired AI quest share/completion route.
 
-    * The request should contain the following:
-        - A <quest_id> (int) parameter that contains the id of the AI generated user quest
-        - A <chat_id> (int) parameter containing the id of the chat we are posting the
-          message toward
-
-    * User Requirements:
-        - The user must be authorized to send this message, the user also must be in
-          the groupchat to send this message.
-
-    This will create a message template based on the AI generated user quest and add 
-    it to the Message model, with ai_generated_user_quest set to the <quest_id> parameter, 
-    chat_id set to the <chat_id> paramter, and sender as the user that sent the request.
+    This endpoint's old payload could mean either "share this personal quest" or
+    "announce that I completed it", so the server cannot safely infer intent.
+    Completion notices now use the dedicated completion route below.
     """
-    response = {"details": "Message sent successfully."}
-    status = 201
+    return Response({"error": "AI quest messages are no longer accepted on this endpoint."}, status=400)
 
-    try: 
 
-        chat_id = request.data["chat_id"]
-    
-        chat = Chat.objects.get(chat_id=chat_id)
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def send_ai_generated_user_quest_completion_message(request):
+    """Posts a generic "completed a personal AI quest" notice to a group chat.
 
-        # Case if the user is not a member of this chat and not a superuser
-        if request.user not in chat.members.all() and request.user.username != "thriveapp":
-            response = {
-                "details": "Message could not be sent as the user is not apart of this chat," +
-                            " and not a superuser"
-            }
+    * The request should contain:
+        - A <quest_id> (int) parameter: the id of the sender's AI generated user quest
+        - A <chat_id> (uuid) parameter: the chat the notice is posted to
 
-            status = 403
+    * Requirements:
+        - The user must be a member of the chat (or the thriveapp superuser).
+        - The quest must belong to the user and the user must have completed it.
 
-            return Response(response, status=status)
+    AI quests are personal, so the message is text only: it does not name the quest,
+    does not attach it, and never carries the user's response.
+    """
+    try:
+        chat = Chat.objects.filter(chat_id=request.data.get("chat_id")).first()
+    except (ValueError, ValidationError):
+        chat = None
+    if chat is None:
+        return Response({"error": "Chat not found."}, status=404)
 
-        # Case if the user is a member of the chat or a superuser
-        quest_id = request.data["quest_id"]
+    # Case if the user is not a member of this chat and not a superuser
+    if request.user not in chat.members.all() and request.user.username != "thriveapp":
+        return Response({
+            "details": "Message could not be sent as the user is not apart of this chat," +
+                       " and not a superuser"
+        }, status=403)
 
-        name = User.get_username(request.user)
-        
-        ai_generated_user_quest = AIGeneratedUserQuest.objects.get(id=quest_id)
-        share_response = request.data.get("response")
+    # Completion notices never carry response text or share metadata to a chat.
+    if request.data.get("response") is not None:
+        return Response({"error": "AI quest responses are personal and cannot be shared."}, status=400)
+    if request.data.get("share_purpose") or request.data.get("quest_source") or "content" in request.data:
+        return Response({"error": "AI quests are personal and cannot be shared."}, status=400)
 
-        message_template = f"{name} has successfully completed {ai_generated_user_quest}!"
+    try:
+        quest = AIGeneratedUserQuest.objects.filter(id=request.data.get("quest_id")).first()
+    except (TypeError, ValueError):
+        quest = None
+    # Answer "not found" for another user's quest too, so the route can't probe other users' quests.
+    if quest is None or quest.user_name != request.user.username:
+        return Response({"error": "Quest not found."}, status=404)
+    if not AIGeneratedUserQuestLog.objects.filter(user=request.user, quest=quest).exists():
+        return Response({"error": "You can only announce AI quests you have completed."}, status=400)
 
-        if share_response != None:
-            message_template += f"\n\n{name}'s response was: \n{share_response}"
+    name = User.get_username(request.user)
+    message_template = f"{name} completed a personal AI quest!"
+    Message.objects.create(chat_id=chat, sender=request.user, content=message_template)
 
-        Message.objects.create(
-                chat_id=chat,
-                sender=request.user,
-                content=message_template,
-                ai_generated_user_quest=ai_generated_user_quest
-            )
-        
-        for user in chat.members.all().exclude(username=name):
-                # AI-generated quests open their conversation through the shared chat route.
-                send_push_to_user(user, None,
-                                    name
-                                    + ":\n\n"
-                                    + message_template,
-                                    data={"type": "chat_message", "chat_id": str(chat.chat_id)})
+    for user in chat.members.all().exclude(username=name):
+        send_push_to_user(user, None, name + ":\n\n" + message_template,
+                          data={"type": "chat_message", "chat_id": str(chat.chat_id)})
 
-    except Exception as exception:
-        response = {
-            "details": "Could not send this message. Make sure you provide the"
-                        + " id of the chat you are messaging and the content"
-                        + " of the message. Also, make sure that you are a"
-                        + " member of this chat. ",
-            "error_message": f"{exception}"
-        }
-
-    return Response(response, status=status)
+    return Response({"details": "Message sent successfully."}, status=201)
 
 @api_view(['PATCH'])
 @permission_classes([IsAuthenticated])

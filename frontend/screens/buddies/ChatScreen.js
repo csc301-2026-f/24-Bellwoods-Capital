@@ -289,13 +289,18 @@ const ChatScreen = ({navigation, route}) => {
                                                 </Txt>
                                             </View>
                                         ) : null}
-                                        {m.response ? (
+                                        {m.response && m.sharePurpose !== "share" ? (
                                             <View style={styles.response}>
                                                 <Txt variant="captionStrong" color={colors.ink2}>Response</Txt>
                                                 <Txt variant="quote">“{m.response}”</Txt>
                                             </View>
                                         ) : null}
                                         {m.quest ? <ChatQuestCard item={m.quest}/> : null}
+                                        {m.response && m.sharePurpose === "share" ? (
+                                            <View style={styles.response}>
+                                                <Txt variant="quote">“{m.response}”</Txt>
+                                            </View>
+                                        ) : null}
                                     </View>
                                 )}
                             </View>

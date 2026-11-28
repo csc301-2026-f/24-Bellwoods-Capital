@@ -87,9 +87,12 @@ it.each([["an AI pick", {is_ai_generated: true}], ["a bought quest", {is_unlocke
     });
 
 it("tags an AI pick with no journey as AI picks", () => {
-    const {getByText, queryByText} = renderScreen(QuestDetailScreen, {params: {quest: {...quest, is_ai_generated: true}}});
+    const {getByText, queryByText, queryByLabelText} = renderScreen(QuestDetailScreen,
+        {params: {quest: {...quest, is_ai_generated: true}}});
     expect(getByText("AI picks")).toBeTruthy();
     expect(queryByText("For you")).toBeNull();
+    expect(getByText("AI quests are personal and can’t be shared.")).toBeTruthy();
+    expect(queryByLabelText(`Share ${quest.name}`)).toBeNull();
 });
 
 it("finishes the quest from the same page, with the answer typed under Why do this quest?", async () => {

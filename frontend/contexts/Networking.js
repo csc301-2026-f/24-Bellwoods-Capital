@@ -3817,7 +3817,7 @@ export class NetworkContextProvider extends React.Component {
         };
 
         try {
-            fetch(url + "/api/messages/send-ai-generated-user-quest-message/", data)
+            fetch(url + "/api/messages/send-ai-generated-user-quest-completion-message/", data)
                 .then((response) => response.json())
                 .then((data) => console.log(data))
                 .catch((error) => console.error(error));
