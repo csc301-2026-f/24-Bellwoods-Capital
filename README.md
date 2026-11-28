@@ -240,6 +240,7 @@ Everything except Apple Sign-In can be tested directly through the APK.
 1. On **Explore → Quests**, press and hold a quest and select **Hide this quest**. Bought (shop) quests can't be hidden.
 2. Tap **Hide quest** to confirm. The quest disappears and a snackbar appears at the bottom.
 3. Tap **Undo**. The quest returns to its exact spot, without reshuffling the list, even if you double-tapped Hide.
+4. To bring a quest back later, tap **View N hidden quests** at the bottom of the Quests list (or **You → Hidden quests**), then tap **Restore**.
 
 **Shop purchases**
 1. Log in as `thrive_ta` / `testpass123`.
@@ -278,11 +279,11 @@ Everything except Apple Sign-In can be tested directly through the APK.
 
 Users can add a bio of up to 150 characters and up to 4 pronoun tags (10 characters each). Saving one doesn't clear the other.
 
-1. Log in, open the **You** tab (bottom right), and tap **Edit profile** under your name.
+1. Log in, open the **You** tab (bottom right), tap your name (**View profile**), then tap **Edit profile**.
 2. Try the limits:
    - Bio stops accepting input at 150 characters. Clear all text and tap **Save** to delete the bio. Tap the back arrow (top left) to cancel changes.
    - Pronouns: up to 4 tags. Typing `he/him` shows an error asking you to add one pronoun at a time. Duplicates are ignored. Tap **x** on a tag to remove it.
-3. To check they show to other users, switch to another test account, go to **Buddies → Leaderboard → Everyone**, and find the original account.
+3. To check they show to other users, switch to another test account, go to **Buddies**, tap the person-with-a-plus icon (top right), search for the original account and tap it. Bio and pronouns show even on a private profile.
 
 **Profile tabs:** open any profile to see its Achievements, Quests and Favourites tabs.
 
@@ -291,10 +292,10 @@ Users can add a bio of up to 150 characters and up to 4 pronoun tags (10 charact
 When the profile is private, people who can't see it get just the name, username, pronouns, bio and a lock card. Level, stats, achievements and other locked info are never sent by the backend.
 
 1. Log in, tap the gear icon (top right), and turn **Private profile** on. Under **Who can see your profile?**, choose **Buddies only**.
-2. Switch to a second account that isn't buddies with the first, and send the first account a buddy request (saves a login later).
-3. On the second account, go to **Buddies → Leaderboard → Everyone** and open the first account's profile. Stats and achievements are hidden.
-4. Accept the buddy request from the first account, then reopen the profile. The full profile now shows.
-5. Back on the first account, switch to **Only you**. The buddy can no longer see your level, stats or achievements.
+2. Switch to a second account that isn't buddies with the first. Go to **Buddies**, tap the person-with-a-plus icon (top right), search for the first account and tap it. You see only the name, username, pronouns, bio and a lock card. Send a buddy request from there (saves a login later).
+3. The first account also won't be on this account's **Leaderboard**. People whose stats are private to you are left off both boards.
+4. Accept the buddy request on the first account (**Buddies →** person-with-a-plus icon **→ Buddy requests**), then reopen its profile on the second account. The full profile now shows, and it now appears on the leaderboard.
+5. Back on the first account, switch to **Only you**. The buddy now sees the lock card too, and the first account drops off their leaderboard.
 
 #### Sign-in
 
@@ -340,7 +341,7 @@ Use the iOS Simulator development build (`npx expo run:ios`). The Apple button d
 Our team has worked to improve Thrive's accessibility, security, reliability, and maintainability.
 
 - **Accessibility:** added VoiceOver/TalkBack support to core quest components, including descriptive labels, accessibility roles, and control states (PR #84), and to navigation: bottom tabs, journey cards and Library journey options (PR #168). Implemented reduced-motion support for animations (PR #75), and raised muted-text contrast to at least 4.5:1 (PR #49).
-- **Security:** implemented authenticated push-token APIs with input validation and user ownership checks (PR #12). Improved sign-in security by avoiding password persistence (PR #79). Added backend-enforced profile privacy, including *Only you* (PRs #97, #123). Locked down buddy requests to the signed-in user (PR #125), quest and journey edits to their maker and built-in content to staff (PRs #163, #167), and removed phone numbers and private users' stats from user lists and leaderboards (PRs #165, #169).
+- **Security:** implemented authenticated push-token APIs with input validation and user ownership checks (PR #12). Improved sign-in security by avoiding password persistence (PR #79). Added backend-enforced profile privacy, including *Only you* (PRs #97, #123). Locked down buddy requests to the signed-in user (PR #106), quest and journey edits to their maker and built-in content to staff (PRs #163, #167), and removed phone numbers and private users' stats from user lists and leaderboards (PRs #165, #169).
 - **Reliability:** added notification error handling, timeouts, automatic retries, and invalid-token deactivation (PR #19). Prevented duplicate quest submissions, cleaned up push tokens on logout, and made buddy requests arrive without relying on push notifications.
 - **Testing:** automated frontend and backend tests, linting, and dependency monitoring through GitHub Actions CI (PR #68), with tests added alongside each D4 fix.
 
