@@ -7,6 +7,7 @@ from rest_framework.test import APITestCase
 
 from inbox.models import Chat, Message
 from journeys.models import Quest, SubmittedQuest, AIGeneratedUserQuest
+from users.models import AIGeneratedUserQuestLog
 from .models import PushToken
 
 
@@ -87,7 +88,10 @@ class RegistrationSenderCompatibilityTests(APITestCase):
         self.register(self.sender, 'ExpoPushToken[sender-device]')
         quest = Quest.objects.create(name='Standard quest', description='Test')
         submitted = SubmittedQuest.objects.create(name='User quest', description='Test')
-        generated = AIGeneratedUserQuest.objects.create(name='AI quest', description='Test')
+        generated = AIGeneratedUserQuest.objects.create(name='AI quest', description='Test',
+                                                        user_name=self.sender.username)
+        # Completion notices are only allowed for the sender's own completed AI quest.
+        AIGeneratedUserQuestLog.objects.create(user=self.sender, quest=generated)
         # Cover the app's generic send endpoint and the three dedicated quest endpoints.
         cases = [
             ('api-send-messages', {}, None),
@@ -96,7 +100,7 @@ class RegistrationSenderCompatibilityTests(APITestCase):
             ('api-send-messages', {'message_type': 'Share Submitted Quest', 'quest_id': submitted.pk}, ('submitted_quest', submitted)),
             ('api-send-quest-messages', {'quest_id': quest.pk}, ('quest', quest)),
             ('api-send-submitted-quest-messages', {'quest_id': submitted.pk}, ('submitted_quest', submitted)),
-            ('api-send-ai-generated-user-quest-completion-messages', {'quest_id': generated.pk}, ('ai_generated_user_quest', generated)),
+            ('api-send-ai-generated-user-quest-completion-messages', {'quest_id': generated.pk}, None),
         ]
         for route, extra, relation in cases:
             with self.subTest(route=route, extra=extra):

@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from .models import Chat, Message
 from journeys.models import AIGeneratedUserQuest, Quest
+from users.models import AIGeneratedUserQuestLog
 
 
 class ChatAdminPermissionsTests(APITestCase):
@@ -89,9 +90,10 @@ class ShareQuestMessageTests(APITestCase):
         self.chat = Chat.objects.create(name="Share chat")
         self.chat.members.add(self.sender, self.recipient)
         self.quest = Quest.objects.create(name="Take a walk", description="Walk outside.")
-        self.ai_quest = AIGeneratedUserQuest.objects.create(user_name=self.sender.username,
+        # Quest IDs are table-local and may collide, so give the AI quest the built-in quest's
+        # ID on purpose: the server must never infer a quest's type from the number alone.
+        self.ai_quest = AIGeneratedUserQuest.objects.create(id=self.quest.id, user_name=self.sender.username,
             name="Personal AI quest", description="Try something new.")
-        self.assertEqual(self.quest.id, self.ai_quest.id, "Quest IDs are table-local and may collide.")
         self.client.force_authenticate(user=self.sender)
         self.url = reverse("api-send-messages")
 
@@ -165,15 +167,61 @@ class ShareQuestMessageTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(Message.objects.count(), 0)
 
-    @patch("inbox.views.send_push_to_user")
-    def test_dedicated_completion_endpoint_sends_notice_without_response(self, send_push):
-        response = self.client.post(reverse("api-send-ai-generated-user-quest-completion-messages"), {
-            "chat_id": str(self.chat.chat_id), "quest_id": self.ai_quest.id,
+    def complete_ai_quest(self, user, quest):
+        AIGeneratedUserQuestLog.objects.create(user=user, quest=quest)
+
+    def post_completion(self, quest_id, **extra):
+        return self.client.post(reverse("api-send-ai-generated-user-quest-completion-messages"), {
+            "chat_id": str(self.chat.chat_id), "quest_id": quest_id, **extra,
         }, format="json")
+
+    @patch("inbox.views.send_push_to_user")
+    def test_completion_endpoint_sends_generic_text_only_notice(self, send_push):
+        self.complete_ai_quest(self.sender, self.ai_quest)
+        response = self.post_completion(self.ai_quest.id)
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         message = Message.objects.get(chat_id=self.chat)
-        self.assertEqual(message.ai_generated_user_quest, self.ai_quest)
+        self.assertIsNone(message.ai_generated_user_quest)
+        self.assertEqual(message.content, "share_sender completed a personal AI quest!")
         send_push.assert_called_once()
+        self.assertNotIn(self.ai_quest.name, send_push.call_args.args[2])
+
+        # Recipients only see the generic notice: no quest name, details or attachment.
+        self.client.force_authenticate(user=self.recipient)
+        history = self.client.get(reverse("api-get-messages", args=[self.chat.chat_id]))
+        self.assertEqual(history.status_code, status.HTTP_200_OK)
+        [seen] = history.data["messages"]
+        self.assertEqual(seen["content"], "share_sender completed a personal AI quest!")
+        self.assertIsNone(seen["ai_generated_user_quest"])
+        self.assertIsNone(seen["quest"])
+        self.assertNotIn(self.ai_quest.name, str(seen))
+        self.assertNotIn(self.ai_quest.description, str(seen))
+
+    @patch("inbox.views.send_push_to_user")
+    def test_completion_endpoint_rejects_another_users_quest(self, send_push):
+        # Explicit ID: setUp's explicit ID leaves the table's sequence behind.
+        others_quest = AIGeneratedUserQuest.objects.create(id=self.ai_quest.id + 500, user_name=self.recipient.username,
+            name="Recipient's private quest", description="Private.")
+        # Even a quest the other user completed can't be announced by someone else.
+        self.complete_ai_quest(self.recipient, others_quest)
+        self.complete_ai_quest(self.sender, others_quest)
+        response = self.post_completion(others_quest.id)
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertFalse(Message.objects.filter(chat_id=self.chat).exists())
+        send_push.assert_not_called()
+
+    @patch("inbox.views.send_push_to_user")
+    def test_completion_endpoint_rejects_uncompleted_or_missing_quest(self, send_push):
+        response = self.post_completion(self.ai_quest.id)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        missing = self.post_completion(self.ai_quest.id + 999)
+        self.assertEqual(missing.status_code, status.HTTP_404_NOT_FOUND)
+        bad_chat = self.client.post(reverse("api-send-ai-generated-user-quest-completion-messages"), {
+            "chat_id": "not-a-uuid", "quest_id": self.ai_quest.id,
+        }, format="json")
+        self.assertEqual(bad_chat.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertFalse(Message.objects.filter(chat_id=self.chat).exists())
+        send_push.assert_not_called()
 
     def test_dedicated_completion_endpoint_rejects_shared_response(self):
         response = self.client.post(reverse("api-send-ai-generated-user-quest-completion-messages"), {
