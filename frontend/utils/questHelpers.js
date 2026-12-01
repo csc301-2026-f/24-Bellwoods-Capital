@@ -20,24 +20,16 @@ export const categoryForQuest = (quest, journeyMap, journey) => {
     return categoryForJourney(j ? j.name : "");
 };
 
-/**
- * The photo someone attached to a quest they made, or null.
- * Built-in quests keep the category art (their old stock photos don't match the app's look).
- */
-export const questPhoto = (quest) => {
-    if (!quest) return null;
-    const userMade = quest.is_user_quest === true || quest.is_user_quest === "True" || !!quest.user_name;
-    const media = typeof quest.media === "string" ? quest.media.trim() : "";
-    return userMade && /^https?:\/\//i.test(media) ? media : null;
+const photoUrl = (media) => {
+    const url = typeof media === "string" ? media.trim() : "";
+    return /^https?:\/\//i.test(url) ? url : null;
 };
 
-/** The photo someone attached to a journey they made, or null. Built-in journeys keep the category art. */
-export const journeyPhoto = (journey) => {
-    if (!journey) return null;
-    const userMade = journey.is_user_journey === true || journey.is_user_journey === "True" || !!journey.user_name;
-    const media = typeof journey.media === "string" ? journey.media.trim() : "";
-    return userMade && /^https?:\/\//i.test(media) ? media : null;
-};
+/** A quest's photo (built-in quests have their own, as do user-made ones that attached one), or null. */
+export const questPhoto = (quest) => (quest ? photoUrl(quest.media) : null);
+
+/** A journey's photo, or null. */
+export const journeyPhoto = (journey) => (journey ? photoUrl(journey.media) : null);
 
 /** Short display name for a journey, for chips and meta lines. */
 export const shortJourneyName = (name = "") =>

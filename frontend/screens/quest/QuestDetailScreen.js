@@ -12,7 +12,7 @@ import {
 } from "../../utils/questReminder";
 import {
     canFavourite, categoryForQuest, countTotal, difficultyLabel, historyLoaded, journeyByQuestId, journeyLabel,
-    minutesLabel, questCount, questHowTo, questPhoto, questWhy,
+    journeyPhoto, minutesLabel, questCount, questHowTo, questPhoto, questWhy,
 } from "../../utils/questHelpers";
 import QuestHowTo from "../../components/QuestHowTo";
 import QuestWhy from "../../components/QuestWhy";
@@ -140,6 +140,7 @@ const QuestDetailScreen = ({route, navigation}) => {
     };
 
     const journeyMap = journeyByQuestId(context.journeys);
+    const photo = questPhoto(quest) || journeyPhoto(journey || journeyMap.get(quest.id));
     const category = categoryForQuest(quest, journeyMap, journey);
     const why = questWhy(quest);
     const howTo = questHowTo(quest);
@@ -172,7 +173,7 @@ const QuestDetailScreen = ({route, navigation}) => {
                               behavior={Platform.OS === "ios" ? "padding" : undefined}>
             <ScrollView ref={scrollRef} contentContainerStyle={{paddingBottom: 24}} showsVerticalScrollIndicator={false}
                         keyboardShouldPersistTaps="handled">
-                <Illustration name={category} uri={questPhoto(quest)} height={300}/>
+                <Illustration name={category} uri={photo} height={300}/>
                 <View style={{position: "absolute", top: insets.top + 8, left: 20, right: 20, flexDirection: "row",
                     gap: 10}}>
                     <IconButton icon="arrow-left" filled onPress={() => navigation.goBack()} accessibilityLabel="Back"/>

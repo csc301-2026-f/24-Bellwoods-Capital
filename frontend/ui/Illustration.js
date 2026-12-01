@@ -24,7 +24,7 @@ const xmlFor = (name) =>
 
 /**
  * Category artwork that fills its box, cropping like CSS `cover`.
- * With `uri` (a photo someone attached to their own quest) the photo covers the art;
+ * With `uri` (a quest or journey photo) the photo covers the art;
  * the art shows while it loads and stays if the photo can't be loaded.
  */
 const Illustration = ({name = "focus", uri, width = "100%", height = 120, radius = 0, style}) => {
