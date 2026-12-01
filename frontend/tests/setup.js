@@ -11,3 +11,10 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 );
 
 afterEach(cleanup);
+
+// react-native-webview is a native view; in tests it renders as a plain View that keeps its props.
+jest.mock('react-native-webview', () => {
+  const { View } = require('react-native');
+  const WebView = (props) => require('react').createElement(View, props);
+  return { __esModule: true, WebView, default: WebView };
+});

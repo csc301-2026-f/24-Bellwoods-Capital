@@ -13,7 +13,7 @@ import {
 // The backend names where a quest was done: a journey name, or one of these placeholders.
 const sourceLabel = (journey, quest, journeyMap) => {
     if (journey && journey.startsWith("Your Quests")) return "Your quest";
-    if (journey === "AI Generated Quests") return "For you";
+    if (journey === "AI Generated Quests") return "AI picks";
     if (!journey || journey.startsWith("FeaturedQuests")) return quest ? journeyLabel(quest, journeyMap) : "Quest";
     return journeyLabel(null, null, {name: journey});
 };

@@ -38,7 +38,7 @@ export const shortJourneyName = (name = "") =>
 /** Short journey label for meta lines: "Kindness", "Sleep", or "Other". */
 export const journeyLabel = (quest, journeyMap, journey) => {
     const j = journey || (journeyMap && quest ? journeyMap.get(quest.id) : null);
-    if (!j) return quest && quest.is_ai_generated ? "For you" : "Other";
+    if (!j) return quest && quest.is_ai_generated ? "AI picks" : "Other";
     return shortJourneyName(j.name);
 };
 
@@ -59,6 +59,11 @@ export const questMeta = (quest, journeyMap, journey) =>
     [journeyLabel(quest, journeyMap, journey), minutesLabel(quest.estimated_time), difficultyLabel(quest.difficulty)]
         .filter(Boolean)
         .join(" · ");
+
+/** Whether a quest can go in your favourites. Favourites only hold built-in quests and quests people made,
+ * so bought shop quests and AI picks can't be favourited. */
+export const canFavourite = (quest) =>
+    !!quest && !(quest.is_unlocked === true || quest.is_unlocked === "True") && !quest.is_ai_generated;
 
 const PLACEHOLDERS = new Set(["", "placeholder", "explanation", "none", "null"]);
 
@@ -153,6 +158,17 @@ export const questSteps = (quest) => {
     if (steps.length) return steps;
     return paragraph(quest?.description) !== questWhy(quest) ? splitSteps(quest?.description) : [];
 };
+
+/**
+ * The how-to as one block of text: the steps joined as paragraphs, without their numbers. A "1) " or "1. " at the
+ * start of a step is dropped even when there's only one step, unless the same line goes on to "2. " or "3) " (an
+ * inline list), which keeps all its numbers rather than losing just the first.
+ * Every line break becomes a paragraph gap on purpose: the partner preferred the spacing between steps, and showing
+ * the text exactly as typed (or with no gaps) looked cramped on built-in quests that put each step on its own line.
+ * The trade-off is that a hard-wrapped sentence splits into two paragraphs.
+ */
+export const questHowTo = (quest) =>
+    questSteps(quest).map((step) => (/\s\d+[.)]\s/.test(step) ? step : step.replace(/^\d+[.)]\s+/, ""))).join("\n\n");
 
 /** What a quest asks people to count, e.g. {label: "Push ups", unit: "times"}, or null when it counts nothing. */
 export const questCount = (quest) => {

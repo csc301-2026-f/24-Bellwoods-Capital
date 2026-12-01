@@ -77,6 +77,23 @@ class MembershipNotificationTests(APITestCase):
         self.assert_pushes([self.other], 'chat_member_removed',
                            'admin has removed member from the chat.')
 
+    def test_leave_after_posting_own_left_message_records_and_pushes_it_once(self):
+        # The App Store build (1.4) posts "<name> has left the chat." itself, then leaves.
+        self.client.force_authenticate(user=self.member)
+        posted = self.client.post(reverse('api-send-messages'), {
+            'chat_id': str(self.chat.pk), 'content': 'member has left the chat.', 'message_type': 'system',
+        }, format='json')
+        self.assertEqual(posted.status_code, 201)
+        # Posting it already pushed it to each remaining member.
+        self.assertEqual({c.args[0] for c in self.send.call_args_list}, {self.admin, self.other})
+        self.send.reset_mock()
+        response = self.client.delete(reverse('api-leave-chat', args=[self.chat.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(self.chat.members.filter(pk=self.member.pk).exists())
+        self.assertEqual(Message.objects.filter(chat_id=self.chat, content='member has left the chat.',
+                                                message_type=Message.MessageType.SYSTEM).count(), 1)
+        self.send.assert_not_called()  # no second "has left" push
+
     def test_leave_that_deletes_chat_still_notifies_remaining_recipient(self):
         # Capture the original UUID: deleting a Django model clears its primary key.
         self.chat.members.remove(self.other)

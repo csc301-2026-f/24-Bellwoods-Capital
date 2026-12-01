@@ -3,6 +3,7 @@ import {Pressable, View} from "react-native";
 import {NetworkContext} from "../../contexts/Networking";
 import {Button, Card, Divider, Field, Icon, NavBar, Screen, Txt, colors, type} from "../../ui";
 import {AccessPicker, CoverPicker, FormLabel} from "../../components/FormBits";
+import {goBackWith} from "../../utils/navigationHelpers";
 
 // Create or edit a journey, in the same style as the quest form. Same fields and checks as before.
 // "Edit Journey" passes {journey}; "Create Journey" passes nothing. Quests are picked on the Quest Selection screen.
@@ -41,7 +42,8 @@ const JourneyFormScreen = ({navigation, route}) => {
                 result = await context.uploadJourney(name, description, image, quests, email, context.username, access, true);
             }
             if (!result || result.length === 0) return;
-            navigation.goBack();
+            if (existing) navigation.goBack();
+            else goBackWith(navigation, {created: "Journeys"});
         } finally {
             setBusy(false);
         }
@@ -84,6 +86,7 @@ const JourneyFormScreen = ({navigation, route}) => {
                     ))}
                     {quests.length ? <Divider/> : null}
                     <Pressable onPress={pick} accessibilityRole="button"
+                               accessibilityLabel={quests.length ? "Change quests" : "Add quests"}
                                style={({pressed}) => ({flexDirection: "row", alignItems: "center", gap: 10,
                                    paddingVertical: 12, opacity: pressed ? 0.7 : 1})}>
                         <Icon name={quests.length ? "pencil-simple" : "plus"} size={18} color={colors.accent}/>

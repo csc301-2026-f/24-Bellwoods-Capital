@@ -104,7 +104,7 @@ it("shows no share or favourite buttons on a purchased quest's detail", () => {
     renderScreen(QuestDetailScreen, {params: {quest: purchasedQuest}});
     expect(screen.queryByLabelText("Share Paid quest")).toBeNull();
     expect(screen.queryByLabelText("Add Paid quest to favourites")).toBeNull();
-    expect(screen.getByTestId("begin-quest")).toBeTruthy();
+    expect(screen.getByTestId("finish-quest")).toBeTruthy();
 });
 
 it("removes a bought quest from the shop list", async () => {

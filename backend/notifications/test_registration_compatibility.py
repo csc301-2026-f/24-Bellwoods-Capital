@@ -7,6 +7,7 @@ from rest_framework.test import APITestCase
 
 from inbox.models import Chat, Message
 from journeys.models import Quest, SubmittedQuest, AIGeneratedUserQuest
+from users.models import AIGeneratedUserQuestLog
 from .models import PushToken
 
 
@@ -87,26 +88,29 @@ class RegistrationSenderCompatibilityTests(APITestCase):
         self.register(self.sender, 'ExpoPushToken[sender-device]')
         quest = Quest.objects.create(name='Standard quest', description='Test')
         submitted = SubmittedQuest.objects.create(name='User quest', description='Test')
-        generated = AIGeneratedUserQuest.objects.create(name='AI quest', description='Test')
+        generated = AIGeneratedUserQuest.objects.create(name='AI quest', description='Test',
+                                                        user_name=self.sender.username)
+        # Completion notices are only allowed for the sender's own completed AI quest.
+        AIGeneratedUserQuestLog.objects.create(user=self.sender, quest=generated)
         # Cover the app's generic send endpoint and the three dedicated quest endpoints.
         cases = [
             ('api-send-messages', {}, None),
             ('api-send-messages', {'message_type': 'System'}, None),
             ('api-send-messages', {'message_type': 'Share Quest', 'quest_id': quest.pk}, ('quest', quest)),
             ('api-send-messages', {'message_type': 'Share Submitted Quest', 'quest_id': submitted.pk}, ('submitted_quest', submitted)),
-            ('api-send-messages', {'message_type': 'Share AI Generated Quest', 'quest_id': generated.pk}, ('ai_generated_user_quest', generated)),
             ('api-send-quest-messages', {'quest_id': quest.pk}, ('quest', quest)),
             ('api-send-submitted-quest-messages', {'quest_id': submitted.pk}, ('submitted_quest', submitted)),
-            ('api-send-ai-generated-user-quest-messages', {'quest_id': generated.pk}, ('ai_generated_user_quest', generated)),
+            ('api-send-ai-generated-user-quest-completion-messages', {'quest_id': generated.pk}, None),
         ]
         for route, extra, relation in cases:
             with self.subTest(route=route, extra=extra):
                 self.send.reset_mock()
                 # UUID primary keys are not chronological; identify the new row by set difference.
                 before_ids = set(Message.objects.values_list("pk", flat=True))
-                response = self.client.post(reverse(route), {
-                    'chat_id': str(self.chat.pk), 'content': 'Hello', **extra,
-                }, format='json')
+                payload = {'chat_id': str(self.chat.pk), **extra}
+                if route != 'api-send-ai-generated-user-quest-completion-messages':
+                    payload['content'] = 'Hello'
+                response = self.client.post(reverse(route), payload, format='json')
                 self.assertEqual(response.status_code, 201, response.data)
                 self.assertEqual(Message.objects.count(), len(before_ids) + 1)
                 message = Message.objects.exclude(pk__in=before_ids).get()
@@ -202,7 +206,7 @@ class RegistrationSenderCompatibilityTests(APITestCase):
         self.register(self.recipient)
         self.client.force_authenticate(user=self.other)
         for route in ('api-send-messages', 'api-send-quest-messages',
-                      'api-send-submitted-quest-messages', 'api-send-ai-generated-user-quest-messages'):
+                      'api-send-submitted-quest-messages', 'api-send-ai-generated-user-quest-completion-messages'):
             with self.subTest(route=route):
                 response = self.client.post(reverse(route), {
                     'chat_id': str(self.chat.pk), 'content': 'Hello',

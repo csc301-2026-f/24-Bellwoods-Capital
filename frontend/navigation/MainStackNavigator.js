@@ -14,7 +14,6 @@ import {isReduceMotion, motion} from "../ui/motion";
 // Redesigned screens
 import TodayScreen from "../screens/today/TodayScreen";
 import QuestDetailScreen from "../screens/quest/QuestDetailScreen";
-import QuestResponseScreen from "../screens/quest/QuestResponseScreen";
 import CheckInScreen from "../screens/quest/CheckInScreen";
 import QuestCompleteScreen from "../screens/quest/QuestCompleteScreen";
 import ExploreScreen from "../screens/explore/ExploreScreen";
@@ -52,10 +51,12 @@ import ManageQuestScreen from "../screens/JourneyManagement/ManageQuestScreen";
 const NO_HEADER = {headerShown: false};
 
 // Screens closed with an "x" (forms, new chat, share) slide up from the bottom; everything else slides in from the right.
+// No swipe-down to close them (#122): that swipe grabbed drags in every direction over most of the screen, so lists on
+// these screens couldn't scroll. The x and Android Back still close them.
 const SHEET = {
     ...NO_HEADER,
     ...TransitionPresets.ModalSlideFromBottomIOS,
-    gestureDirection: "vertical",
+    gestureEnabled: false,
 };
 
 /** A sheet that only closes with its own close button (for forms, where a stray drag would lose typing). */
@@ -99,14 +100,13 @@ const withTabFade = (Component) => {
     return Faded;
 };
 
-/** Routes every tab can open: the quest flow, journeys, profiles and settings. */
+/** Routes every tab can open: the quest flow, journeys, the quest and journey forms, profiles and settings. */
 const sharedScreens = (Stack) => (
     <Stack.Group>
         <Stack.Screen name="Quest Details" component={QuestDetailScreen} options={NO_HEADER}/>
         <Stack.Screen name="Quest" component={QuestDetailScreen} options={NO_HEADER}/>
         <Stack.Screen name="View Quest" component={QuestDetailScreen} options={NO_HEADER}
                       initialParams={{viewOnly: true}}/>
-        <Stack.Screen name="Quest Response" component={QuestResponseScreen} options={NO_HEADER}/>
         <Stack.Screen name="Feedback" component={CheckInScreen} options={NO_HEADER}/>
         <Stack.Screen name="XP" component={QuestCompleteScreen} options={{...NO_HEADER, gestureEnabled: false}}/>
         <Stack.Screen name="Share Quest" component={ShareQuestScreen} options={{...SHEET, gestureEnabled: false}}/>
@@ -122,6 +122,13 @@ const sharedScreens = (Stack) => (
         <Stack.Screen name="chat" component={ChatScreen} options={NO_HEADER}
                       getId={({params}) => params?.chat_id}/>
         <Stack.Screen name="Group Settings" component={GroupSettingsScreen} options={NO_HEADER}/>
+        {/* No drag-to-close on the quest form: dragging to scroll was closing it and losing the input (#3). */}
+        <Stack.Screen name="Create Quest" component={QuestFormScreen} options={FORM_SHEET}/>
+        <Stack.Screen name="NewQuest" component={QuestFormScreen} options={FORM_SHEET}/>
+        <Stack.Screen name="Edit Quest" component={QuestFormScreen} options={FORM_SHEET}/>
+        <Stack.Screen name="Create Journey" component={JourneyFormScreen} options={SHEET}/>
+        <Stack.Screen name="Edit Journey" component={JourneyFormScreen} options={SHEET}/>
+        <Stack.Screen name="Quest Selection" component={QuestPickerScreen} options={NO_HEADER}/>
     </Stack.Group>
 );
 
@@ -169,13 +176,6 @@ const YouStackNavigator = () => (
         <YouStack.Screen name="Achievements" component={AchievementsScreen} options={NO_HEADER}/>
         <YouStack.Screen name="Library" component={LibraryScreen} options={NO_HEADER}/>
         <YouStack.Screen name="UserStatistics" component={StatisticsScreen} options={NO_HEADER}/>
-        {/* No drag-to-close on the quest form: dragging to scroll was closing it and losing the input (#3). */}
-        <YouStack.Screen name="Create Quest" component={QuestFormScreen} options={FORM_SHEET}/>
-        <YouStack.Screen name="NewQuest" component={QuestFormScreen} options={FORM_SHEET}/>
-        <YouStack.Screen name="Edit Quest" component={QuestFormScreen} options={FORM_SHEET}/>
-        <YouStack.Screen name="Create Journey" component={JourneyFormScreen} options={SHEET}/>
-        <YouStack.Screen name="Edit Journey" component={JourneyFormScreen} options={SHEET}/>
-        <YouStack.Screen name="Quest Selection" component={QuestPickerScreen} options={NO_HEADER}/>
         <YouStack.Screen name="CreateJourney" component={CreateJourneyScreen} options={{title: "New journey"}}/>
         <YouStack.Screen name="CreateQuest" component={CreateQuestScreen} options={{title: "New quest"}}
                          initialParams={{journeys: []}}/>
@@ -209,6 +209,7 @@ const Tabs = () => {
                     headerShown: false,
                     tabBarHideOnKeyboard: true,
                     tabBarLabel: tab.label,
+                    tabBarAccessibilityLabel: `${tab.label} tab`,
                     tabBarActiveTintColor: colors.ink,
                     tabBarInactiveTintColor: colors.muted,
                     tabBarLabelStyle: {...type.micro, letterSpacing: 0, marginTop: 2},

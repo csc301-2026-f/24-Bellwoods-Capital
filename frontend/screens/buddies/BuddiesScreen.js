@@ -109,7 +109,9 @@ const BuddiesScreen = ({navigation, route}) => {
                     profile_picture: me.profile_picture, monthly_xp: meta?.monthly_xp ?? me.monthlyXP ?? 0,
                 }, ...(Array.isArray(friends) ? friends : [])];
             }
+            // People whose profile is private to you come back without XP, so they're left off the board (#123)
             const sorted = (Array.isArray(users) ? users : [])
+                .filter((u) => u.monthly_xp !== null)
                 .sort((a, b) => (b.monthly_xp || 0) - (a.monthly_xp || 0));
             // Compare the full ranking, so moving into the top 50 still counts.
             await rankUp.recordRanking(sorted, "current", {animate, isActive});

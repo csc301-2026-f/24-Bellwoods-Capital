@@ -3,6 +3,7 @@ import {Alert, Pressable, View} from "react-native";
 import TimePicker from "../../ui/TimePicker";
 import {NetworkContext} from "../../contexts/Networking";
 import {Card, Divider, ListRow, NavBar, Screen, Toast, Toggle, Txt, colors} from "../../ui";
+import {AccessPicker} from "../../components/FormBits";
 
 const toDate = (hms) => {
     const [h, m] = (hms || "09:00:00").split(":").map(Number);
@@ -13,6 +14,12 @@ const toDate = (hms) => {
 const toHms = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:00`;
 const label = (hms) => toDate(hms).toLocaleTimeString("en-US", {hour: "numeric", minute: "2-digit"}).toLowerCase();
 
+// Who can see your level, stats and achievements once your profile is private.
+const PROFILE_VISIBILITY = [
+    {value: "buddies", label: "Buddies only", caption: "Your buddies can see your stats", icon: "users"},
+    {value: "only_me", label: "Only you", caption: "Nobody else can see your stats", icon: "lock-simple"},
+];
+
 /** Settings (Figma: 06 Settings): streak reminder, account and log out. */
 const SettingsScreen = ({navigation}) => {
     const context = useContext(NetworkContext);
@@ -20,8 +27,9 @@ const SettingsScreen = ({navigation}) => {
     const [pickerOpen, setPickerOpen] = useState(false);
     const [email, setEmail] = useState("");
     const [toast, setToast] = useState(null);
-    // The value being saved, so the switch shows it right away and can't be flipped again until it's done.
+    // The visibility being saved, so the controls show it right away and can't be changed again until it's done.
     const [privacySaving, setPrivacySaving] = useState(null);
+    const visibility = privacySaving ?? context.userInfo?.profile_visibility ?? "public";
 
     useEffect(() => {
         (async () => {
@@ -42,10 +50,10 @@ const SettingsScreen = ({navigation}) => {
         }
     };
 
-    const setPrivate = async (isPrivate) => {
-        if (privacySaving !== null) return;
-        setPrivacySaving(isPrivate);
-        const result = await context.setProfilePrivacy(isPrivate);
+    const setVisibility = async (value) => {
+        if (privacySaving !== null || value === visibility) return;
+        setPrivacySaving(value);
+        const result = await context.setProfilePrivacy(value);
         setPrivacySaving(null);
         if (!result) setToast("Couldn’t update your privacy setting. Check your connection and try again.");
         else if (result.error) setToast(result.error);
@@ -88,13 +96,20 @@ const SettingsScreen = ({navigation}) => {
 
             <Group label="Privacy">
                 <ListRow title="Private profile"
-                         right={<Toggle value={privacySaving ?? !!context.userInfo?.is_private}
+                         right={<Toggle value={visibility !== "public"}
                                         accessibilityLabel="Private profile"
                                         disabled={privacySaving !== null}
-                                        onValueChange={setPrivate}/>}/>
+                                        onValueChange={(on) => setVisibility(on ? "buddies" : "public")}/>}/>
             </Group>
+            {visibility !== "public" ? (
+                <View style={{marginTop: 10}}>
+                    <AccessPicker value={visibility} onChange={setVisibility} options={PROFILE_VISIBILITY}
+                                  title="Who can see your profile?"/>
+                </View>
+            ) : null}
             <Txt variant="caption" color={colors.ink2} style={{marginTop: 8, marginHorizontal: 4}}>
-                Only your buddies can see your level, stats and achievements.
+                {visibility === "only_me" ? "Only you can see your level, stats and achievements."
+                    : "Only your buddies can see your level, stats and achievements."}
             </Txt>
 
             <Group label="Account">

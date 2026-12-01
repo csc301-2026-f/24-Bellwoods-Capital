@@ -18,6 +18,7 @@ const QuestCompleteScreen = ({route, navigation}) => {
     const {
         quest, journey, answer, oldXp = 0, oldLevel = 1, oldXpRequirement = 100, oldCoins, numericTotal,
     } = route.params;
+    const isAIQuest = quest.is_ai_generated === true || quest.is_ai_generated === "True";
     const [meta, setMeta] = useState(null);
     const [coins, setCoins] = useState(null);
     const [next, setNext] = useState(null);
@@ -53,12 +54,15 @@ const QuestCompleteScreen = ({route, navigation}) => {
     const note = realText(answer);
     const count = typeof numericTotal === "number" ? questCount(quest) : null;
 
+    const backToToday = () => {
+        navigation.popToTop();
+        navigation.navigate("TodayTab", {screen: "Today"});
+    };
     const done = () => {
         if (quest.is_unlocked) {
             navigation.navigate("Shop");
         } else {
-            navigation.popToTop();
-            navigation.navigate("TodayTab", {screen: "Today"});
+            backToToday();
         }
     };
 
@@ -78,9 +82,16 @@ const QuestCompleteScreen = ({route, navigation}) => {
                 <>
                     <Button title={quest.is_unlocked ? "Back to Unlock" : "Back to Today"} onPress={done} testID="done"
                             accessibilityHint={quest.is_unlocked ? "Returns to the shop" : "Returns to Today"}/>
-                    <Button title="Share with a buddy" variant="secondary" icon="paper-plane-tilt"
-                            accessibilityHint="Opens quest sharing options"
-                            onPress={() => navigation.navigate("Share Quest", {quest, journey, answer, journeyCompleted: journeyFinished})}/>
+                    {isAIQuest ? <Txt variant="caption" color={colors.ink2} align="center">
+                        AI quests are personal and can’t be shared.
+                    </Txt> : <Button title="Share with a buddy" variant="secondary" icon="paper-plane-tilt"
+                        accessibilityHint="Opens quest sharing options"
+                        onPress={() => navigation.navigate("Share Quest", {quest, journey, answer,
+                            purpose: "share", journeyCompleted: journeyFinished})}/>}
+                    {quest.is_unlocked ? (
+                        <Button title="Back to Today" variant="ghost" onPress={backToToday}
+                                accessibilityHint="Returns to Today"/>
+                    ) : null}
                 </>
             )}
         >
@@ -123,7 +134,7 @@ const QuestCompleteScreen = ({route, navigation}) => {
             ) : null}
             {note ? (
                 <Card padded style={{alignSelf: "stretch", gap: 6}}>
-                    <Txt variant="caption" color={colors.ink2}>Your note</Txt>
+                    <Txt variant="caption" color={colors.ink2}>Response</Txt>
                     <Txt variant="quote">“{note}”</Txt>
                 </Card>
             ) : null}

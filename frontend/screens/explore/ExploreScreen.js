@@ -1,9 +1,9 @@
-import React, {useCallback, useContext, useEffect, useMemo, useState} from "react";
+import React, {useCallback, useContext, useEffect, useMemo, useRef, useState} from "react";
 import {FlatList, Pressable, ScrollView, View, useWindowDimensions} from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {useFocusEffect} from "@react-navigation/native";
 import {NetworkContext} from "../../contexts/Networking";
-import {ChatSelectModal} from "../../components/ChatSelectModal";
+import {LibraryList} from "../../components/LibraryList";
 import {TIME_BUCKETS, matchesTime} from "../filters/timeFilter";
 import {DIFFICULTY_BUCKETS, matchesDifficulty} from "../filters/difficultyFilter";
 import {RECENT_OPTIONS, buildLastCompleted, matchesRecent} from "../filters/recentFilter";
@@ -20,6 +20,9 @@ import {
 
 const COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const OTHER = "other";
+const CREATED_TABS = ["Quests", "Journeys", "AI picks"];
+const OUR_PICKS = 2;
+const createdHint = (kind) => `You can also find your created ${kind.toLowerCase()} in You → Created by you → ${kind}.`;
 
 const toggleIn = (set, id) => {
     const next = new Set(set);
@@ -32,6 +35,7 @@ const toggleIn = (set, id) => {
 // match a normal quest's id. So list keys include the kind, and they never count as part of a journey.
 export const questKey = (q) => `${q.is_unlocked ? "locked" : "quest"}-${q.id}`;
 const isPurchased = (q) => q?.is_unlocked === true || q?.is_unlocked === "True";
+const isAIQuest = (q) => q?.is_ai_generated === true || q?.is_ai_generated === "True";
 
 /** Same rules as the merged filter: OR within a section, AND across sections. */
 export const filterQuests = (quests, journeys, {search, selectedJourneys, times, difficulties, recent, lastCompleted}) => {
@@ -63,6 +67,7 @@ const ExploreScreen = ({navigation, route}) => {
     const context = useContext(NetworkContext);
     const {height: windowHeight} = useWindowDimensions();
     const [tab, setTab] = useState(route.params?.tab ?? 0);
+    const [createdTab, setCreatedTab] = useState(0);
     const [quests, setQuests] = useState(null);
     const [lastCompleted, setLastCompleted] = useState(new Map());
     const [search, setSearch] = useState("");
@@ -75,10 +80,10 @@ const ExploreScreen = ({navigation, route}) => {
     const [difficulties, setDifficulties] = useState(new Set());
     const [recent, setRecent] = useState(new Set());
     const [options, setOptions] = useState(null);
-    const [shareQuest, setShareQuest] = useState(null);
     const [toast, setToast] = useState(null);
     const [toastAction, setToastAction] = useState(null);
     const [confirmHide, setConfirmHide] = useState(null);
+    const hidingInProgress = useRef(false);
     const [hiddenCount, setHiddenCount] = useState(0);
     const [active, setActive] = useState([]);
     const [aiQuests, setAiQuests] = useState(null);
@@ -88,6 +93,12 @@ const ExploreScreen = ({navigation, route}) => {
     useEffect(() => {
         if (route.params?.tab !== undefined) setTab(route.params.tab);
     }, [route.params?.tab]);
+
+    useEffect(() => {
+        if (!route.params?.created) return;
+        showToast(createdHint(route.params.created));
+        navigation.setParams({created: undefined});
+    }, [route.params?.created]);
 
     useFocusEffect(useCallback(() => {
         (async () => {
@@ -113,15 +124,16 @@ const ExploreScreen = ({navigation, route}) => {
         })();
     }, [context.token]));
 
+    // The AI picks load the first time Created → AI picks is opened.
     useEffect(() => {
-        if (tab !== 2 || aiQuests !== null) return;
+        if (tab !== 2 || createdTab !== OUR_PICKS || aiQuests !== null) return;
         (async () => {
             const last = Number(await AsyncStorage.getItem("lastQuestGenerationTimestamp")) || 0;
             setCooldownUntil(last + COOLDOWN_MS);
             const data = await context.getAIGeneratedQuests();
             setAiQuests(Array.isArray(data) ? data : []);
         })();
-    }, [tab]);
+    }, [tab, createdTab]);
 
     const journeys = Array.isArray(context.journeys) ? context.journeys : [];
     const selectedOnlyActive = selectedOnly && selectedJourneys.size > 0;
@@ -200,8 +212,15 @@ const ExploreScreen = ({navigation, route}) => {
     // Hiding only applies to the Quests list. The backend leaves hidden quests out of the featured list.
     const hide = async () => {
         const quest = confirmHide;
+        if (!quest || hidingInProgress.current) return;
+        hidingInProgress.current = true;
         setConfirmHide(null);
-        const result = await context.hideQuest(quest.id);
+        let result;
+        try {
+            result = await context.hideQuest(quest.id);
+        } finally {
+            hidingInProgress.current = false;
+        }
         if (!result) return;
         // Remember where it was, so Undo can put it back in exactly the same spot.
         let index = -1;
@@ -249,7 +268,7 @@ const ExploreScreen = ({navigation, route}) => {
                     <Coins amount={context.coins}/>
                 </Pressable>
             )}/>
-            <Segmented options={["Quests", "Journeys", "For you"]} value={tab} onChange={setTab}/>
+            <Segmented options={["Quests", "Journeys", "Created"]} value={tab} onChange={setTab}/>
         </View>
     );
 
@@ -331,6 +350,7 @@ const ExploreScreen = ({navigation, route}) => {
             )}
             ListFooterComponent={hiddenCount ? (
                 <Pressable onPress={() => navigation.navigate("Hidden Quests")} accessibilityRole="button"
+                           accessibilityLabel={`View ${hiddenCount} hidden ${hiddenCount === 1 ? "quest" : "quests"}`}
                            style={{flexDirection: "row", alignItems: "center", gap: 8, padding: 14, marginTop: 12,
                                borderRadius: 14, backgroundColor: colors.sunken}}>
                     <Icon name="eye-slash" size={16} color={colors.ink2}/>
@@ -379,7 +399,9 @@ const ExploreScreen = ({navigation, route}) => {
                         </Txt>
                     ) : null}
                     {activeShown.map((j) => (
-                        <Pressable key={j.id} onPress={() => navigation.navigate("Journey Details", {journey: j})}>
+                        <Pressable key={j.id} onPress={() => navigation.navigate("Journey Details", {journey: j})}
+                                   accessibilityRole="button"
+                                   accessibilityLabel={`View journey: ${j.name}, ${j.done} of ${j.total} quests done`}>
                             <Card>
                                 <Illustration name={categoryForJourney(j.name)} uri={journeyPhoto(j)} height={110}/>
                                 <View style={{padding: 18, paddingTop: 14, gap: 8}}>
@@ -400,6 +422,8 @@ const ExploreScreen = ({navigation, route}) => {
             )}
             renderItem={({item}) => (
                 <Pressable onPress={() => navigation.navigate("Journey Details", {journey: item})}
+                           accessibilityRole="button"
+                           accessibilityLabel={`View journey: ${item.name}, ${(item.quests || []).length} quests`}
                            style={({pressed}) => ({flexDirection: "row", alignItems: "center", gap: 14,
                                paddingVertical: 10, opacity: pressed ? 0.7 : 1})}>
                     <Illustration name={categoryForJourney(item.name)} uri={journeyPhoto(item)} width={64} height={64} radius={16}/>
@@ -417,17 +441,18 @@ const ExploreScreen = ({navigation, route}) => {
         />
     );
 
-    // ---------- For you ----------
+    // ---------- Created → AI picks ----------
     const coolingDown = Date.now() < cooldownUntil;
-    const forYouTab = aiQuests === null ? <Loading/> : (
-        <ScrollView contentContainerStyle={{padding: 24, paddingTop: 14, gap: 14}}>
+    const ourPicks = aiQuests === null ? <Loading/> : (
+        <ScrollView contentContainerStyle={{padding: 24, paddingTop: 6, gap: 14}}>
             <View style={{flexDirection: "row", gap: 12, padding: 16, borderRadius: 20,
-                backgroundColor: colors.accentTint}}>
-                <Icon name="sparkle" size={20} color={colors.accent} weight="fill"/>
+                backgroundColor: colors.sunken}}>
+                <Icon name="sparkle" size={20} color={colors.ink2}/>
                 <View style={{flex: 1, gap: 2}}>
-                    <Txt variant="bodyStrong">Picked for you</Txt>
+                    <Txt variant="bodyStrong">AI-generated quests</Txt>
                     <Txt variant="small" color={colors.ink2}>
-                        Made from the quests you’ve finished and how they felt. New picks every 24 hours.
+                        Written by AI from the quests you’ve finished and how they felt. They aren’t reviewed by
+                        our team. New picks every 24 hours.
                     </Txt>
                 </View>
             </View>
@@ -440,6 +465,7 @@ const ExploreScreen = ({navigation, route}) => {
                         <Illustration name="optimism" width={72} height={72} radius={16}/>
                         <View style={{flex: 1, gap: 4}}>
                             <View style={{flexDirection: "row", gap: 6, flexWrap: "wrap"}}>
+                                <Tag label="AI-generated" icon="sparkle"/>
                                 {minutesLabel(q.estimated_time) ? <Tag label={minutesLabel(q.estimated_time)} icon="clock"/> : null}
                                 {difficultyLabel(q.difficulty) ? <Tag label={difficultyLabel(q.difficulty)}/> : null}
                             </View>
@@ -456,10 +482,25 @@ const ExploreScreen = ({navigation, route}) => {
                     title={coolingDown ? "New picks tomorrow" : "Get new picks"} onPress={generate}/>
         </ScrollView>
     );
+    // ---------- Created----------
+    const createdView = (
+        <View style={{flex: 1}}>
+            <View testID="created-tabs" accessibilityRole="tablist"
+                  style={{flexDirection: "row", gap: 8, paddingHorizontal: 24, paddingTop: 14, paddingBottom: 4}}>
+                {CREATED_TABS.map((label, i) => (
+                    <Chip key={label} small label={label} selected={createdTab === i} accessibilityRole="tab"
+                          onPress={() => setCreatedTab(i)}/>
+                ))}
+            </View>
+            {createdTab === OUR_PICKS ? ourPicks : (
+                <LibraryList section={`Created-${CREATED_TABS[createdTab]}`} navigation={navigation} onToast={showToast}/>
+            )}
+        </View>
+    );
 
     return (
         <Screen tab padded={false} header={header} contentStyle={{paddingTop: 0}}>
-            {tab === 0 ? questsTab : tab === 1 ? journeysTab : forYouTab}
+            {tab === 0 ? questsTab : tab === 1 ? journeysTab : createdView}
 
             <Sheet visible={filterOpen} onClose={closeFilter} gap={18}>
                 <View style={{flexDirection: "row", alignItems: "center"}}>
@@ -584,9 +625,12 @@ const ExploreScreen = ({navigation, route}) => {
                                 openQuest(q);
                             }},
                             {icon: "paper-plane-tilt", title: "Share with a buddy", run: () => {
-                                setShareQuest(options);
+                                const quest = options;
                                 setOptions(null);
-                            }},
+                                navigation.navigate("Share Quest", {quest, journey: journeyMap.get(quest.id) || null,
+                                    purpose: "invite"});
+                            }, subtitle: isAIQuest(options) ? "AI quests are personal and can’t be shared." : undefined,
+                                disabled: isAIQuest(options)},
                             {icon: "heart", title: options.is_playlist === true || options.is_playlist === "True"
                                     ? "Remove from favourites" : "Add to favourites",
                                 run: () => toggleFavourite(options)},
@@ -598,9 +642,10 @@ const ExploreScreen = ({navigation, route}) => {
                                     setTimeout(() => setConfirmHide(q), 350);
                                 }},
                         ].filter((a, i) => i === 0 || !isPurchased(options)).map((a) => (
-                            <Pressable key={a.title} onPress={a.run}
+                            <Pressable key={a.title} onPress={a.disabled ? undefined : a.run} disabled={a.disabled}
+                                       accessibilityState={{disabled: !!a.disabled}}
                                        style={({pressed}) => ({flexDirection: "row", alignItems: "center", gap: 14,
-                                           paddingVertical: 10, opacity: pressed ? 0.6 : 1})}>
+                                           paddingVertical: 10, opacity: a.disabled ? 0.55 : pressed ? 0.6 : 1})}>
                                 <IconWell icon={a.icon}/>
                                 <View style={{flex: 1}}>
                                     <Txt variant="bodyStrong">{a.title}</Txt>
@@ -613,16 +658,6 @@ const ExploreScreen = ({navigation, route}) => {
                 ) : null}
             </Sheet>
 
-            <ChatSelectModal
-                visible={!!shareQuest}
-                setVisible={(v) => !v && setShareQuest(null)}
-                title="Who would you like to share this quest with?"
-                onPressChatRoom={async (chat) => {
-                    const q = shareQuest;
-                    setShareQuest(null);
-                    if (q && await context.sendSharedQuestMessage(chat.chat_id, q.id)) showToast("Shared with your buddy");
-                }}
-            />
             <Sheet visible={!!confirmHide} onClose={() => setConfirmHide(null)} gap={10}>
                 <Txt variant="heading">Move to Hidden?</Txt>
                 <Txt variant="small" color={colors.ink2}>
@@ -633,6 +668,7 @@ const ExploreScreen = ({navigation, route}) => {
                 <Button title="Cancel" variant="ghost" onPress={() => setConfirmHide(null)}/>
             </Sheet>
             <Toast visible={!!toast} text={toast || ""} action={toastAction}
+                   duration={toast?.startsWith("You can also find") ? 4000 : undefined}
                    onHide={() => {
                        setToast(null);
                        setToastAction(null);

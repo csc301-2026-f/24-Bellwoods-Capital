@@ -16,10 +16,10 @@ const YouScreen = ({navigation}) => {
 
     useFocusEffect(useCallback(() => {
         (async () => {
-            const [history, achievements, favourites, created, hidden] = await Promise.all([
+            const [history, achievements, favourites, created, hidden, shared] = await Promise.all([
                 context.fetchQuestHistory(), context.getAllAchievements(), context.getPlaylistQuests(),
-                context.getUserQuests(), context.getHiddenQuests({quiet: true}), context.getUserMeta(),
-                context.getStreak(), context.getCoins(),
+                context.getUserQuests(), context.getHiddenQuests({quiet: true}), context.getSharedQuests(),
+                context.getUserMeta(), context.getStreak(), context.getCoins(),
             ]);
             setStats({
                 history: historyList(history),
@@ -27,6 +27,7 @@ const YouScreen = ({navigation}) => {
                 favourites: Array.isArray(favourites) ? favourites.length : null,
                 created: Array.isArray(created) ? created.length : null,
                 hidden: Array.isArray(hidden) ? hidden.length : null,
+                shared: Array.isArray(shared) ? shared.length : null,
             });
         })();
     }, [context.token]));
@@ -43,9 +44,10 @@ const YouScreen = ({navigation}) => {
             <View style={{flexDirection: "row", alignItems: "center", gap: 16}}>
                 <Avatar uri={info.profile_picture} size={64} initials={initialsFor(info.firstname, info.lastname,
                     context.username)}/>
-                <Pressable style={{flex: 1, gap: 2}} onPress={() => navigation.navigate("Profile")}>
+                <Pressable style={{flex: 1, gap: 2}}
+                           onPress={() => navigation.navigate("Profile", {username: context.username})}>
                     <Txt variant="heading" numberOfLines={1}>{name}</Txt>
-                    <Txt variant="caption" color={colors.ink2}>@{context.username} · Edit profile</Txt>
+                    <Txt variant="caption" color={colors.ink2}>@{context.username} · View profile</Txt>
                 </Pressable>
                 <IconButton icon="gear-six" accessibilityLabel="Settings" onPress={() => navigation.navigate("Settings")}/>
             </View>
@@ -101,6 +103,9 @@ const YouScreen = ({navigation}) => {
                 <Divider/>
                 <ListRow icon="pencil-simple" title="Created by you" value={stats.created ?? ""}
                          onPress={() => navigation.navigate("Library", {tab: "Created"})}/>
+                <Divider/>
+                <ListRow icon="share-network" title="Shared quests" value={stats.shared ?? ""}
+                         onPress={() => navigation.navigate("Library", {tab: "Shared"})}/>
                 <Divider/>
                 <ListRow icon="clock" title="History" value={stats.history.length}
                          onPress={() => navigation.navigate("History")}/>

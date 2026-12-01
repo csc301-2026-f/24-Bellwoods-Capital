@@ -5,6 +5,7 @@ import {NetworkContext} from "../../contexts/Networking";
 import {Button, Card, Field, NavBar, Screen, Txt, colors, type} from "../../ui";
 import {AccessPicker, CoverPicker, FormLabel} from "../../components/FormBits";
 import QuestCreationSuccess from "../../components/QuestCreationSuccess";
+import {goBackWith} from "../../utils/navigationHelpers";
 
 // Create or edit a quest (Figma: 06 You → Create quest). Same fields and checks as before; only the look changed.
 // "Edit Quest" passes {quest}; "Create Quest" passes nothing.
@@ -68,7 +69,7 @@ const QuestFormScreen = ({navigation, route}) => {
             setBusy(false);
         }
     };
-    const finishCreated = useCallback(() => navigation.goBack(), [navigation]);
+    const finishCreated = useCallback(() => goBackWith(navigation, {created: "Quests"}), [navigation]);
 
     // Fixed-height boxes that scroll inside, so the page can still scroll while typing (#3).
     const multi = {multiline: true, fixedHeight: 200, inputStyle: type.body};
@@ -106,7 +107,7 @@ const QuestFormScreen = ({navigation, route}) => {
                    placeholder="What do you want people to reflect on?"
                    helper="Shown after someone finishes the quest."/>
             <View style={{gap: 8}}>
-                <FormLabel>Something to count</FormLabel>
+                <FormLabel>Something to count (optional)</FormLabel>
                 <View style={{flexDirection: "row", gap: 10}}>
                     <Field value={numericDescription} onChangeText={setNumericDescription} placeholder="What to count"
                            error={errors.numericDescription} style={{flex: 3}}/>

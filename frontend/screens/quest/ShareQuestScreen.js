@@ -1,99 +1,146 @@
-import React, {useContext, useEffect, useState} from "react";
-import {Pressable, Share, View} from "react-native";
+import React, {useCallback, useContext, useEffect, useRef, useState} from "react";
+import {Alert, Pressable, Share, View} from "react-native";
 import {NetworkContext} from "../../contexts/Networking";
+import ExpandableText from "../../components/ExpandableText";
 import {
-    Avatar, Button, Card, Checkbox, Divider, Icon, Loading, NavBar, QuestRow, Screen, Segmented, Sheet, Toggle, Txt,
+    Avatar, Button, Card, Checkbox, Divider, Field, Icon, Loading, NavBar, QuestRow, Screen, Sheet, Txt,
     colors, initialsFor, tintFor,
 } from "../../ui";
 import {categoryForQuest, journeyByQuestId, questMeta, questPhoto} from "../../utils/questHelpers";
 
-// Share quest (Figma: 12 More screens → Share quest). After finishing a quest: save it to favourites and/or
-// tell buddies you finished it, or share your reflection. Finishing a whole journey shows a celebration first.
+const MESSAGE_LIMIT = 500;
+const INVITE_MESSAGE = "I thought you might enjoy this quest. Want to give it a try?";
+const SHARE_MESSAGE = "I just finished this quest!";
 
 const ShareQuestScreen = ({navigation, route}) => {
     const context = useContext(NetworkContext);
     const {quest, answer, journey} = route.params;
+    const {username, journeys, fetchUserByUsername, getChats, getUserMeta, sendQuestShareMessage} = context;
+    const purpose = route.params?.purpose === "invite" ? "invite" : "share";
     const [chats, setChats] = useState(null);
+    const [chatLoadError, setChatLoadError] = useState(null);
     const [selected, setSelected] = useState([]);
-    const [what, setWhat] = useState(0); // 0 = that you finished it, 1 = your reflection
-    const [wasFavourite, setWasFavourite] = useState(false);
-    const [favourite, setFavourite] = useState(false);
-    // Whether this quest finished its journey. completeQuest already checked (and that check clears the
-    // journey on the server), so it comes in from Quest complete rather than being asked again.
+    const [message, setMessage] = useState(purpose === "invite" ? INVITE_MESSAGE : SHARE_MESSAGE);
+    const [includeResponse, setIncludeResponse] = useState(false);
     const [journeyDone, setJourneyDone] = useState(route.params?.journeyCompleted === true);
     const [busy, setBusy] = useState(false);
+    const sending = useRef(false);
     const hasAnswer = !!(answer && String(answer).trim());
+    const title = purpose === "invite" ? "Invite a Buddy" : "Share with a Buddy";
+
+    // Prefer profile names for one-to-one chats, with usernames as a fallback if profiles are unavailable.
+    const formatChats = useCallback(async (rows) => Promise.all((Array.isArray(rows) ? rows : [])
+        .filter((chat) => chat.members?.length > 1 && chat.name !== username).map(async (chat) => {
+        const others = (chat.members || []).filter((member) => member.username && member.username !== username);
+        if ((chat.members || []).length <= 2 && others[0]) {
+            let user = null;
+            try {
+                user = await fetchUserByUsername?.(others[0].username);
+            } catch {
+                // Keep the chat selectable when optional buddy profile details are unavailable.
+            }
+            const label = `${user?.firstname || ""} ${user?.lastname || ""}`.trim() || others[0].username;
+            return {chat, label, key: others[0].username, picture: user?.profile_picture,
+                initials: initialsFor(user?.firstname, user?.lastname, others[0].username)};
+        }
+        const label = chat.name?.includes(username) || !chat.name
+            ? others.map((member) => member.username).join(", ") : chat.name.trim();
+        return {chat, label, key: label, picture: chat.profile_picture, initials: initialsFor("", "", label)};
+    })), [fetchUserByUsername, username]);
+
+    const loadInitialChats = useCallback(async () => {
+        setChats(null);
+        setChatLoadError(null);
+        try {
+            const rows = await getChats();
+            if (!Array.isArray(rows)) {
+                throw rows instanceof Error ? rows : new Error("The server returned an invalid chat list.");
+            }
+            const formatted = await formatChats(rows);
+            setChats(formatted.sort((a, b) => a.label.localeCompare(b.label)));
+        } catch (error) {
+            setChats([]);
+            setChatLoadError(error?.message || "Please check your connection and try again.");
+        }
+    }, [formatChats, getChats]);
 
     useEffect(() => {
-        navigation.setOptions({gestureEnabled: false});
-        context.getUserMeta();
-        (async () => {
-            const [all, playlist] = await Promise.all([context.getChats(), context.getPlaylistQuests()]);
-            const list = (await Promise.all((Array.isArray(all) ? all : [])
-                .filter((c) => c.members?.length > 1 && c.name !== context.username)
-                .map(async (c) => {
-                    const others = c.members.filter((m) => m.username && m.username !== context.username);
-                    const group = c.members.length > 2;
-                    if (!group && others[0]) {
-                        // One-to-one chats show the buddy's name and photo, as in the chat list.
-                        const u = await context.fetchUserByUsername?.(others[0].username);
-                        const label = `${u?.firstname || ""} ${u?.lastname || ""}`.trim() || others[0].username;
-                        return {chat: c, label, key: others[0].username, group, picture: u?.profile_picture,
-                            initials: initialsFor(u?.firstname, u?.lastname, others[0].username)};
-                    }
-                    const label = c.name?.includes(context.username) || !c.name ? others.map((m) => m.username).join(", ") : c.name.trim();
-                    return {chat: c, label, key: label, group, picture: c.profile_picture, initials: initialsFor("", "", label)};
-                })))
-                .sort((a, b) => a.label.localeCompare(b.label));
-            setChats(list);
-            const inPlaylist = !!playlist?.some?.((q) => q.id === quest.id);
-            setWasFavourite(inPlaylist);
-            setFavourite(inPlaylist);
-        })();
-    }, []);
+        // Invite just goes back, so swipe-back is fine; after finishing a quest, X pops to the top instead.
+        navigation.setOptions({gestureEnabled: purpose === "invite"});
+        getUserMeta();
+        loadInitialChats();
+    }, [getUserMeta, loadInitialChats, navigation, purpose]);
 
-    const send = (chatId) => {
-        const success = what === 0 || !hasAnswer;
-        if (quest.is_user_quest) {
-            return success ? context.sendSubmittedQuestSuccessMessage(chatId, quest.id)
-                : context.sendSubmittedQuestResponseMessage(chatId, quest.id, answer);
-        }
-        if (quest.is_ai_generated) {
-            return success ? context.sendAIGeneratedUserQuestSuccessMessage(chatId, quest.id)
-                : context.sendAIGeneratedUserQuestResponseMessage(chatId, quest.id, answer);
-        }
-        return success ? context.sendQuestSuccessMessage(chatId, quest.id)
-            : context.sendQuestResponseMessage(chatId, quest.id, answer);
-    };
+    // Quest objects come from several APIs, so identify their source from either explicit flags or legacy fields.
+    const isUserQuest = quest.is_user_quest === true || quest.is_user_quest === "True"
+        || (quest.email !== undefined && quest.is_ai_generated !== true && quest.is_ai_generated !== "True");
+    const isAIQuest = quest.is_ai_generated === true || quest.is_ai_generated === "True";
+    const source = isAIQuest ? "ai_generated" : isUserQuest ? "submitted" : "built_in";
 
     const done = async () => {
+        // Prevent duplicate requests while sending and ignore taps until there is a valid recipient and message.
+        if (isAIQuest) {
+            Alert.alert("AI quests are personal", "AI quests can’t be shared.");
+            return;
+        }
+        if (sending.current || !selected.length || !message.trim()) return;
+        sending.current = true;
         setBusy(true);
         try {
-            await Promise.all(selected.map((c) => send(c.chat_id)));
-            if (favourite !== wasFavourite) {
-                if (favourite) {
-                    if (quest.is_user_quest) await context.addUserSubmittedQuest(quest.id);
-                    else await context.addToPlaylist(quest.id);
-                } else {
-                    await context.removeFromPlaylist(quest.id, !!quest.is_user_quest);
-                }
+            const response = purpose === "share" && includeResponse && hasAnswer ? String(answer).trim() : "";
+            const failed = [];
+            const errors = [];
+            // Send individually so a retry can target only chats that did not receive the message.
+            for (const chat of selected) {
+                const result = await sendQuestShareMessage(chat.chat_id, quest.id, source, message.trim(), purpose,
+                    response);
+                if (result === true || result?.ok) continue;
+                failed.push(chat);
+                if (result?.error) errors.push(result.error);
             }
+            if (failed.length) {
+                // Keep successful recipients out of the retry selection to prevent duplicate shares.
+                setSelected(failed);
+                Alert.alert("Some messages could not be sent",
+                    errors[0] || "Your selected chats are kept so you can try again.");
+                return;
+            }
+            if (purpose === "invite") navigation.goBack();
+            else navigation.popToTop();
+        } catch {
+            Alert.alert("Messages could not be sent", "Please check your connection and try again.");
         } finally {
+            sending.current = false;
             setBusy(false);
         }
-        navigation.popToTop();
     };
 
     const toggle = (chat) => setSelected((s) => (s.some((c) => c.chat_id === chat.chat_id)
         ? s.filter((c) => c.chat_id !== chat.chat_id) : [...s, chat]));
-    const journeyMap = journeyByQuestId(context.journeys);
+    const journeyMap = journeyByQuestId(journeys);
+    const buttonTitle = busy ? "Sending…" : selected.length
+        ? `${purpose === "invite" ? "Send to" : "Share with"} ${selected.length} ${selected.length === 1 ? "chat" : "chats"}`
+        : "Choose recipients";
+
+    if (isAIQuest) {
+        return (
+            <Screen header={<NavBar title={title} backIcon="x" onBack={() => navigation.goBack()}/>}
+                    contentStyle={{gap: 14}}>
+                <Card padded>
+                    <Txt color={colors.ink2} align="center">AI quests are personal and can’t be shared.</Txt>
+                </Card>
+                <Button title="Back" variant="secondary" onPress={() => navigation.goBack()}/>
+            </Screen>
+        );
+    }
 
     return (
         <Screen
+            keyboard
             scroll
-            header={<NavBar title="Share quest" backIcon="x" onBack={() => navigation.popToTop()}/>}
-            footer={<Button title={selected.length ? `Share with ${selected.length} ${selected.length === 1 ? "chat" : "chats"}` : "Done"}
-                            loading={busy} onPress={done}/>}
+            header={<NavBar title={title} backIcon="x" onBack={() => purpose === "invite"
+                ? navigation.goBack() : navigation.popToTop()}/>}
+            footer={<Button title={buttonTitle} disabled={busy || !selected.length || !message.trim()} onPress={done}/>}
             contentStyle={{gap: 14}}
         >
             <Card style={{paddingHorizontal: 16}}>
@@ -101,42 +148,50 @@ const ShareQuestScreen = ({navigation, route}) => {
                           image={questPhoto(quest)} right={null}/>
             </Card>
 
-            <Card style={{paddingHorizontal: 16}}>
-                <View style={{flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12}}>
-                    <View style={{width: 36, height: 36, borderRadius: 12, backgroundColor: colors.sunken,
-                        alignItems: "center", justifyContent: "center"}}>
-                        <Icon name="heart" size={18} color={favourite ? colors.danger : colors.ink2} weight={favourite ? "fill" : "regular"}/>
-                    </View>
-                    <Txt style={{flex: 1}}>Add to favourites</Txt>
-                    <Toggle value={favourite} onValueChange={setFavourite} accessibilityLabel="Add to favourites"/>
-                </View>
-            </Card>
-
-            {hasAnswer ? (
-                <View style={{gap: 8, marginTop: 4}}>
-                    <Txt variant="captionStrong" color={colors.ink2} style={{marginLeft: 4}}>What to share</Txt>
-                    <Segmented options={["That I finished it", "My reflection"]} value={what} onChange={setWhat}/>
-                    {what === 1 ? <Txt variant="quote" color={colors.ink2} numberOfLines={3}>“{answer}”</Txt> : null}
+            <Field label="Message" value={message} onChangeText={(value) => setMessage(value.slice(0, MESSAGE_LIMIT))}
+                   multiline fixedHeight={200} maxLength={MESSAGE_LIMIT} accessibilityLabel="Message"/>
+            <Txt variant="caption" color={colors.muted} align="right">{message.length} / {MESSAGE_LIMIT}</Txt>
+            {purpose === "share" && hasAnswer ? (
+                <View style={{gap: 8}}>
+                    <Pressable onPress={() => setIncludeResponse((value) => !value)} accessibilityRole="checkbox"
+                               accessibilityState={{checked: includeResponse}}
+                               style={{flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4}}>
+                        <Checkbox checked={includeResponse}/>
+                        <Txt>Share my response with all selected chats</Txt>
+                    </Pressable>
+                    {includeResponse ? <Card padded style={{gap: 5}}>
+                        <Txt variant="captionStrong" color={colors.ink2}>Response</Txt>
+                        <ExpandableText maxLines={2} moreLabel="Show more" color={colors.ink2} variant="quote">
+                            “{String(answer).trim()}”
+                        </ExpandableText>
+                    </Card> : null}
                 </View>
             ) : null}
 
             <Txt variant="captionStrong" color={colors.ink2} style={{marginTop: 4, marginLeft: 4}}>Send to</Txt>
             <Card style={{paddingHorizontal: 16}}>
-                {chats === null ? <View style={{height: 80}}><Loading/></View> : chats.length ? chats.map((c, i) => {
-                    const on = selected.some((s) => s.chat_id === c.chat.chat_id);
-                    return (
-                        <View key={c.chat.chat_id}>
-                            {i ? <Divider/> : null}
-                            <Pressable onPress={() => toggle(c.chat)} accessibilityRole="checkbox" accessibilityState={{checked: on}}
-                                       style={({pressed}) => ({flexDirection: "row", alignItems: "center", gap: 12,
-                                           paddingVertical: 11, opacity: pressed ? 0.7 : 1})}>
-                                <Avatar uri={c.picture} size={40} category={tintFor(c.key)} initials={c.initials}/>
-                                <Txt style={{flex: 1}} numberOfLines={1}>{c.label}</Txt>
-                                <Checkbox checked={on}/>
-                            </Pressable>
-                        </View>
-                    );
-                }) : (
+                {chats === null ? <View style={{height: 80}}><Loading/></View> : chatLoadError ? (
+                    <View style={{paddingVertical: 14, gap: 8}}>
+                        <Txt variant="small" color={colors.ink2}>Your chats couldn’t be loaded. {chatLoadError}</Txt>
+                        <Button variant="ghost" title="Try again" onPress={loadInitialChats}/>
+                    </View>
+                ) : chats.length ? <>
+                    {chats.map((c, i) => {
+                        const on = selected.some((s) => s.chat_id === c.chat.chat_id);
+                        return (
+                            <View key={c.chat.chat_id}>
+                                {i ? <Divider/> : null}
+                                <Pressable onPress={() => toggle(c.chat)} accessibilityRole="checkbox" accessibilityState={{checked: on}}
+                                           style={({pressed}) => ({flexDirection: "row", alignItems: "center", gap: 12,
+                                               paddingVertical: 11, opacity: pressed ? 0.7 : 1})}>
+                                    <Avatar uri={c.picture} size={40} category={tintFor(c.key)} initials={c.initials}/>
+                                    <Txt style={{flex: 1}} numberOfLines={1}>{c.label}</Txt>
+                                    <Checkbox checked={on}/>
+                                </Pressable>
+                            </View>
+                        );
+                    })}
+                </> : (
                     <Txt variant="small" color={colors.ink2} style={{paddingVertical: 14}}>
                         You don’t have any chats yet. Add a buddy to share quests with them.
                     </Txt>

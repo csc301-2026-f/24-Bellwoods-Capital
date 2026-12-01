@@ -1,4 +1,6 @@
 import json
+import logging
+import re
 import operator
 from datetime import datetime
 from functools import reduce
@@ -7,6 +9,10 @@ from random import sample
 # Django imports
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
+# Aliased: "from journeys.serializers import *" below re-exports rest_framework's ValidationError,
+# which would otherwise replace this one and stop the email checks from catching invalid addresses.
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import EmailValidator
 from django.contrib.sites.shortcuts import get_current_site
 from django.core.mail import send_mail
 from django.db.models import Q, Value
@@ -32,11 +38,14 @@ from taggit.models import Tag
 import pytz
 
 # App-specific imports
+from achievements.views import achievements_for
 from journeys.serializers import *
+from journeys.views import made_by
 from notifications.expo import send_push_to_user
 from questdata.models import *
 # from journeys.serializers import JourneySerializer
-from users.serializers import PublicQuestSerializer, UserMetaSerializer
+from users.serializers import UserMetaSerializer
+from users.models import ProfileVisibility
 from .tokens import account_activation_token
 
 User = get_user_model()
@@ -98,15 +107,32 @@ class UsernameOrEmailTokenView(ObtainAuthToken):
 @api_view(['POST'])
 @permission_classes([])
 def register(request):
-    em = request.data["email"]
+    em = request.data["email"].strip()
     um = request.data["username"]
     phone = request.data.get("phone_number")  # Use .get() to handle missing data gracefully
 
+    try:
+        EmailValidator()(em)
+    except DjangoValidationError:
+        return Response({"response": "Enter a valid email address.", "field": "email"}, status=400)
+
+    if not re.fullmatch(r"[A-Za-z0-9._@+-]{3,30}", um):
+        return Response({
+            "response": "Use 3 to 30 letters, numbers, dots, underscores, @ signs, plus signs or hyphens.",
+            "field": "username",
+        }, status=400)
+
     # Check if the username or email is already in use
-    if User.objects.filter(username=um).exists():
-        return Response({"response": "This username is already taken by another account."}, status=400)
+    if User.objects.filter(username__iexact=um).exists():
+        return Response({
+            "response": "This username is already taken by another account.",
+            "field": "username",
+        }, status=400)
     elif User.objects.filter(email__iexact=em).exists():
-        return Response({"response": "An account is already registered with this email address."}, status=400)
+        return Response({
+            "response": "An account is already registered with this email address.",
+            "field": "email",
+        }, status=400)
 
     # Check if the phone number is already in use, but only if it is provided
     if phone and UserMeta.objects.filter(phone_number=phone).exists():
@@ -144,6 +170,24 @@ def register(request):
     # Send confirmation email
     send_mail(mail_subject, message, 'bellwoodspw@gmail.com', [to_email], fail_silently=False)
     return Response({"response": 'Please confirm your email address to complete the registration'})
+
+
+@api_view(['GET'])
+@permission_classes([])
+def check_email_availability(request):
+    email = request.query_params.get("email", "").strip()
+    try:
+        EmailValidator()(email)
+    except DjangoValidationError:
+        return Response({"available": False, "response": "Enter a valid email address."})
+
+    if User.objects.filter(email__iexact=email).exists():
+        return Response({
+            "available": False,
+            "response": "An account is already registered with this email address.",
+            "field": "email",
+        })
+    return Response({"available": True})
 
 
 # Confirm user on data base, a user cannot login without this
@@ -315,7 +359,7 @@ def upload_profile_picture(request):
 def signed_in_with_defaults(**defaults):
     """IsAuthenticated, but the 401 body also carries ``defaults``.
 
-    The App Store build (3.0.1) reads ``requests`` / ``is_buddy`` from these
+    The App Store build (1.4) reads ``requests`` / ``is_buddy`` from these
     responses without checking the status. A bare ``{"detail": ...}`` would
     hand it ``undefined`` (``newBuddyRequests.some`` throws), so a 401 still
     gives it an empty value to render.
@@ -332,6 +376,48 @@ def signed_in_with_defaults(**defaults):
     return SignedIn
 
 
+# TODO(end of semester): delete signed_in_or_app_store_body and its uses once the App Store
+# build (1.4) is replaced by one that signs in for every buddy call.
+def signed_in_or_app_store_body(field, **defaults):
+    """signed_in_with_defaults, plus the one signed-out call the App Store build (1.4) makes.
+
+    That build sends ``Authorization: null`` to send/accept/reject_buddy_request and
+    fetch_buddy_request, and names its own username in the body (``field``). Before sign-in was
+    required these endpoints acted as that username, and the live app still depends on it. So a
+    signed-out call that names an existing user acts as them, exactly as the backend did then.
+    A signed-in call never does (the body is only checked against the token). Everything else still
+    gets the 401: a call without that field, one naming an account that isn't verified yet, one
+    without the literal ``Authorization: null`` header 1.4 sends (so plain scripts and scanners get
+    nothing), and every call once settings.ALLOW_SIGNED_OUT_BUDDY_CALLS is turned off.
+    """
+    class SignedInOrAppStoreBody(signed_in_with_defaults(**defaults)):
+        def has_permission(self, request, view):
+            if (not request.user.is_authenticated and settings.ALLOW_SIGNED_OUT_BUDDY_CALLS
+                    and request.META.get("HTTP_AUTHORIZATION") == "null"):
+                name = request.data.get(field) if hasattr(request.data, "get") else None
+                user = (User.objects.filter(username=name, is_active=True).first()
+                        if isinstance(name, str) and name else None)
+                if user is not None:
+                    request.app_store_user = user
+                    return True
+            return super().has_permission(request, view)
+    return SignedInOrAppStoreBody
+
+
+def acting_user(request):
+    """The signed-in user, or for the App Store build's signed-out calls, the user its body names.
+
+    Raises NotAuthenticated rather than guessing when neither applies (e.g. a view that allows
+    signed-out calls without SignedInOrAppStoreBody).
+    """
+    if request.user.is_authenticated:
+        return request.user
+    user = getattr(request, "app_store_user", None)
+    if user is None:
+        raise NotAuthenticated()
+    return user
+
+
 def acting_as_someone_else(request, field):
     """True when the body names a user other than the signed-in one.
 
@@ -339,7 +425,7 @@ def acting_as_someone_else(request, field):
     checked, never trusted. Leaving the field out is fine.
     """
     claimed = request.data.get(field)
-    return claimed not in (None, "") and claimed != request.user.username
+    return claimed not in (None, "") and claimed != acting_user(request).username
 
 
 def not_your_account(field):
@@ -350,7 +436,7 @@ def not_your_account(field):
 
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([signed_in_or_app_store_body("from")])
 def send_buddy_request(request):
     """Send a buddy request from the signed-in user to ``to``."""
     if acting_as_someone_else(request, "from"):
@@ -358,7 +444,7 @@ def send_buddy_request(request):
     t = request.data.get("to")
     if not t:
         return Response({"detail": "'to' is required."}, status=status.HTTP_400_BAD_REQUEST)
-    fu = request.user
+    fu = acting_user(request)
     if fu.buddy.filter(username=t).exists():
         return Response({"response" : 'Already buddy!'})
     tu = User.objects.filter(username=t).first()
@@ -389,7 +475,7 @@ def incoming_request(request):
     if not f:
         return None, Response({"detail": "'from' is required."}, status=status.HTTP_400_BAD_REQUEST)
     buddy_request = Buddy_Request.objects.filter(
-        from_user__username=f, to_user=request.user
+        from_user__username=f, to_user=acting_user(request)
     ).select_related("from_user").first()
     if buddy_request is None:
         return None, Response({"detail": "No such buddy request."}, status=status.HTTP_404_NOT_FOUND)
@@ -397,13 +483,13 @@ def incoming_request(request):
 
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([signed_in_or_app_store_body("to")])
 def accept_buddy_request(request):
     """Accept the buddy request ``from`` sent to the signed-in user."""
     buddy_request, error = incoming_request(request)
     if error:
         return error
-    fu, tu = buddy_request.from_user, request.user
+    fu, tu = buddy_request.from_user, acting_user(request)
     fu.buddy.add(tu)
     tu.buddy.add(fu)
     # Drop both directions in case they had asked each other.
@@ -412,7 +498,7 @@ def accept_buddy_request(request):
     return Response({"response" : 'Buddy Request Accepted!'})
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([signed_in_or_app_store_body("to")])
 def reject_buddy_request(request):
     """Reject the buddy request ``from`` sent to the signed-in user."""
     buddy_request, error = incoming_request(request)
@@ -423,12 +509,12 @@ def reject_buddy_request(request):
 
 
 @api_view(['POST'])
-@permission_classes([signed_in_with_defaults(requests=[])])
+@permission_classes([signed_in_or_app_store_body("user", requests=[])])
 def fetch_buddy_request(request):
     """Usernames of people who sent the signed-in user a buddy request."""
     if acting_as_someone_else(request, "user"):
         return not_your_account("user")
-    brs = Buddy_Request.objects.filter(to_user=request.user).select_related("from_user")
+    brs = Buddy_Request.objects.filter(to_user=acting_user(request)).select_related("from_user")
     return Response({"requests": [br.from_user.username for br in brs]})
 
 from django.utils.timezone import now
@@ -473,7 +559,7 @@ def fetch_buddy(request):
             xp_carryover = None
             level_xp_requirement = None
             phone_number = None
-        buddies.append({
+        buddies.append(hide_private_stats({
             "username": bud.username,
             "firstname": firstname,
             "lastname": lastname,
@@ -488,7 +574,7 @@ def fetch_buddy(request):
             "xp_carryover": xp_carryover,
             "level_xp_requirement": level_xp_requirement,
             "phone_number": phone_number,
-        })
+        }, request.user, bud, meta))
     return Response({"requests": buddies})
 
 
@@ -504,9 +590,8 @@ def fetch_buddy_by_username(request):
     is_buddy = request.user.buddy.filter(username=buddy_username).exists()
     return Response({"is_buddy": is_buddy})
 
-
 @api_view(['POST'])
-@permission_classes([])
+@permission_classes([IsAuthenticated])
 def fetch_all_users(request):
     try:
         users = User.objects.select_related("usermeta").all()
@@ -527,7 +612,6 @@ def fetch_all_users(request):
                 monthly_xp = getattr(meta, "monthly_xp", None)
                 last_month_xp = getattr(meta, "last_month_xp", None)
                 level_xp_requirement = meta.get_level_xp_requirement() if hasattr(meta, "get_level_xp_requirement") else None
-                phone_number = getattr(meta, "phone_number", None)
             else:
                 profile_picture = None
                 firstname = user.first_name or ""
@@ -540,9 +624,8 @@ def fetch_all_users(request):
                 last_month_xp = None
                 xp_carryover = None
                 level_xp_requirement = None
-                phone_number = None
 
-            all_users.append({
+            all_users.append(hide_private_stats({
                 "username": user.username,
                 "firstname": firstname,
                 "lastname": lastname,
@@ -555,38 +638,90 @@ def fetch_all_users(request):
                 "xp_carryover": xp_carryover,
                 "last_month_xp": last_month_xp,
                 "level_xp_requirement": level_xp_requirement,
-                "phone_number": phone_number,
-            })
+            }, request.user, user, meta))
         
         return Response({"users": all_users})
     except Exception as e:
         print("fetch_all_users error:", str(e))
         return Response({"users": [], "error": str(e)}, status=500)
 
-
 def allowed_to_access_full_profile(viewer, owner, meta):
     """Helper for fetch_user_by_username to check if a profile is viewable
-    based on its privacy settings and friends list
+    based on its privacy settings (everyone, buddies or only the owner) and friends list
     """
-    if meta is None or not meta.is_private:
+    if meta is None or meta.profile_visibility == ProfileVisibility.PUBLIC:
         return True
     if not viewer.is_authenticated:
         return False
-    return viewer == owner or owner.buddy.filter(pk=viewer.pk).exists()
+    if viewer == owner:
+        return True
+    return meta.profile_visibility == ProfileVisibility.BUDDIES and owner.buddy.filter(pk=viewer.pk).exists()
 
+# What user lists leave out for people whose profile is private to the viewer (a locked profile hides them too)
+PRIVATE_STATS = ["level", "age", "sex", "monthly_xp", "last_month_xp", "last_reset", "xp_carryover",
+                 "level_xp_requirement"]
 
-def public_quests_for(owner, viewer):
-    """Quests the owner made that the viewer may see on their profile, newest first.
+def hide_private_stats(entry, viewer, owner, meta):
+    """For user lists (buddy search, the leaderboards): blanks owner's stats in entry when viewer isn't
+    allowed to see owner's full profile (#123). Name and photo stay, so people can still be found."""
+    if meta and not allowed_to_access_full_profile(viewer, owner, meta):
+        entry.update({key: None for key in PRIVATE_STATS if key in entry}, interests=[])
+    return entry
 
-    Everyone sees "Everyone" quests; buddies (and the owner) also see "Friends" quests.
-    Copies saved from someone else's profile (is_shared) aren't the owner's own quests.
+def is_owner_or_buddy(viewer, owner):
+    """True if viewer is owner or one of owner's buddies. Signed-out viewers never are."""
+    return viewer.is_authenticated and (viewer == owner or owner.buddy.filter(pk=viewer.pk).exists())
+
+def quests_on_profile(viewer, owner):
+    """Helper for fetch_user_by_username to fetch the quests made by a user that they
+    wish to share on their profile such as quests shown to everyone, or buddies and return who should it be visible to
+    only you quests never show
     """
-    levels = [AccessibleBy.EVERYONE]
-    if viewer.is_authenticated and (viewer == owner or owner.buddy.filter(pk=viewer.pk).exists()):
-        levels.append(AccessibleBy.FRIENDS)
+    access = [AccessibleBy.EVERYONE]
+    if is_owner_or_buddy(viewer, owner):
+        access.append(AccessibleBy.FRIENDS)
+    # Quests made before created_by was added (migration 0011) only have the maker's username
     made_by_owner = Q(created_by=owner) | Q(created_by__isnull=True, user_name=owner.username)
-    return SubmittedQuest.objects.filter(made_by_owner, is_shared=False, access__in=levels).order_by("-id")
+    return SubmittedQuest.objects.filter(
+        made_by_owner, is_shared=False, access__in=access).order_by("-id")
 
+def favourites_on_profile(viewer, owner, request):
+    """Helper for fetch_user_by_username
+
+    returns the quests a user has favorited but only to the owner or a buddy and none to anyone else
+    built in quests follow this completely but user made are a bit different
+
+    for favorite user created quests it will be subject to the creators 
+    privacy settings that is 
+
+    if a favorited quest is set to everyone can see then it will display to anyone who can view a users favorite tab
+
+    if a favorited quest is set to buddies then only the CREATOR and friends of the CREATOR can see it,
+    and if the owner added it from someone else's share, the owner counts as the CREATOR
+
+    no one can see it even if the owner hearts thier own only me quest
+    """
+    if not is_owner_or_buddy(viewer, owner):
+        return None
+    makers = [viewer, *viewer.buddies.all()]
+    # made_by also matches quests made before created_by existed, by the maker's username
+    visible = {saved.quest_id for saved in User_Playlist_Object.objects.filter(user=owner).select_related("quest")
+               if saved.quest.access == AccessibleBy.EVERYONE
+               or (saved.quest.access == AccessibleBy.FRIENDS and any(made_by(saved.quest, m) for m in makers))}
+    # Built-in quests and quests people made are in separate tables, so their ids can be the same
+    viewer_favourites = {
+        False: set(Playlist_Object.objects.filter(user=viewer).values_list("quest_id", flat=True)),
+        True: set(User_Playlist_Object.objects.filter(user=viewer).values_list("quest_id", flat=True)),
+    }
+    favourites = []
+    for quest in favourite_quests(owner, request):
+        if quest["is_user_quest"] and quest["id"] not in visible:
+            continue
+        quest["is_playlist"] = quest["id"] in viewer_favourites[quest["is_user_quest"]]
+        del quest["loop"]
+        del quest["time_added"]
+        favourites.append(quest)
+    return favourites
 
 def buddy_request_status(viewer, other):
     """'sent' if the viewer asked the other user to be buddies, 'received' if the other user asked them."""
@@ -634,7 +769,7 @@ def fetch_user_by_username(request):
                 "firstname": firstname,
                 "lastname": lastname,
                 "profile_picture": profile_picture,
-                "is_private": True,
+                "profile_visibility": meta.profile_visibility,
                 "pronouns": pronouns,
                 "bio": bio,
                 "request_status": buddy_request_status(request.user, user),
@@ -644,15 +779,19 @@ def fetch_user_by_username(request):
             "firstname": firstname,
             "lastname": lastname,
             "profile_picture": profile_picture,
-            "is_private": bool(meta and meta.is_private),
+            "profile_visibility": meta.profile_visibility if meta else ProfileVisibility.PUBLIC,
             "level": level,
             "xp_carryover": xp_carryover,
             "level_xp_requirement": level_xp_requirement,
             "pronouns": pronouns,
             "bio": bio,
             "request_status": buddy_request_status(request.user, user),
-            "public_quests": PublicQuestSerializer(public_quests_for(user, request.user), many=True,
-                                                   context={"request": request}).data,
+            "public_quests": ProfileQuestSerializer(quests_on_profile(request.user, user), many=True,
+                                                    context={"request": request}).data,
+            "num_quests_completed": meta.num_quests_completed if meta else None,
+            "monthly_xp": meta.monthly_xp if meta else None,
+            "achievements": achievements_for(user, meta) if meta else [],
+            "favourite_quests": favourites_on_profile(request.user, user, request),
         }
         return Response({"user": user_data})
     except Exception as e:
@@ -1099,12 +1238,13 @@ def get_user_interests(request):
     meta_data = UserMetaSerializer(instance=meta).data
     return Response(meta_data["interests"])
 
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
-def playlist(request):
-    # Get the playlist for the authenticated user
-    user = request.user
+def favourite_quests(user, request):
+    """the built in quests a user favourited then quests people made
+    used to retrieve a users favorite quests 
 
+    used by your own favourites list in your library (playlist) and by the favourites tab
+    on your profile (favourites_on_profile)
+    """
     playlist = Playlist_Object.objects.filter(user=user)
     lst = []
     for playlist_object in playlist:
@@ -1126,7 +1266,14 @@ def playlist(request):
         data['is_shared'] = user_playlist_object.quest.is_shared
         data['is_playlist'] = True
         lst.append(data)
-    return Response(lst)
+    return lst
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def playlist(request):
+    # Get the playlist for the authenticated user
+    return Response(favourite_quests(request.user, request))
 
 
 @api_view(['POST'])
@@ -1175,7 +1322,9 @@ def delete_playlist_quest(request, quest_id):
             # playlist_object.save()
             # if playlist_object.loop <= 0:
             playlist_object.delete()
-            return Response({"Sucess: sucessfully deleted"})
+            # A one-item list, as this used to return: the App Store build (1.4) shows "Removed from
+            # your playlist" only when the response has a length. The current app only checks for errors.
+            return Response(["Success: successfully removed"])
     return Response({"error": "Trying to delete a quest not in playlist"})
 
 
@@ -1563,20 +1712,20 @@ def set_user_pronouns(request):
     return Response({"pronouns": meta.pronouns}, status=status.HTTP_200_OK)
 
 """
-Endpoint to make a profile private or public that is viewable to friend only or public open to all
+Endpoint to set who can see your level, stats and achievements: "public" (everyone), "buddies" or "only_me"
 """
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def set_profile_privacy(request):
-    is_private = request.data.get('is_private')
-    if not isinstance(is_private, bool):
-        return Response({"error": "is_private must be bool."}, status=status.HTTP_400_BAD_REQUEST)
+    visibility = request.data.get('profile_visibility')
+    if visibility not in ProfileVisibility.values:
+        return Response({"error": "profile_visibility must be public, buddies or only_me."},
+                        status=status.HTTP_400_BAD_REQUEST)
 
     meta = UserMeta.objects.filter(user=request.user).first()
     if meta is None:
         return Response({"error": "User profile not found."}, status=status.HTTP_404_NOT_FOUND)
 
-    meta.is_private = is_private
-    meta.save(update_fields=["is_private"])
-    return Response({"is_private": meta.is_private}, status=status.HTTP_200_OK)
-
+    meta.profile_visibility = visibility
+    meta.save(update_fields=["profile_visibility"])
+    return Response({"profile_visibility": meta.profile_visibility}, status=status.HTTP_200_OK)

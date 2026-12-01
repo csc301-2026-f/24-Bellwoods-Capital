@@ -169,6 +169,8 @@ describe("public quests on a profile", () => {
 
     it("shows their public quests with the photo they attached", async () => {
         renderScreen(ProfileScreen, {network: network(), params: {username: "robbie"}});
+        // They're on the profile's Quests tab (#134)
+        fireEvent.press(await screen.findByText("Quests"));
         expect(await screen.findByText("Testing on Nov 9")).toBeTruthy();
         expect(screen.getByTestId("quest-photo")).toBeTruthy();
     });
