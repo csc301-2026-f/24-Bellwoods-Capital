@@ -1,14 +1,14 @@
 # Thrive: Happy Habits — Team 24 (Bellwoods Capital)
 
-**Demo video:** [TODO: unlisted YouTube link]
+**Demo video:** [TODO: unlisted YouTube link]  
 **Permission:** Teaching team only
 
 ## Project Overview
 
 Thrive is a mobile app that gives users one short daily "quest", or several quests through multi-day journeys. It connects these positive psychology exercises to personal goals and includes a peer accountability system to help users build happier, healthier habits and keep coming back.
 
-**Partner:** Bellwoods Strategic Capital
-**License:** All rights reserved by Bellwoods Capital (see `LICENSE.md`).
+**Partner:** Bellwoods Strategic Capital  
+**License:** All rights reserved by Bellwoods Capital (see [Licenses](#licenses) and [`LICENSE.md`](LICENSE.md)).
 
 ## Getting the App
 
@@ -17,13 +17,13 @@ Thrive is a mobile app that gives users one short daily "quest", or several ques
 | Android | Install the latest APK: [Download the APK](https://drive.google.com/file/d/1IV8m6yoEeg3Iw_MNNGIAqAMvwnLM7LwR/view?usp=sharing). New builds start automatically on each merge to `main` (Expo account `thriveapp`, project `thrive`), but only while GitHub Actions is on. You can also build one by hand (see [Deploying by hand](#deploying-by-hand)). |
 | iOS | There is no installable iPhone build yet. iOS builds can be made with Expo EAS (see [Deploying by hand](#deploying-by-hand)). For testing, use the Android APK or run the app in the iOS Simulator (see [Testing the App](#testing-the-app)). |
 
-- **Sign in with Apple** only works on iOS. Everything else works on both platforms.
+- **Sign in with Apple** only works on iOS (in the iOS Simulator build for now). Everything else works in the Android APK.
 - New here? Sign up with an email, or tap **Continue with Google / Apple**, then start your first quest from the **Today** tab.
-- Full walkthrough of every screen: `USER-GUIDE.md`. Step-by-step test scenarios: [Testing the App](#testing-the-app).
+- Full walkthrough of every screen: [`USER-GUIDE.md`](USER-GUIDE.md). Step-by-step test scenarios: [Testing the App](#testing-the-app).
 
 ## Project Status
 
-**Done:** everything under [D4 Improvement Highlights](#d4-improvement-highlights) and [Earlier Improvements](#earlier-improvements). After D4 feedback, built-in quests and journeys show their own photos again (see Photos under Quests).
+**Done:** everything under [D4 Improvement Highlights](#d4-improvement-highlights) and [Earlier Improvements](#earlier-improvements). After D4 feedback, built-in quests and journeys show their own photos again (see **Photos** under [Quests](#quests)).
 
 **Still to do / things to know:**
 - **GitHub Actions is off.** The course usage cap was reached, so CI and the automatic builds are not running. Run the tests locally before merging (see [Running tests locally](#running-tests-locally)).
@@ -175,11 +175,12 @@ Android push notifications are delivered through Firebase. The config file is `f
 ### Running tests locally
 
 ```bash
-# Backend: all Django tests, from the repo root
+# Backend: all Django tests (from backend/, where compose.yaml is)
+cd backend
 docker compose run --rm thrive-app python manage.py test --noinput
 
-# Frontend: Jest and lint
-cd frontend
+# Frontend: Jest and lint (from the repo root)
+cd ../frontend
 npm test
 npx eslint .
 ```
@@ -230,12 +231,12 @@ To re-enable one, remove `.disabled` from its name after adding the secrets it u
 | Problem | Fix |
 | --- | --- |
 | Django rejects requests locally ("invalid host") | Set `DEBUG_DJANGO=TRUE` in `backend/.env` and restart the containers |
-| The app can't reach your local backend | Check `ipv4` in `constants.js` and that `BackendURL.js` uses the local URL. A phone or emulator needs your computer's IP, not `localhost` |
+| The app can't reach your local backend | Check `ipv4` in `constants.js` and that `BackendURL.js` uses the local URL. The iOS Simulator can use `localhost`, but a real phone or the Android emulator needs your computer's IPv4 address |
 | The app talks to Heroku when you wanted local | `BackendURL.js` is still pointing at the deployed URL |
 | The Apple button is missing | It only appears in the iOS development build (`npx expo run:ios`), not in Expo Go or on Android |
 | A JSON parse error appears after signing in | `OPENAI_API_KEY` is a dummy value, so the AI picks request fails. Sign-in itself worked |
 | In-app videos don't show after a code change | `react-native-webview` is a native module. It needs a new build, not an over-the-air update |
-| Old data or a missing table after pulling | Run the migrations: `docker compose up -d` runs them on startup |
+| "Table/column does not exist" errors after pulling | Restart the backend so migrations run: `docker compose restart thrive-app` (from `backend/`) |
 | Changes can't be checked by CI | CI is off. Run the test commands above before opening a PR |
 
 ### Release notes for maintainers
@@ -264,7 +265,7 @@ D4 focused on the partner's bug reports and nice-to-haves, plus security and rel
 - **Post-quest check-in.** Users rate how they feel and how much they liked the quest on two 1–10 sliders, saved for every quest type. One **Submit** button finishes the check-in, and Share and Add to Favourites are available right there.
 - **Quest creation.** You can create a quest or journey straight from Explore (a new **Created** tab, which replaced "For you"). The "Why do this quest?" and "Instructions" boxes are taller and scroll inside themselves, swiping down no longer closes the form and loses your text, "Something to count" is marked optional, and the "Quest created" pop-up says where the quest was saved and who can see it.
 - **Reliability.** The creation success animation plays reliably, double taps can't submit a quest or a check-in twice, and double-tapping Hide no longer breaks Undo.
-- **AI picks.** AI-generated quests are labelled "AI picks", with a tag on each quest and a banner explaining they're written by AI and refreshed every 24 hours.
+- **AI picks.** AI-generated quests are labelled "AI picks", with an "AI-generated" tag on each quest and a banner explaining they're written by AI and refreshed every 24 hours.
 - **Photos.** Every quest and journey shows its own photo on every screen, including the app's built-in ones (added after D4 feedback). A quest without a photo uses its journey's photo, and category art shows only when there's no photo or it can't load.
 - **Shop.** After finishing a bought quest, **Back to Today** takes you home. In Django Admin, "Locked quests" are now "Coin-purchasable quests", with search, filters and prices you can edit from the list. People who already bought a quest keep it after it's edited.
 
