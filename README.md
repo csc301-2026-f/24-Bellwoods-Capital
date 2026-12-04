@@ -1,10 +1,38 @@
 # Thrive: Happy Habits — Team 24 (Bellwoods Capital)
 
+**Demo video:** [TODO: unlisted YouTube link]
+**Permission:** Teaching team only
+
 ## Project Overview
 
 Thrive is a mobile app that gives users one short daily "quest", or several quests through multi-day journeys. It connects these positive psychology exercises to personal goals and includes a peer accountability system to help users build happier, healthier habits and keep coming back.
 
 **Partner:** Bellwoods Strategic Capital
+**License:** All rights reserved by Bellwoods Capital (see `LICENSE.md`).
+
+## Getting the App
+
+| Platform | How to get it |
+| --- | --- |
+| Android | Install the latest APK: [Download the APK](https://drive.google.com/file/d/1IV8m6yoEeg3Iw_MNNGIAqAMvwnLM7LwR/view?usp=sharing). New builds start automatically on each merge to `main` (Expo account `thriveapp`, project `thrive`), but only while GitHub Actions is on. You can also build one by hand (see [Deploying by hand](#deploying-by-hand)). |
+| iOS | There is no installable iPhone build yet. iOS builds can be made with Expo EAS (see [Deploying by hand](#deploying-by-hand)). For testing, use the Android APK or run the app in the iOS Simulator (see [Testing the App](#testing-the-app)). |
+
+- **Sign in with Apple** only works on iOS. Everything else works on both platforms.
+- New here? Sign up with an email, or tap **Continue with Google / Apple**, then start your first quest from the **Today** tab.
+- Full walkthrough of every screen: `USER-GUIDE.md`. Step-by-step test scenarios: [Testing the App](#testing-the-app).
+
+## Project Status
+
+**Done:** everything under [D4 Improvement Highlights](#d4-improvement-highlights) and [Earlier Improvements](#earlier-improvements). After D4 feedback, built-in quests and journeys show their own photos again (see Photos under Quests).
+
+**Still to do / things to know:**
+- **GitHub Actions is off.** The course usage cap was reached, so CI and the automatic builds are not running. Run the tests locally before merging (see [Running tests locally](#running-tests-locally)).
+- **Release deploy is manual.** `heroku-deploy.yml` and `monthly-xp-reset.yml` are disabled until repo secrets are set (see [CI](#ci)).
+- **The old App Store build (1.4) is still supported.** The backend still returns the older buddy and privacy fields for it, and accepts its signed-out buddy calls. Both can be switched off once everyone has updated (see [Environment variables](#environment-variables)).
+- **Android is distributed as an APK only.** It is not on Google Play.
+- **Auth tokens** are stored in AsyncStorage. Moving them to secure storage is future work.
+- **Accessibility:** dynamic text sizing still needs testing.
+- **Validation** on some older API endpoints could be tighter.
 
 ## Tech Stack
 
@@ -15,8 +43,8 @@ Thrive is a mobile app that gives users one short daily "quest", or several ques
 | Database | PostgreSQL |
 | Containerization | Docker Compose |
 | Hosting | Heroku (`thrive-testing`, `thrive-team24-dev`) |
-| Mobile builds | Expo EAS, TestFlight (iOS) |
-| Push notifications | Expo Notifications / Expo Push Service |
+| Mobile builds | Expo EAS (Android APK, iOS) |
+| Push notifications | Expo Notifications / Expo Push Service (Android delivery uses Firebase, see [Firebase](#firebase-android-push-notifications)) |
 | Media storage | Cloudinary |
 | Error monitoring | Rollbar |
 | Testing | Jest (frontend), Django test framework (backend) |
@@ -46,17 +74,53 @@ Thrive is a mobile app that gives users one short daily "quest", or several ques
 | `frontend/` | React Native / Expo mobile app |
 | `backend/` | Django REST Framework API (runs in Docker with Postgres) |
 | `shell scripts/` | Helper scripts for running and building the Expo app |
-| `deliverables/` | Course deliverables |
-| `DEVELOPER.md` | Full developer setup guide |
+| `deliverables/` | Course deliverables and meeting minutes |
+| `docs/` | Release notes |
+| `DEVELOPER.md` | Longer developer guide (parts of it are older, so this README wins if they disagree) |
 | `USER-GUIDE.md` | App user guide |
 
-### Team docs (Google Drive)
+### How the code is organized
 
-- Drive folder
-- Handoff Document
-- Links & Credentials
+**Frontend (`frontend/`)**
+- `App.js` and `navigation/` set up the app. `LoginStackNavigator.js` holds the sign-in screens and `MainStackNavigator.js` holds the four main tabs: **Today**, **Explore**, **Buddies**, **You**.
+- `screens/` has one folder per area: `today`, `explore`, `filters`, `quest`, `JourneyManagement`, `buddies`, `you`, `onboarding`, plus `Achievements.js`.
+- `components/` holds shared pieces such as the quest page blocks. `ui/` is the design kit (text, buttons, icons, layout, motion) and `theme/` / `themes/` hold colors and styles.
+- `contexts/` holds app-wide state and networking. `contexts/networkingHelpers/BackendURL.js` sets which backend the app talks to.
+- `hooks/` and `utils/` hold helpers. `tests/` holds the Jest tests.
 
-Access is controlled by Drive sharing. If you can't open these, ask a team member. All credentials and `.env` values come from the Links & Credentials doc. **Never commit them to this repo.**
+**Backend (`backend/`)**
+- `HappinessAppApi/` has the Django settings and the main URL list. Every API route starts with `/api/`.
+
+| App | Route | What it handles |
+| --- | --- | --- |
+| `users` | `/api/auth/` | Accounts, sign-in (email, Google, Apple), profiles, privacy, buddies and buddy requests, quest logs |
+| `journeys` | `/api/journeys/` | Quests, journeys, AI-generated quests, quest filtering |
+| `questdata` | `/api/questdata/` | Quest feedback and completions |
+| `progress` | `/api/progress/` | Progress, XP, streaks, streak reminders |
+| `survey`, `surveydata` | `/api/survey/`, `/api/surveydata/` | Post-quest check-in questions and answers |
+| `achievements` | `/api/achievements/` | Badges and achievements |
+| `inbox` | `/api/messages/` | Buddy chats, group chats and shared quests |
+| `chatbot` | `/api/chatbot/` | OpenAI chatbot |
+| `notifications` | `/api/push-tokens/` | Device push tokens |
+
+- `backend/seed_test_data.py` adds test data. Django Admin is at `/admin/`.
+
+### Docs and credentials
+
+**Docs in this repo**
+
+| File | What it is |
+| --- | --- |
+| [`USER-GUIDE.md`](USER-GUIDE.md) | How to use the app |
+| [`DEVELOPER.md`](DEVELOPER.md) | Longer developer guide |
+| [`PRODUCT.md`](PRODUCT.md), [`DESIGN.md`](DESIGN.md) | Product and design notes |
+| [`design/handoff/README.md`](design/handoff/README.md) | Figma redesign handoff |
+| [`LICENSE.md`](LICENSE.md), [`Privacy Policy.md`](Privacy%20Policy.md) | License and privacy policy |
+| [`deliverables/`](deliverables/) | Earlier deliverables and all meeting minutes |
+
+**Credentials**
+
+All credentials and `.env` values are in the team's Links & Credentials doc. Ask Robbie for access. **Never commit them to this repo.**
 
 ### Frontend quick start
 
@@ -89,6 +153,25 @@ Set `DEBUG_DJANGO=TRUE` in `.env` for local development. Otherwise Django only a
 
 For loading real data into the local database, `.env` notes, and troubleshooting, see `DEVELOPER.md` › Running the Backend and Database Maintenance.
 
+### Environment variables
+
+Backend settings live in `backend/.env` locally and in Heroku Config Vars when deployed. Real values are in the Links & Credentials doc. Never commit them.
+
+| Variable | What it's for |
+| --- | --- |
+| `DJANGO_SECRET_KEY` | Django's secret key |
+| `DEBUG_DJANGO` | `TRUE` for local development. Otherwise Django only accepts `*.herokuapp.com` hosts |
+| `DATABASE_PASSWORD` | Password for the local Postgres database. On Heroku the database is set up automatically from `DATABASE_URL` |
+| `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Image and media uploads |
+| `EMAIL_HOST_PASSWORD` | Password for the Gmail account that sends the app's emails |
+| `OPENAI_API_KEY` | Chatbot and AI picks. A dummy value works locally, but AI picks will then show an error |
+| `GOOGLE_WEB_CLIENT_ID` | Lets the backend verify Google sign-in tokens |
+| `ALLOW_SIGNED_OUT_BUDDY_CALLS` | Optional. On by default so the old App Store build (1.4) keeps working. Set to `FALSE` on Heroku once everyone has updated: `heroku config:set ALLOW_SIGNED_OUT_BUDDY_CALLS=FALSE` (no deploy needed) |
+
+### Firebase (Android push notifications)
+
+Android push notifications are delivered through Firebase. The config file is `frontend/google-services.json` and `app.json` points to it. If the Firebase project changes, replace that file, then upload the new Firebase credentials in the Expo account and make a new Android build. iOS notifications don't use Firebase.
+
 ### Running tests locally
 
 ```bash
@@ -107,7 +190,14 @@ npx eslint .
 | --- | --- | --- |
 | Dev | Heroku `thrive-team24-dev` | Deploys automatically from the `dev` branch |
 | Release | Heroku `thrive-testing` | `heroku-deploy.yml` builds the backend Docker image and deploys it (off until repo secrets are set, see below) |
-| Mobile | Expo EAS | `eas-build.yml` starts an Android APK and an iOS build after each merge to `main`. iOS builds use Xcode 26 and upload to TestFlight automatically |
+| Mobile | Expo EAS | `eas-build.yml` starts an Android APK and an iOS build after each merge to `main`. iOS builds use Xcode 26 |
+
+### Deploying by hand
+
+While `heroku-deploy.yml` is off:
+- **Backend:** deploy to `thrive-testing` from the repo with the Heroku CLI (`heroku.yml` builds `backend/Dockerfile`), or re-enable the workflow (see below).
+- **Mobile app:** from `frontend/`, run `eas build --platform android --profile production` for an APK, or `eas build --platform ios --profile production` for an iOS build. Builds appear on expo.dev (`thriveapp/thrive`).
+- **Heroku Scheduler** must keep running `send_streak_reminders` every 10 minutes on the release app.
 
 ### CI
 
@@ -135,9 +225,22 @@ These workflows are off until repo secrets are set up:
 
 To re-enable one, remove `.disabled` from its name after adding the secrets it uses.
 
+### Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| Django rejects requests locally ("invalid host") | Set `DEBUG_DJANGO=TRUE` in `backend/.env` and restart the containers |
+| The app can't reach your local backend | Check `ipv4` in `constants.js` and that `BackendURL.js` uses the local URL. A phone or emulator needs your computer's IP, not `localhost` |
+| The app talks to Heroku when you wanted local | `BackendURL.js` is still pointing at the deployed URL |
+| The Apple button is missing | It only appears in the iOS development build (`npx expo run:ios`), not in Expo Go or on Android |
+| A JSON parse error appears after signing in | `OPENAI_API_KEY` is a dummy value, so the AI picks request fails. Sign-in itself worked |
+| In-app videos don't show after a code change | `react-native-webview` is a native module. It needs a new build, not an over-the-air update |
+| Old data or a missing table after pulling | Run the migrations: `docker compose up -d` runs them on startup |
+| Changes can't be checked by CI | CI is off. Run the test commands above before opening a PR |
+
 ### Release notes for maintainers
 
-- `react-native-webview` (used for in-app quest videos) is a native module, so shipping it needs a new store / TestFlight build, not an over-the-air update.
+- `react-native-webview` (used for in-app quest videos) is a native module, so shipping it needs a new app build, not an over-the-air update.
 - The backend keeps the App Store build (1.4) working: the older buddy and privacy fields are still returned for it, and can be switched off once everyone has updated.
 
 ### Never commit
@@ -145,13 +248,13 @@ To re-enable one, remove `.disabled` from its name after adding the secrets it u
 - `.env` files and `frontend/contexts/networkingHelpers/constants.js`
 - Database dumps (`*.dump`, `*.sql`, `db.sqlite3`)
 - The Android signing keystore (`frontend/happinessapp.jks`)
-- APK builds (`*.apk`). Share APKs through the Drive folder instead.
+- APK builds (`*.apk`). Share APKs through Google Drive instead.
 
 The known files are gitignored, but check `git status` before committing.
 
 ## D4 Improvement Highlights
 
-D4 focused on the partner's bug reports and nice-to-haves, plus security and release prep. Quests are simpler to complete, journeys and buddies are easier to find, profiles have more privacy options, and the app is ready for TestFlight.
+D4 focused on the partner's bug reports and nice-to-haves, plus security and release prep. Quests are simpler to complete, journeys and buddies are easier to find, and profiles have more privacy options.
 
 ### Quests
 
@@ -162,7 +265,7 @@ D4 focused on the partner's bug reports and nice-to-haves, plus security and rel
 - **Quest creation.** You can create a quest or journey straight from Explore (a new **Created** tab, which replaced "For you"). The "Why do this quest?" and "Instructions" boxes are taller and scroll inside themselves, swiping down no longer closes the form and loses your text, "Something to count" is marked optional, and the "Quest created" pop-up says where the quest was saved and who can see it.
 - **Reliability.** The creation success animation plays reliably, double taps can't submit a quest or a check-in twice, and double-tapping Hide no longer breaks Undo.
 - **AI picks.** AI-generated quests are labelled "AI picks", with a tag on each quest and a banner explaining they're written by AI and refreshed every 24 hours.
-- **Photos.** Quest photos and journey cover photos show on every screen, and built-in quests keep their category art.
+- **Photos.** Every quest and journey shows its own photo on every screen, including the app's built-in ones (added after D4 feedback). A quest without a photo uses its journey's photo, and category art shows only when there's no photo or it can't load.
 - **Shop.** After finishing a bought quest, **Back to Today** takes you home. In Django Admin, "Locked quests" are now "Coin-purchasable quests", with search, filters and prices you can edit from the list. People who already bought a quest keep it after it's edited.
 
 ### Journeys
@@ -201,12 +304,12 @@ D4 focused on the partner's bug reports and nice-to-haves, plus security and rel
 
 ### Release
 
-- iOS builds use Xcode 26 and upload to TestFlight automatically.
+- iOS builds use Xcode 26.
 - A dev environment (`thrive-team24-dev`) deploys automatically from the `dev` branch.
 
-## Testing the App (for TAs)
+## Testing the App
 
-Everything except Apple Sign-In can be tested directly through the APK.
+Everything except Apple Sign-In can be tested directly through the [APK](https://drive.google.com/file/d/1IV8m6yoEeg3Iw_MNNGIAqAMvwnLM7LwR/view?usp=sharing).
 
 ### Running locally (backup if the APK doesn't work)
 
@@ -346,3 +449,9 @@ Our team has worked to improve Thrive's accessibility, security, reliability, an
 - **Testing:** automated frontend and backend tests, linting, and dependency monitoring through GitHub Actions CI (PR #68), with tests added alongside each D4 fix.
 
 **Future improvements:** expand accessibility testing for dynamic text sizing, migrate authentication tokens from AsyncStorage to secure storage, and improve validation across older API endpoints.
+
+## Licenses
+
+All rights reserved to Bellwoods Capital. Proprietary Software License. Distribution and modification of the codebase is strictly prohibited.
+
+The partner explicitly stated that we should not share the code publicly. This type of license does not really have an effect on how we develop or use the app, except for the fact we can only get help from our partner and no other people.
