@@ -1,7 +1,17 @@
 # Thrive: Happy Habits — Team 24 (Bellwoods Capital)
 
 **Demo video:** [TODO: unlisted YouTube link]  
-**Permission:** Teaching team only
+**Permission:** Athena sample
+
+- Partner: Robert Lowenstein, December 4, 2026, by email reply.
+- "I agree", Saithan Panchaharan, December 4, 2026
+- "I agree", Marcus Bharrat, December 4, 2026
+- "I agree", Tan Siru, December 4, 2026
+- "I agree", Hayato Kukihara, December 4, 2026
+- "I agree", Ryan Lee, December 4, 2026
+- "I agree", Ivan Xie, December 4, 2026
+- "I agree", Fred He, December 4, 2026
+- "I agree", William Lai, December 4, 2026
 
 ## Project Overview
 
@@ -27,12 +37,12 @@ Thrive is a mobile app that gives users one short daily "quest", or several ques
 
 **Still to do / things to know:**
 - **GitHub Actions is off.** The course usage cap was reached, so CI and the automatic builds are not running. Run the tests locally before merging (see [Running tests locally](#running-tests-locally)).
-- **Release deploy is manual.** `heroku-deploy.yml` and `monthly-xp-reset.yml` are disabled until repo secrets are set (see [CI](#ci)).
-- **The old App Store build (1.4) is still supported.** The backend still returns the older buddy and privacy fields for it, and accepts its signed-out buddy calls. Both can be switched off once everyone has updated (see [Environment variables](#environment-variables)).
+- **Release deploys are done by hand.** The automatic deploy and the monthly leaderboard reset are turned off until the repo's GitHub secrets are added (see [CI](#ci)).
+- **The old App Store build (1.4) is still supported.** The backend still sends it the older buddy and privacy information, and still accepts the buddy requests it makes without signing in. Both can be switched off once everyone has updated (see [Environment variables](#environment-variables)).
 - **Android is distributed as an APK only.** It is not on Google Play.
-- **Auth tokens** are stored in AsyncStorage. Moving them to secure storage is future work.
+- **Sign-in data** is saved in the phone's regular app storage. Moving it to the phone's secure storage is future work.
 - **Accessibility:** dynamic text sizing still needs testing.
-- **Validation** on some older API endpoints could be tighter.
+- **Some older parts of the backend** could check incoming data more strictly.
 
 ## Tech Stack
 
@@ -235,13 +245,13 @@ To re-enable one, remove `.disabled` from its name after adding the secrets it u
 | The app talks to Heroku when you wanted local | `BackendURL.js` is still pointing at the deployed URL |
 | The Apple button is missing | It only appears in the iOS development build (`npx expo run:ios`), not in Expo Go or on Android |
 | A JSON parse error appears after signing in | `OPENAI_API_KEY` is a dummy value, so the AI picks request fails. Sign-in itself worked |
-| In-app videos don't show after a code change | `react-native-webview` is a native module. It needs a new build, not an over-the-air update |
+| In-app videos don't show after a code change | `react-native-webview` is a native module, so changes to it only show up in a new app build |
 | "Table/column does not exist" errors after pulling | Restart the backend so migrations run: `docker compose restart thrive-app` (from `backend/`) |
 | Changes can't be checked by CI | CI is off. Run the test commands above before opening a PR |
 
 ### Release notes for maintainers
 
-- `react-native-webview` (used for in-app quest videos) is a native module, so shipping it needs a new app build, not an over-the-air update.
+- `react-native-webview` (used for in-app quest videos) is a native module, so changes to it only reach users through a new app build.
 - The backend keeps the App Store build (1.4) working: the older buddy and privacy fields are still returned for it, and can be switched off once everyone has updated.
 
 ### Never commit
@@ -280,8 +290,8 @@ D4 focused on the partner's bug reports and nice-to-haves, plus security and rel
 
 - **Add buddies.** Ranked suggestions that say why each person is suggested, a Pending section, and a "Meet someone new" match sheet. Search by username, first or last name, page by page, and send, accept or decline requests from search results and profiles. The contacts feature, which read the whole address book, was removed.
 - **Buddy requests** arrive within 20 seconds even without a push notification, with clear progress and error messages.
-- **Quest sharing.** One sharing flow for invitations and completed quests, with a custom message, several chats at once, and an optional response. A snackbar says where a saved shared quest goes, and You has a new **Shared quests** row.
-- **Notifications.** Tapping a buddy request, chat message or group chat notification opens the right screen. Logging out removes the device's push token, so notifications can't reach the wrong account.
+- **Quest sharing.** One sharing flow for invitations and completed quests, with a custom message, several chats at once, and an optional response. A short message at the bottom says where a saved shared quest goes, and You has a new **Shared quests** row.
+- **Notifications.** Tapping a buddy request, chat message or group chat notification opens the right screen. Logging out stops notifications to that phone, so they can't reach the wrong account.
 
 ### Profiles and privacy
 
@@ -300,12 +310,12 @@ D4 focused on the partner's bug reports and nice-to-haves, plus security and rel
 ### Security
 
 - Only a quest's or journey's maker can edit it, and an edit can't approve it. Only staff can add, change or delete the app's built-in quests and journeys.
-- Buddy request endpoints act as the signed-in user, so no one can send, accept or decline as someone else.
+- Buddy requests always act as the signed-in user, so no one can send, accept or decline a request as someone else.
 - The user list for buddy search needs a login and no longer returns phone numbers. User lists and both leaderboards leave out the stats of anyone whose profile is private to you.
 
 ### Release
 
-- iOS builds use Xcode 26.
+- iOS builds use Apple's current build tools (Xcode 26).
 - A dev environment (`thrive-team24-dev`) deploys automatically from the `dev` branch.
 
 ## Testing the App
@@ -342,7 +352,7 @@ Everything except Apple Sign-In can be tested directly through the [APK](https:/
 
 **Hiding a quest with Undo**
 1. On **Explore → Quests**, press and hold a quest and select **Hide this quest**. Bought (shop) quests can't be hidden.
-2. Tap **Hide quest** to confirm. The quest disappears and a snackbar appears at the bottom.
+2. Tap **Hide quest** to confirm. The quest disappears and a message appears at the bottom.
 3. Tap **Undo**. The quest returns to its exact spot, without reshuffling the list, even if you double-tapped Hide.
 4. To bring a quest back later, tap **View N hidden quests** at the bottom of the Quests list (or **You → Hidden quests**), then tap **Restore**.
 
@@ -445,11 +455,11 @@ Use the iOS Simulator development build (`npx expo run:ios`). The Apple button d
 Our team has worked to improve Thrive's accessibility, security, reliability, and maintainability.
 
 - **Accessibility:** added VoiceOver/TalkBack support to core quest components, including descriptive labels, accessibility roles, and control states (PR #84), and to navigation: bottom tabs, journey cards and Library journey options (PR #168). Implemented reduced-motion support for animations (PR #75), and raised muted-text contrast to at least 4.5:1 (PR #49).
-- **Security:** implemented authenticated push-token APIs with input validation and user ownership checks (PR #12). Improved sign-in security by avoiding password persistence (PR #79). Added backend-enforced profile privacy, including *Only you* (PRs #97, #123). Locked down buddy requests to the signed-in user (PR #106), quest and journey edits to their maker and built-in content to staff (PRs #163, #167), and removed phone numbers and private users' stats from user lists and leaderboards (PRs #165, #169).
-- **Reliability:** added notification error handling, timeouts, automatic retries, and invalid-token deactivation (PR #19). Prevented duplicate quest submissions, cleaned up push tokens on logout, and made buddy requests arrive without relying on push notifications.
+- **Security:** notification sign-up now needs a login and checks that each phone belongs to the right user (PR #12). Passwords are no longer saved on the phone (PR #79). Added backend-enforced profile privacy, including *Only you* (PRs #97, #123). Locked down buddy requests to the signed-in user (PR #106), quest and journey edits to their maker and built-in content to staff (PRs #163, #167), and removed phone numbers and private users' stats from user lists and leaderboards (PRs #165, #169).
+- **Reliability:** notifications now handle errors, time out instead of hanging, retry automatically, and stop going to phones that are no longer registered (PR #19). Prevented duplicate quest submissions, stopped notifications to a phone after logout, and made buddy requests arrive without relying on push notifications.
 - **Testing:** automated frontend and backend tests, linting, and dependency monitoring through GitHub Actions CI (PR #68), with tests added alongside each D4 fix.
 
-**Future improvements:** expand accessibility testing for dynamic text sizing, migrate authentication tokens from AsyncStorage to secure storage, and improve validation across older API endpoints.
+**Future improvements:** expand accessibility testing for dynamic text sizing, move saved sign-in data to the phone's secure storage, and check incoming data more strictly in older parts of the backend.
 
 ## Licenses
 
