@@ -1,281 +1,605 @@
-# Thrive/Radiant Software Developer Guide
-> NOTE: This is intended for developers who want to contribute to the app. Not a developer? [See the user guide](./USER-GUIDE.md).
 
-## Development requirements
-The application is built using Python and Django for the backend, with React Native powering the frontend. It uses PostgreSQL as the primary database. The backend is containerized with Docker and deployed on Heroku.
+# Thrive Software Developer Guide
 
-For DevOps, Docker, GitHub Actions are employed for CI/CD workflows and Expo Go is used to streamline React Native development and testing.
+This guide is intended for developers who want to contribute to Thrive. If you are looking for instructions on using the app, see the user guide instead.
 
-### Project Architecture
-<img width="1600" height="689" alt="architectureDiagram" src="https://github.com/user-attachments/assets/f1f17ff8-deb0-485f-b970-d02ba76c5185" />
 
-**You must have Python and Node.js installed to continue.**
+## How to Use This Guide
+
+If you're new to the project, start with [Development Requirements](#development-requirements) and [Project Architecture](#project-architecture), then follow the backend and frontend setup instructions.
+
+If you're already familiar with the project, use the sections below to find the information you need:
+
+- **[Running the Backend](#running-the-backend) and [Frontend](#running-the-frontend):** Setting up and running the app locally.
+- **[Developing the Backend](#developing-the-backend) and [Frontend](#developing-the-frontend):** Understanding where features are implemented and making changes.
+- **[Testing Infrastructure](#testing-infrastructure):** Running tests before submitting changes.
+- **[Deployment](#deployment):** Deploying the backend and building the mobile app.
+- **[Environment Variables](#environment-variables):** Configuring credentials and external services.
+- **[Firebase and Push Notifications](#firebase-and-push-notifications):** Setting up and testing push notifications.
+- **[Troubleshooting](#troubleshooting):** Resolving common development issues.
+
+This guide assumes basic programming knowledge and familiarity with Git and the command line.
+
+
+
+## Development Requirements
+
+Thrive uses React Native for the frontend, Python and Django for the backend, and PostgreSQL for the database. The backend runs in Docker and is hosted on Heroku. Expo is used for mobile development, while Expo Application Services (EAS) is used for building and distributing the app.
+
+Before getting started, install:
+
+- Docker Desktop
+- Node.js 22 and npm
+- Android Studio for Android development or Xcode for iOS development on macOS
+- An Expo Go client compatible with Expo SDK 52 or a native development build
+
+Python 3.9 and PostgreSQL 17 are provided by Docker. Installing Python locally is optional. The Heroku and EAS CLIs are only needed when working with their respective services.
+
+## Project Architecture
+
+| Location | Purpose |
+| --- | --- |
+| `frontend/App.js` | Initializes the app's theme and networking providers. |
+| `frontend/navigation/` | Handles authentication, onboarding and navigation. |
+| `frontend/screens/` | Contains application screens organized by feature. |
+| `frontend/ui/` | Contains shared styles and UI controls. |
+| `frontend/components/` | Contains reusable application components. |
+| `frontend/contexts/Networking.js` | Manages shared state, authentication and backend requests. |
+| `frontend/contexts/networkingHelpers/BackendURL.js` | Determines which backend the app connects to. |
+| `backend/HappinessAppApi/` | Contains Django settings and the main API URL configuration. |
+
+The frontend communicates with Django through REST API endpoints. Authenticated requests use token-based authentication. Application data is stored in PostgreSQL.
 
 ## Running the Backend
 
 ### Environment Setup
-1. In the `backend` directory, create a copy of `.env.example` and remove `.example`.
-2. Go to the Heroku dashboard (Robbie will give you the credentials):
-    - find the thrive-testing container, go to settings, and select 'Reveal Config Vars'
-    - paste everything into `.env` **except** DATABASE_URL
-    - EMAIL_HOST_PASSWORD will contain spaces, replace them with `-`
-3. Create a Python virtual environment and run `pip install -r requirements.txt`.
-    - note: since the backend is containerized, your development environment does not actually affect anything. Installing dependencies will just make your code editor happy.
 
+1. Start Docker Desktop.
+2. In the `backend/` directory, copy `.env.example` and rename the copy to `.env`.
+3. Fill in the required values using the [Environment Variables](#environment-variables) section of this guide.
+4. Obtain any necessary development credentials from an authorized project maintainer.
+5. Configure `DATABASE_URL` to use `postgres` as the database host for local development.
+
+Optionally, create a Python virtual environment and run `pip install -r requirements.txt` from the backend directory.
+
+Since the backend runs in Docker, installing Python dependencies locally is mainly useful for code editor support.
 
 ### Launch the Backend
-Install Docker Desktop first if you do not have it: https://www.docker.com/products/docker-desktop/
 
-In the `backend` directory, run `docker compose up -d`.
-- django is now running at http://localhost:8000
-- pgadmin is now running at http://localhost:5050
+From the backend directory, run:
+
+```sh
+docker compose up -d --build
+```
+
+To check that the containers are running:
+
+```sh
+docker compose ps
+```
+
+The following services should now be available:
+
+- Django: http://localhost:8000
+- pgAdmin: http://localhost:5050
+
+The backend attempts to apply database migrations before starting. To check the backend logs, run:
+
+```sh
+docker compose logs --tail 100 thrive-app
+```
+
+The server may still start if migrations fail, so check for migration errors before continuing.
 
 <details>
-<summary>First Time Database Setup (Optional but Recommended)</summary>
+<summary><b>First-Time Database Setup (Optional)</b></summary>
 
-1. Sign into pgadmin using these default credentials found in the `compose.yaml` file:
-    - email: `admin@example.com`
-    - password: `password`
-2. Connect pgadmin to your docker postgres instance:
-    - right click `Servers` and register a new server
-    - give it a name in the `General` tab
-    - fill in the `Connection` tab with the following:
-        - Host name/address: `postgres`
-        - Port: `5432`
-        - Maintenance database: `happiness_db`
-        - Username: `bellwoods`
-        - Password: `b3llwoods`
-    - hit save and pgadmin should be connected
-3. After connecting the database to pgadmin, right click on `happiness_db` to open the query tool and run:
-    ```
-    DROP SCHEMA public CASCADE;
-    CREATE SCHEMA public;
-    GRANT ALL ON SCHEMA public TO postgres;
-    ```
-   This will wipe the database, so we can import new data.
+To inspect the database, sign into pgAdmin using the local credentials defined in `backend/compose.yaml`.
 
-4. Find `latest.dump` supplied in the `backend` directory, or create a new dump of the production database using these commands:
-    ```
-    heroku run python manage.py migrate --app thrive-app
-    heroku pg:backups:capture -a thrive-testing
-    heroku pg:backups:download -a thrive-testing
-    ```
-   You will need to log into Heroku.
-5. Use `docker cp <path/to/latest.dump> backend-postgres-1:/latest.dump` to copy the dump file into the postgres container.
-    - Your postgres container should be named `backend-postgres-1`, but if it isn't for some reason, find the name using `docker ps` and use that instead.
-6. Open Docker Desktop, go to the `Exec` tab in your postgres container, and run this command:
-    ```
-    pg_restore --verbose --clean --no-acl --no-owner -h localhost -U bellwoods -d happiness_db latest.dump
-    ```
-7. Now you should have a local copy of the Thrive database.
+Register a new server using the following settings:
+
+- Host name/address: `postgres`
+- Port: `5432`
+- Database: As defined in `compose.yaml`
+- Username: As defined in `compose.yaml`
+- Password: As defined in `compose.yaml`
+
+Once migrations have completed successfully, you can create a local administrator:
+
+```sh
+docker compose exec thrive-app python manage.py createsuperuser
+```
+
+To populate the database with sample users and content, run:
+
+```sh
+docker compose exec thrive-app python manage.py shell -c "exec(open('seed_test_data.py').read())"
+```
+
+The seed script creates test accounts, quests, a journey and sample quest history. Refer to the script for the test account login details.
+
+Only run the seed script once per local database, as running it again may create duplicate history entries.
+
+We recommend using the provided test data for local development. If you need to use an existing database backup, check with the project maintainer first. 
+
 </details>
-
 
 ## Running the Frontend
-1. Go to the `frontend` directory and run `npm install`. This will install all the dependencies in `package.json`.
 
-2. Go to `frontend/contexts/networkingHelpers/`, duplicate `constants.js.example` and remove `.example`. Enter your machine's ipv4 address in `constants.js`. This file is gitignored.
+1. Navigate to the `frontend/` directory and run `npm ci`.
+2. To connect to your local backend, navigate to `contexts/networkingHelpers/` and copy `constants.js.example` to `constants.js`.
+3. Set the IPv4 address according to the device you are using.
 
-3. Next, since this is a mobile app, we will need to install a mobile emulator to run the frontend during development.
+| Device | Address |
+| --- | --- |
+| iOS Simulator | `localhost` |
+| Android Studio emulator | `10.0.2.2` |
+| Physical device | Your computer's local network IPv4 address |
 
-   Mac only: Install [Xcode and add a new iOS simulator ](https://developer.apple.com/documentation/safari-developer-tools/adding-additional-simulators). Alternatively, install an [Android emulator](https://developer.android.com/studio) of your choice and add a new device.
+4. In `BackendURL.js`, enable the local backend URL and its constants import, and comment out the hosted backend URL. Keep these changes local.
+5. Start your emulator and run `npx expo start --go` from the frontend directory.
+6. Press `a` for Android or `i` for iOS.
 
-3. Make sure the emulated mobile device is running. Next, go to the `frontend` directory and run `npm start`. Wait for the server to load, then enter `a` or `i` for Android or iOS emulated devices, respectively.
+When using a physical device, ensure it is connected to the same network as your computer.
 
-   This will install Expo Go on the emulated device if it is the first time running the frontend.
+Make sure your Expo Go client is compatible with the project's Expo SDK version.
 
 <details>
-<summary>(optional) Download and activate Node 20.8.1 using NVM. Try this if the frontend server is having issues.</summary>
+<summary><b>Native Development Builds</b></summary>
 
-**WINDOWS:**
-1. Download NVM
-2. Open installer & command shell as administrator
-3. In command shell enter ```nvm -v``` to ensure ```nvm``` has been installed
-4. Install node.js v20.8.1 using the following commands
-   ```
-   nvm install 20.8.1
-   nvm use 20.8.1
-   ```
+Some features, such as Google and Apple sign-in and remote push notifications, require a native development build rather than Expo Go.
 
-**MAC:**
-1. In the shell run:
-   ```curl -o- htttps://raw.githubusercontent.com/nvm-sh/nvm/v0.39.1/install.sh | bash```
-2. Restart the shell then install node.js v20.8.1 by running:
-   ```
-   nvm install 20.8.1
-   nvm use 20.8.1
-   ```
+If `expo-dev-client` is not already installed, run:
+
+```sh
+npx expo install expo-dev-client
+```
+
+To create a local development build:
+
+- Android: `npx expo run:android`
+- iOS: `npx expo run:ios`
+
+Alternatively, use the EAS development profile described in the [Deployment](#deployment) section.
+
+Once the development build is installed, start the frontend using:
+
+```sh
+npx expo start --dev-client
+```
+
+Rebuild the app whenever native dependencies or native configuration change.
+
 </details>
-
 
 ## Developing the Backend
-This guide assumes basic familiarity with the Django framework.
 
-The backend application is split into many Django apps: achievements, chatbot, inbox, journeys, progress, questdata, survey, surveydata, and users. Below is a description of the main apps and the backend systems it is responsible for.
+This section assumes basic familiarity with Django.
+
+The backend is divided into several Django apps, each responsible for different application features.
 
 <details>
-<summary>achievements</summary>
+<summary><b>achievements</b></summary>
 
-This app is responsible for modelling and updating a user's achievements, which are displayed on the profile page.
+Responsible for modelling and updating user achievements, which are displayed in the app.
+
 </details>
 
 <details>
-<summary>chatbot</summary>
+<summary><b>chatbot</b></summary>
 
-The chatbot app is responsible for user-to-chatbot interaction. It provides models for chatbot conversations and endpoints to interact with the chatbot.
+Handles conversations with the Thrive Guide chatbot, including conversation history and AI-generated responses.
+
 </details>
 
 <details>
-<summary>inbox</summary>
+<summary><b>inbox</b></summary>
 
-The inbox app is responsible for user-to-user messaging. This is a completely separate system to the chatbot app. This app includes models for messages and chat rooms, and endpoints for message sending, updating messages, etc.
+Handles direct messages, group chats, unread messages, group membership and quest sharing between users.
+
 </details>
 
 <details>
-<summary>journeys</summary>
+<summary><b>journeys</b></summary>
 
-The journeys app is responsible for quest and journey management. This includes models for different types of quests and journeys, and views for CRUD operations and other logic.
+Responsible for quest and journey management, including built-in content, user-created content, AI-generated quests, favourites, hidden quests and unlockable quests.
+
 </details>
 
 <details>
-<summary>progress</summary>
+<summary><b>progress</b></summary>
 
-The progress app is responsible for tracking the completion of quests and journeys. Not to be confused with the journeys app, which is used to manage the quests and journeys. The models represent a user's progress with a journey or quest, and views update progress, such as completing a quest.
+Tracks quest completion, journey progress, streaks and scheduled streak reminders.
+
+Unlike the journeys app, which manages the content itself, progress tracks how users interact with and complete that content.
+
 </details>
 
 <details>
-<summary>users</summary>
+<summary><b>questdata</b></summary>
 
-The users app is responsible for user management. The user model holds account details and models relationships between users, quests, journeys, etc. Views provide functionality such as account creation, account management, buddy management, etc.
+Handles quest feedback, completion history, ratings and recommendations.
+
 </details>
 
+<details>
+<summary><b>survey</b></summary>
+
+Manages surveys and their associated questions.
+
+</details>
+
+<details>
+<summary><b>surveydata</b></summary>
+
+Stores user survey responses and feedback.
+
+</details>
+
+<details>
+<summary><b>users</b></summary>
+
+Responsible for account creation, authentication, Google and Apple sign-in, profiles, privacy settings, buddy management, XP and coins.
+
+</details>
+
+<details>
+<summary><b>notifications</b></summary>
+
+Handles device push token registration, removal and notification delivery through Expo.
+
+</details>
+
+When modifying backend functionality, start with the relevant app's `urls.py`, then follow the associated views, serializers and models.
 
 ### Database Maintenance
-Database issues may arise since the docker postgres instance lives outside of version control. So, the database schema only ever moves forward when switching through branches and applying migrations.
 
-The `latest.dump` file in the `backend` directory is a copy of the production database created on August 11th, 2025. If migrations fail after a git merge, consider resetting the database to `latest.dump` and reapplying migrations.
+The local PostgreSQL database persists across Docker restarts and branch changes. This means migration issues may occur when switching between branches.
 
-<details>
-<summary>If there is an issue with latest.dump or the Summer 2025 team's migration files</summary>
+After modifying a Django model, generate migrations using:
 
-An earlier dump in `backend/data/dumps/july4th2025latest.dump` is provided. This is a copy of the database before the Summer 2025 team made any new migrations.
+```sh
+docker compose exec thrive-app python manage.py makemigrations
+```
 
-**note**: Migration 0011 in the users app is bugged with this dump and must be faked using `python manage.py migrate users 0011 --fake`. Django thinks the unique constraint on phone numbers does not exist, but it does. The likely reason for this is that a previous team added the unique constraint and then deleted their migration file.
+Apply migrations using:
 
-</details>
+```sh
+docker compose exec thrive-app python manage.py migrate
+```
 
-Currently, leaderboard resets are done through github actions executing a script. If the script fails, the leaderboard may fail to reset for that month. To force a monthly reset, in the backend container execute "python manage.py reset_monthly_xp --force" to force reset the leaderboard. Note that this should only be done if absolutley necessary.
+To check migration status:
+
+```sh
+docker compose exec thrive-app python manage.py showmigrations
+```
+
+Review new migrations before committing them.
+
+If the local database becomes incompatible with the current branch, consider using a fresh local database and reseeding it. Back up any local data you need before resetting the database.
+
+### Scheduled Tasks
+
+The backend includes management commands for monthly XP resets and streak reminders.
+
+- `python manage.py reset_monthly_xp` archives monthly XP and resets eligible users' monthly totals.
+- `python manage.py send_streak_reminders` processes scheduled streak reminders.
+
+To test streak reminder eligibility without sending notifications:
+
+```sh
+docker compose exec thrive-app python manage.py send_streak_reminders --dry-run
+```
+
+The README documents a Heroku Scheduler job for streak reminders every 10 minutes. The monthly XP workflow is currently marked as disabled.
+
+Confirm the active schedules with a maintainer before modifying or running scheduled tasks on the hosted backend.
 
 ## Developing the Frontend
-The frontend uses React Native. Note a combination of Class and Functional components are used throughout the app. Please aim to use functional components during future development.
 
-### Home
-The `HomeScreen` displays the featured Quests and Journeys of the Thrive Application. Here, the user can view all pre-made featured Quests and Journeys, view the daily generated AI Quests, and view any currently active journeys that the user started.
+The frontend uses React Native. Both class and functional components exist throughout the application. Please use functional components during future development and reuse the shared styles and controls in `frontend/ui/` where possible.
+
+The application is organized into four main tabs: Today, Explore, Buddies and You.
+
+### Authentication and Onboarding
+
+The authentication and onboarding screens handle account creation, sign-in, email confirmation, password resets and first-time setup.
+
 <details>
-<summary><b>Home: Main Screens and Components:</b></summary>
+<summary><b>Authentication: Main Screens and Components</b></summary>
 
-- `FeaturedQuests`: Displays all pre-made Quests under the *Quests* tab using a FlatList. Allows for searching by name and filtering by Quest name and genres.
-    - `QuestCard`: Component that renders every Quest, including its description, image, favourited status, etc.
-    - `QuestDetails`: Component that renders the image, title, detailed description, survey question, etc. of every Quest
-- `FeaturedJourneys`: Displays all pre-made Journeys in the *Journeys* tab using a FlatList.
-    - `JourneyCard`: Component that renders every Journey, including its description, image, favourited status, etc.
-    - `JourneyDetails`: Component that renders the image, title, detailed description, Quest list, etc. of every Journey
-- `DailyQuests`: Displays daily AI-generated Quests in *AI Quests* tab
-    - `AIQuestCard`: Component that renders AI Quest details
-- `ActiveJourneys`: Displays the list of all current active journeys started by the user in the *Active* tab. If there is at least one active journey, then this will be the first tab of the home screen; otherwise, it will be the last tab, with the *Quests* tab replacing it as the first tab.
-    - `JourneyProgressCard`: Component for each journey showing progress, “expand details,” and “show quests” in *My Journeys* tab
-- `Profile`: Shows user details including their profile information, achievements earned and their user statistics. Additionally, the Settings can be accessed from the Profile Screen
-    - `Profile`: Shows and allows the user to change details like their profile picture, display name, username, phone number, and email under the *Overview* tab. The `isFriendProfile` prop is passed as False.
-    - `UserStatisticsScreen`: Shows statistics regarding the user’s usage of the app under the Stats tab
-        - `StatisticsCard`: Component that takes in statistics for a certain property and shows additional details. Details are passed as props.
-    - `Achievements`: Lists all user achievements. Notifies the user after completing a new achievement.
-    - `Settings`: Change app contrast and theme modes, handles daily reminders, password reset, and options to manage account data
+- `LoginStackNavigator.js`: Handles authentication navigation.
+- `AuthScreens.js`: Contains authentication and account recovery screens.
+- `SetupScreens.js`: Handles interest selection, streak reminder setup and other first-time setup steps.
+
+The application also supports Google and Apple sign-in.
+
 </details>
 
+### Today
 
-### Community
-The `Community` page has two tabs, the *Social* tab, which displays all Chats the user is part of, their Friends, and their Friend Requests. It also has the *Leaderboards* tab which showcases the Friend Leaderboard and the Global Leaderboard for the users of the app.
+The Today screen displays a suggested quest, the user's streak and active journey progress. Additional quest suggestions may appear after the user completes a quest for the day.
+
 <details>
-<summary><b>Community: Main Screens and Components:</b></summary>
+<summary><b>Today: Main Screens and Components</b></summary>
 
-**Social**
-- `Chats`
-    - `DisplayChats`: Shows all chats and group chats the user is part of.
-    - `CreateGroupChat`: Form and member select screen for creating a group chat when the pencil icon is clicked
-    - `Messages/Chat`: Messages and details for each Chat shown in `DisplayChats`
-    - `GroupSettings`: Group and member management options for each group chat when the settings gear is clicked
-    - `AIChatbot/Chats`: Messages and clear history option for the chat with the AI Chatbot
+- `TodayScreen.js`: Displays suggested quests, streaks and active journey progress.
 
-- `Friends`
-    - `Friends`: Lists all Friends
-    - `Profile`: Shows the selected Friend’s profile with their publicly shared Quests when the `isFriendProfile` prop is passed as True
-    - `addBuddy`: Page to add new Friends by username and invite contacts from the user’s Contact List
-        - `ScreenWrapper`: Renders a view not covered by navigation bars, tabs, and other ancestor views
-
-- `Requests`
-    - `seeBuddyRequest`: Lists all Friend Requests. Refetches the requests periodically
-
-**Leaderboard**
-- `Global`
-    - `GlobalLeaderboard`: Lists the top 50 users ranked by the amount of XP they earned for the current month. Users can view the ranking of the current month and the previous month.
-- `Friends`
-    - `FriendsLeaderboard`: Lists the top 50 friends of the user ranked by the amount of XP they earned for the current month. Users can view the ranking of the current month and the previous month.
 </details>
 
+### Explore
 
-### Library
-The `LibraryScreen` displays all of the Quests and Journeys pertaining to the user. This includes showing Quests and Journeys viewed, created, and favourited the user and Quests and Journeys shared to the user by the user's friends.
+The Explore screen allows users to browse quests and journeys, search and filter content, manage created content and access AI-generated suggestions.
+
 <details>
-<summary><b>Library: Main Screens and Components:</b></summary>
+<summary><b>Explore: Main Screens and Components</b></summary>
 
-- `UserQuests`: From `UserQuests.js`, contains “Create New Quest” button and FlatList of created quests in *Quests* subtab under the *Created* tab
-    - `QuestCard`: Component that renders every Quest, including its description, image, favourited status, etc.
-- `UserJourneys`: From `UserJourneys.js`, contains “Create New Journey” button and a FlatList of created journeys in *Journeys* subtab under the *Created* tab
-    - `JourneyCard`: Component that renders every Journey, including its description, image, favourited status, etc.
-- `SharedQuests`: From `SharedQuests.js` in *Quests* subtab under the *Shared* tab
-- `FavouriteQuests`: Displays favourited Quests via FlatList in *Quests* subtab under the *Favourites* tab. The user can add Quests to this list by pressing the favourite button in any Quest Card
-    - `QuestCard`: Component used by FlatList in *FavouriteQuests*
-- `FavouriteJourneys`: Displays favourited Journeys via FlatList in *Journeys* subtab under the *Favourites* tab. The user can add Journey to this list by pressing the favourite button in any Journey Card
-    - `JourneyCard`: Component used by FlatList in *FavouriteJourneys*
-- `History`: Shows the user’s Quest history
+- `ExploreScreen.js`: Contains the Quests, Journeys and Created sections.
+- `JourneyDetailScreen.js`: Displays journey details and allows users to start, resume or leave journeys.
+- `UnlockScreen.js`: Allows users to spend earned coins to unlock quests.
+- `LibraryList`: Reusable component for displaying created content.
+
+Users can also manage hidden quests and filter quests by journey, duration, difficulty and recent completion.
+
 </details>
 
+### Buddies
 
-### Shop
-The `ShopScreen` provides locked quests that the user can purchase using coins earned from completing quests.
+The Buddies screen provides messaging, buddy management and leaderboard functionality.
+
 <details>
-<summary><b>Shop: Main Screens and Components:</b></summary>
+<summary><b>Buddies: Main Screens and Components</b></summary>
 
-- `ShopItemCard`: FlatList of all items in the shop under the Quests tab
-    - `ShopQuestCard`: similar to ‘QuestCard’ but additionally has a greyed out card and an “Unlock for x 🪙 ” button when the quest is locked
+- `BuddiesScreen.js`: Contains Chats and Leaderboard.
+- `ChatScreen.js`: Handles direct messages, group messages and shared quests.
+- `GroupSettingsScreen.js`: Handles group and member management.
+- `ProfileScreen.js`: Displays user profiles according to their visibility settings.
+
+The Thrive Guide chatbot is accessible through Chats.
+
+The leaderboard displays monthly XP and supports Everyone and Buddies views.
+
 </details>
 
+### You
 
-### General Info
-General information regarding certain components, contexts, and stacks within the app.
+The You screen provides access to the user's profile, settings, achievements, statistics, quest history, hidden quests and personal library.
+
 <details>
-<summary><b>General Screens and Components:</b></summary>
+<summary><b>You: Main Screens and Components</b></summary>
 
-- Starting a Quest from any `QuestCard` variant takes you through the following screens:
-    - `QuestDetails`: Contains more detail regarding each Quest including instructions, difficulty, etc
-    - `QuestFeedbackScreen`: Requests user feedback and rating after completing the Quest from `QuestDetails`
-    - `shareQuest`: Allows the user to share their response/success with their Friends
-- `Contexts/Networking.js`: Manages states and communication with the backend
-- `networkingHelpers/notifications`: Handles notifications for chats, buddy requests, etc
-- `navigation/MainStackNavigator.js`: Handles navigation for each tab screen
+- `YouScreen.js`: Main navigation for personal features.
+- `LibraryScreen.js`: Contains Favourites, Created and Shared content.
+- `ProfileScreen.js`: Displays user profile information.
+- `QuestFormScreen.js`: Creates and edits custom quests.
+- `JourneyFormScreen.js`: Creates and edits custom journeys.
+- `QuestPickerScreen.js`: Selects quests when creating or editing journeys.
+
 </details>
 
+### Quest Completion
+
+Completing a quest generally takes the user through the following screens:
+
+<details>
+<summary><b>Quest Completion: Main Screens and Components</b></summary>
+
+- `QuestDetailScreen.js`: Displays quest instructions, inputs, media and reminders.
+- `CheckInScreen.js`: Collects user feedback during the standard completion flow.
+- `QuestCompleteScreen.js`: Displays completion results and celebrations.
+- `ShareQuestScreen.js`: Allows eligible quests to be shared through chats.
+
+Purchased quests have a separate completion path through the completion screen.
+
+Celebration components and animations are located in `components/celebrations/`, `components/animations/` and `hooks/`.
+
+</details>
+
+### General Information
+
+- `contexts/Networking.js`: Manages shared state and communication with the backend.
+- `navigation/MainStackNavigator.js`: Handles main application navigation.
+- `utils/notificationRoute.js`: Determines which screen opens when a notification is tapped.
+
+Some older navigation routes remain for compatibility. Check existing references before removing or renaming them.
 
 ## Testing Infrastructure
-Running tests has been automated using Github Actions. Backend tests will run on any pull request made to merge a branch to either `main` or `develop`. Additionally, any pushes made to `main` or `develop` will trigger these tests to run. The workflow for this action can be found in `.github/workflows/test-backend.yml`.
+
+GitHub Actions workflows are configured for automated testing. However, GitHub Actions was reported to be disabled at the time of handover.
+
+Until it is re-enabled, developers should run tests locally before opening pull requests.
+
+The workflow in `.github/workflows/ci.yml` includes frontend tests, backend tests, Expo Doctor, migration checks and linting.
+
+### Frontend Testing
+
+From the frontend directory, run:
+
+```sh
+npm test -- --runInBand --watch=false
+```
+
+Frontend tests are located in `frontend/tests/` and use Jest, jest-expo and React Native Testing Library.
+
+### Backend Testing
+
+Ensure Docker is running and the environment variables point to the local database.
+
+From the backend directory, run:
+
+```sh
+docker compose exec -T thrive-app python manage.py makemigrations --check --dry-run
+docker compose exec -T thrive-app python manage.py migrate --noinput
+docker compose exec -T thrive-app python manage.py test --noinput
+```
+
+Django creates a separate database for testing. The local PostgreSQL account must have permission to create databases.
+
+Standard automated tests do not require production data or production API credentials.
 
 ## Deployment
-![deploymentDiagram](https://github.com/user-attachments/assets/d6249963-d9f6-4d86-95df-60bbc1accd35)
-- **Frontend:** Use ```eas build -p android --profile preview``` to build an APK, or ```eas build -p ios --profile preview4``` for iOS ad-hoc provisioning. You will need to install the EAS CLI.
 
-- **Backend:** First, create a Github repository secret for the `HEROKU_API_KEY` found on Heroku. Then, use the Heroku Deploy action on the branch you would like to deploy.
+### Backend Deployment (Heroku)
 
-  If the Github action fails, these commands can be used for a manual deployment to Heroku:
-    - `heroku git:remote -a app-name` - This creates a Heroku remote so it would only need to be done once.
-    - `git push heroku main` - This actually deploys onto Heroku. Note that the heroku.yml file needs to be in the root of the repository.
- 
+The backend is hosted on Heroku using Docker.
+
+Before deploying:
+
+- Run the relevant tests.
+- Review database migrations.
+- Coordinate with other teams using the shared backend.
+- Record the current Heroku release in case a rollback is needed.
+- Ensure local environment files, database backups and private credentials are excluded from the Docker build.
+
+The Heroku deployment workflow is currently reported to be disabled. An authorized maintainer can deploy manually using Heroku Container Registry.
+
+From the repository root, with the Heroku CLI installed, run:
+
+```sh
+heroku login
+heroku container:login
+docker build --platform linux/amd64 -t registry.heroku.com/<app-name>/web ./backend
+docker push registry.heroku.com/<app-name>/web
+heroku container:release web --app <app-name>
+heroku logs --tail --app <app-name>
+```
+
+Replace `<app-name>` with the approved Heroku application name.
+
+After deployment, check the startup logs and test affected features using authorized test accounts.
+
+Note that rolling back a Heroku release does not automatically reverse database migrations.
+
+### Frontend Deployment (EAS)
+
+From the frontend directory, run `npm ci`.
+
+Install the EAS CLI:
+
+```sh
+npm install -g eas-cli
+```
+
+Sign into an authorized Expo account:
+
+```sh
+eas login
+```
+
+The available build profiles are defined in `frontend/eas.json`.
+
+| Build Type | Command |
+| --- | --- |
+| Android development | `eas build -p android --profile development` |
+| iOS development | `eas build -p ios --profile development` |
+| Android preview APK | `eas build -p android --profile preview` |
+| iOS ad hoc preview | `eas build -p ios --profile preview4` |
+| Android release | `eas build -p android --profile production` |
+| iOS TestFlight | `eas build -p ios --profile production --auto-submit` |
+
+For iOS ad hoc testing, register devices using `eas device:create` when necessary.
+
+Before creating release builds, confirm the backend URL in `BackendURL.js`. EAS build profiles do not automatically switch the backend.
+
+Confirm the intended release environment and signing credentials with the project maintainer.
+
+### TestFlight
+
+After submitting an iOS build:
+
+1. Open App Store Connect.
+2. Select the Thrive application.
+3. Navigate to TestFlight.
+4. Confirm that the intended build has finished processing.
+5. Complete any required compliance information.
+6. Add the build to the appropriate tester group.
+
+External testing may require Apple's TestFlight App Review.
+
+To submit an existing build, run:
+
+```sh
+eas submit -p ios --profile production
+```
+
+## Environment Variables
+
+Local backend environment variables should be stored in `backend/.env`. Hosted environment variables are managed through Heroku Config Vars.
+
+Use local development credentials where possible and obtain external service credentials from an authorized maintainer.
+
+**Never commit actual credentials or private service-account keys.**
+
+| Variable | Purpose |
+| --- | --- |
+| `DJANGO_SECRET_KEY` | Django security and signing. Generate a random value for local use. |
+| `DEBUG_DJANGO` | Enables debug mode. Use `TRUE` locally and `FALSE` for hosted releases. |
+| `DATABASE_URL` | PostgreSQL connection URL. |
+| `DATABASE_PASSWORD` | Password for the fallback database connection. |
+| `OPENAI_API_KEY` | Thrive Guide and AI-generated quests. A non-empty dummy value can be used for startup and standard tests. |
+| `CLOUDINARY_API_KEY` | Media upload authentication. |
+| `CLOUDINARY_API_SECRET` | Media upload authentication. |
+| `EMAIL_HOST_PASSWORD` | Email verification and password reset emails. Settings convert hyphens to spaces. |
+| `GOOGLE_WEB_CLIENT_ID` | Google sign-in authentication. Must match the frontend configuration. |
+| `ALLOW_SIGNED_OUT_BUDDY_CALLS` | Compatibility setting for older app versions. Consult a maintainer before changing. |
+| `PORT` | Backend listening port. Heroku provides this automatically. |
+| `EXPO_TOKEN` | Authentication for automated EAS builds. |
+| `HEROKU_API_KEY` | Authentication for automated Heroku deployments. |
+| `HEROKU_APP_NAME` | Identifies the Heroku deployment target. |
+
+For local development with Docker Compose, use the following database URL format:
+
+```text
+postgresql://<user>:<password>@postgres:5432/<database>
+```
+
+Replace the placeholders with the local values defined in `compose.yaml`. Special characters in credentials must be URL-encoded.
+
+Google and Apple sign-in require matching configuration in the frontend's `app.json` and the backend.
+
+## Firebase and Push Notifications
+
+Android remote push notifications use Firebase Cloud Messaging (FCM). iOS notifications use Apple Push Notification service (APNs).
+
+The frontend registers Expo push tokens with Django. Django then sends notifications through the Expo Push Service, which delivers them to the user's device.
+
+### Firebase Setup
+
+1. Obtain authorized access to the existing Firebase and Expo projects.
+2. Confirm that the Firebase Android application matches the package configured in `frontend/app.json`.
+3. Verify that `frontend/google-services.json` contains the correct Android client configuration.
+4. Confirm that FCM v1 is enabled.
+5. Have an authorized administrator configure the Firebase service-account key in EAS Credentials.
+6. Verify the EAS project ID and iOS APNs credentials.
+7. Rebuild the application if native configuration changes.
+
+**Never commit private Firebase service-account keys to the repository or include them in the mobile application.**
+
+### Testing Push Notifications
+
+Use a physical device with a native build installed.
+
+1. Enable notification permissions.
+2. Sign into an approved test account.
+3. Send a message from a second test account.
+4. Confirm that the notification is received.
+5. Tap the notification and verify that it opens the correct conversation.
+
+## Troubleshooting
+
+| Issue | What to Check |
+| --- | --- |
+| Docker or Django fails to start | Check Docker Desktop, port conflicts, container logs and required environment variables. |
+| Database or migration errors | Verify database credentials, migration status and whether PostgreSQL is running. |
+| Frontend cannot connect to the backend | Check the backend URL, device IP address, firewall and network connection. Sign in again after switching databases. |
+| Expo SDK mismatch | Ensure the Expo client is compatible with the project's SDK version. |
+| Frontend changes are not appearing | Restart Expo using `npx expo start --clear`. |
+| Sign-in or verification fails | Check email credentials, authentication configuration and native build requirements. |
+| AI or media uploads fail | Check authorized OpenAI or Cloudinary credentials. |
+| Notifications are not received | Check device permissions, push token registration, Expo delivery receipts and EAS credentials. |
+| TestFlight build is missing | Check EAS submission status, App Store Connect processing and tester group assignment. |
+
+Contact an authorized project maintainer for access to hosted services or changes to deployment and credential configuration.
+
+
+
