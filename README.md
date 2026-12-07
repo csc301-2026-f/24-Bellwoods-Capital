@@ -1,6 +1,6 @@
 # Thrive: Happy Habits — Team 24 (Bellwoods Capital)
 
-**Demo video:** [TODO: unlisted YouTube link]  
+**Demo video:** [https://youtu.be/fOK5-N_fOSc?si=u8yWIMXcGjaNzuq-] if that doesn't work try this link: [https://drive.google.com/file/d/1o2WJiztT9Kp2X9bJ12tWKwDDpVTB-yzp/view]
 **Permission:** Athena sample
 
 - Partner: Robert Lowenstein, December 4, 2026, by email reply.
