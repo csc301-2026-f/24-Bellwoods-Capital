@@ -25,7 +25,7 @@ Thrive is a mobile app that gives users one short daily "quest", or several ques
 | Platform | How to get it |
 | --- | --- |
 | Android | Install the latest APK: [Download the APK](https://drive.google.com/file/d/1IV8m6yoEeg3Iw_MNNGIAqAMvwnLM7LwR/view?usp=sharing). New builds start automatically on each merge to `main` (Expo account `thriveapp`, project `thrive`), but only while GitHub Actions is on. You can also build one by hand (see [Deploying by hand](#deploying-by-hand)). |
-| iOS | There is no installable iPhone build yet. iOS builds can be made with Expo EAS (see [Deploying by hand](#deploying-by-hand)). For testing, use the Android APK or run the app in the iOS Simulator (see [Testing the App](#testing-the-app)). |
+| iOS | As of December 7, 2026, the App Store has an older build (1.4): [Thrive: Happy Habits](https://apps.apple.com/ca/app/thrive-happy-habits/id6473956994). Newer iOS builds can be made with Expo EAS (see [Deploying by hand](#deploying-by-hand)). For testing, use the Android APK or run the app in the iOS Simulator (see [Testing the App](#testing-the-app)). |
 
 - **Sign in with Apple** only works on iOS (in the iOS Simulator build for now). Everything else works in the Android APK.
 - New here? Sign up with an email, or tap **Continue with Google / Apple**, then start your first quest from the **Today** tab.
