@@ -36,7 +36,7 @@ Thrive is a mobile app that gives users one short daily "quest", or several ques
 **Done:** everything under [D4 Improvement Highlights](#d4-improvement-highlights) and [Earlier Improvements](#earlier-improvements). After D4 feedback, built-in quests and journeys show their own photos again (see **Photos** under [Quests](#quests)).
 
 **Still to do / things to know:**
-- **GitHub Actions is off.** The course usage cap was reached, so CI and the automatic builds are not running. Run the tests locally before merging (see [Running tests locally](#running-tests-locally)).
+- **GitHub Actions is back on (since early December).** It was turned off in November when the course's usage cap was reached. If checks ever stop running, run the tests locally before merging (see [Running tests locally](#running-tests-locally)).
 - **Release deploys are done by hand.** The automatic deploy and the monthly leaderboard reset are turned off until the repo's GitHub secrets are added (see [CI](#ci)).
 - **The old App Store build (1.4) is still supported.** The backend still sends it the older buddy and privacy information, and still accepts the buddy requests it makes without signing in. Both can be switched off once everyone has updated (see [Environment variables](#environment-variables)).
 - **Android is distributed as an APK only.** It is not on Google Play.
@@ -225,7 +225,7 @@ GitHub Actions runs `.github/workflows/ci.yml` on every pull request and every p
 
 Branch protection on `main` requires all six checks to pass before a PR can be merged. Each job has a time limit, so a stuck run fails quickly instead of using up Actions minutes.
 
-> **Note:** near the end of the term the course's GitHub Actions usage cap was reached, so Actions was turned off for the repo. Until it's back on, run the frontend and backend test commands above locally before merging.
+> **Note:** in November the course's GitHub Actions usage cap was reached and Actions was turned off. It has been back on since early December. If checks ever stop running, run the frontend and backend test commands above locally before merging.
 
 **Dependabot** (`.github/dependabot.yml`) opens grouped update PRs once a month for GitHub Actions, frontend npm packages and backend pip packages. It skips major version updates and Expo/React Native packages, since those need to be planned by hand.
 
@@ -247,7 +247,7 @@ To re-enable one, remove `.disabled` from its name after adding the secrets it u
 | A JSON parse error appears after signing in | `OPENAI_API_KEY` is a dummy value, so the AI picks request fails. Sign-in itself worked |
 | In-app videos don't show after a code change | `react-native-webview` is a native module, so changes to it only show up in a new app build |
 | "Table/column does not exist" errors after pulling | Restart the backend so migrations run: `docker compose restart thrive-app` (from `backend/`) |
-| Changes can't be checked by CI | CI is off. Run the test commands above before opening a PR |
+| CI checks don't start | The GitHub Actions minutes may be used up. Run the test commands above before opening a PR |
 
 ### Release notes for maintainers
 
